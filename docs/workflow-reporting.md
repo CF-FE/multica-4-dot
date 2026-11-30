@@ -100,7 +100,7 @@ CLOU-21 验证反向交办。G8 从原会话投件，获授权的操作者将该
 
 公子随后授权所有 Multica 项目，以及已经获配并启用决策 MCP 的 Agent。工作区负责人分配 MCP，运维按 Agent 的原生 UUID 配置独立服务身份。项目范围取自获准 Multica 实例的实际项目清单，包括已归档项目。决策服务复用现有 HTTP MCP，工作区条目 `decision-service-agent` 的 Authorization 头从 Agent 进程的 `DECISION_AGENT_TOKEN` 取值。共享 GitHub OAuth 的权限另行管理。每个新身份的 Hindsight bank 清单为空。2026-11-20 实例中有一个工作区、一个项目、十二个 Agent，其中 Mike 符合条件。首次配置及再次同步均已读回。[协作规范](../skills/workspace-coordination/SKILL.md)
 
-新建项目或给 Agent 分配决策 MCP 时，管理员在有权查看全部目标工作区的机器运行[授权同步程序](../deployment/decision-access/sync-agents.py)。它列举项目，只给指定工作区内已启用决策 MCP 的 Agent 发放独立凭据，并逐项回读服务端清单和 Multica 挂载。已有凭据复用。示例使用本机 SSH 隧道，第一条命令保持在独立终端。先查看覆盖数，再加 `--apply` 生效。多个工作区按工作区分别同步角色。新增角色首次在其实际 harness 验证 HTTP Authorization 环境变量展开和一次实际调用。
+新建项目或给 Agent 分配决策 MCP 时，管理员在有权查看全部目标工作区的机器运行[授权同步程序](../deployment/decision-access/sync-agents.py)。它列举项目，只给指定工作区内已启用决策 MCP 的 Agent 发放独立凭据，并逐项回读服务端清单和 Multica 挂载。已有凭据复用，项目清单同步保留该身份已获准的 bank 读权。示例使用本机 SSH 隧道，第一条命令保持在独立终端。先查看覆盖数，再加 `--apply` 生效。多个工作区按工作区分别同步角色。新增角色首次在其实际 harness 验证 HTTP Authorization 环境变量展开和一次实际调用。
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:8080 tencent

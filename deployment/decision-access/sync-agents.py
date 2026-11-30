@@ -107,7 +107,8 @@ for aid, enabled in eligible:
         raise SystemExit(f"Existing environment key has unknown ownership for {aid}")
     request = {"agent_id": aid, "project_ids": projects, "token": token}
     receipt = update_policy(request)
-    if receipt != {"caller_scope": "multica-agent-" + aid, "project_count": len(projects), "bank_count": 0}:
+    if (receipt.get("caller_scope") != "multica-agent-" + aid or receipt.get("project_count") != len(projects)
+            or type(receipt.get("bank_count")) is not int or receipt["bank_count"] < 0):
         raise RuntimeError("Unexpected service policy receipt")
     if library_name not in enabled:
         call("agent", "mcp", "add", aid, servers[library_name])
@@ -117,4 +118,4 @@ for aid, enabled in eligible:
     final = {s["name"] for s in call("agent", "mcp", "list", aid) if s["enabled"]}
     if final != (enabled - {legacy_name}) | {library_name}:
         raise RuntimeError(f"MCP assignment readback differs for {aid}")
-    print(f"Verified agent {aid}, {len(projects)} projects and 0 banks.", flush=True)
+    print(f"Verified agent {aid}, {len(projects)} projects and {receipt['bank_count']} banks.", flush=True)

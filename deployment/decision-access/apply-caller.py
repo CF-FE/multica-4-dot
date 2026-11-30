@@ -62,7 +62,8 @@ with (config.parent / ".multica-caller.lock").open("a") as lock:
         raise SystemExit("Existing identity has a different credential; reconcile before rotating")
     if token in callers and callers[token]["caller_scope"] != scope:
         raise SystemExit("Credential belongs to another identity")
-    policy = {"caller_scope": scope, "project_ids": projects, "bank_ids": []}
+    # Project enrollment must preserve independently approved memory access.
+    policy = {**callers.get(token, {"bank_ids": []}), "caller_scope": scope, "project_ids": projects}
     if revoke:
         for k in matching:
             del callers[k]
@@ -84,4 +85,4 @@ with (config.parent / ".multica-caller.lock").open("a") as lock:
     remaining = [c for c in stored["callers"].values() if c["caller_scope"] == scope]
     if remaining != ([] if revoke else [policy]):
         raise SystemExit("Policy readback failed")
-    print(json.dumps({"caller_scope": scope, "project_count": len(projects), "bank_count": 0}))
+    print(json.dumps({"caller_scope": scope, "project_count": len(projects), "bank_count": 0 if revoke else len(policy["bank_ids"])}))
