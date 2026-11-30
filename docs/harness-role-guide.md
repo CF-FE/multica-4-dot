@@ -6,7 +6,7 @@
 
 **按岗位建角**　[角色库：职责、可复用岗位与首单验收](role-library.md)
 
-**按 Harness 查**　[Codex](#codex) · [Kimi](#kimi) · [OMP / Oh My Pi](#omp) · [DSH / DeepSeek Harness](#dsh) · [Hermes](#hermes) · [win-work 原生子智能体配置与验收](#win-work-同一-run-内的原生子智能体)
+**按 Harness 查**　[Codex](#codex) · [Kimi](#kimi) · [OMP / Oh My Pi](#omp) · [DSH / DeepSeek Harness](#dsh) · [win-work DSH SSH 案例](#win-work-dsh-ssh-直启故障案例) · [Hermes](#hermes) · [win-work 原生子智能体配置与验收](#win-work-同一-run-内的原生子智能体)
 
 ## 工作区协调员 Mike
 
@@ -89,7 +89,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 | win-work | Codex 0.162.1 | `codex app-server` | 运行时在线，本项目角色任务及 Windows 沙箱待验 |
 | win-work | Kimi 2.6.3（11-18），2.7.2（11-21） | `kimi acp` | Multica 研究附件、代码修改及独立测试，CLOU-6、CLOU-7 |
 | win-work | OMP 18.22.2（11-18），19.0.1（11-21） | `omp (json mode)` | Multica 运维、平台技能和项目记忆，CLOU-5、CLOU-9、CLOU-10 |
-| win-work | DSH 0.2.2-rc.3 | `dsh --profile multica`，stdio | Multica 文件、搜索、Bash、返工及记忆，CLOU-1 至 CLOU-3、CLOU-8；独立项目决策见 CLOU-44、45。 |
+| win-work | DSH 0.2.2-rc.3（11-18），0.2.3-alpha.2（11-30） | `dsh --profile multica --stdio` | CLOU-1 至 CLOU-3、CLOU-8 验证了文件、搜索、Bash、返工及记忆。11-30 在 CLOU-2 复验 Bash 和 PowerShell 的工作区写入。SSH 用独立的 [`dsh-ssh`](#win-work-dsh-ssh-直启故障案例)。 |
 | win-work | Hermes 0.19.0（11-18 登记），0.23.2（11-20 实测），0.23.3（CLOU-43） | `hermes acp` | CLOU-16 的真实 ACP 新会话已验证首轮注入和跨库只读；故障后自动续跑待验。 |
 
 mac-work 有经过返工复审验证的审查链路。win-work 上的工具、插件和模型配置更齐全，运维及执行角色同时依赖该机 daemon 的 Windows 身份和服务会话环境。在一端验证过的版本、沙箱或凭据迁移到另一端后，需要以另一端的新会话复核。宿主还查到 mac-work 的 Herdr 会话管理器、两端的 Zed 编辑器和 win-work 的 ZCode 3.16.3 桌面应用。ZCode 目前只确认了安装，仍缺可供 Multica 选择的运行时与任务回执。
@@ -130,9 +130,35 @@ mac-work 有经过返工复审验证的审查链路。win-work 上的工具、�
 
 **结构。** DeepSeek Harness 通过 Cordis 把 profile 中的 bundles、独立插件和配置覆盖组合成一棵插件树。模型适配器、工具注册表、会话日志，甚至运行模型与工具的循环都由插件提供。工具请求经过校验、策略与审批后才执行。持久会话事件构成模型历史的重建依据，尚在流式传输、没有提交的片段在中断时可能丢失。[固定 RC 的架构](https://github.com/deepseek-ai/deepseek-harness/blob/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/docs/architecture.md) · [工具执行顺序](https://github.com/deepseek-ai/deepseek-harness/blob/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/docs/tool-execution-pipeline.md#L3-L39)
 
-**选型取舍。** 要求明确到“用哪个工具写、用哪个工具搜索，再用 Bash 验证”的角色，很适合 DSH。固定同一 profile 就能复用模型、dsh-ops 与记忆插件，CLOU-2 的文件、grep、glob、Bash 均有原始结果。代价是 Multica 固定使用 `multica` profile，升级插件会影响共用它的全部角色。插件以宿主进程身份加载，当前无界面适配器可自动回应审批。Windows 的文件约束另受 ACL 和该版本实现限制。升级后应从服务会话复测已锁定的插件、PowerShell 启动与真实工具结果。[Multica 固定 profile](https://github.com/multica-ai/multica/blob/2fcb424b72b024f65161809081009063846ea44d/server/pkg/agent/dsh.go#L119-L121) · [文件沙箱边界](https://github.com/deepseek-ai/deepseek-harness/blob/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/docs/subsystems/sandbox.md#L6-L35) · [dsh-ops 0.5.5](https://github.com/T-Auto/dsh-ops/tree/v0.5.5)
+**选型取舍。** 要求明确到“用哪个工具写、用哪个工具搜索，再用 Bash 验证”的角色，很适合 DSH。固定同一 profile 就能复用模型、dsh-ops 与记忆插件，CLOU-2 的文件、grep、glob、Bash 均有原始结果。代价是 Multica 固定使用 `multica` profile，升级插件会影响共用它的全部角色。插件以宿主进程身份加载，当前无界面适配器可自动回应审批。Windows 的文件约束另受 ACL 和该版本实现限制。升级后应从服务会话复测已锁定的插件、PowerShell 启动与真实工具结果。[Multica 固定 profile](https://github.com/multica-ai/multica/blob/2fcb424b72b024f65161809081009063846ea44d/server/pkg/agent/dsh.go#L119-L121) · [文件沙箱边界](https://github.com/deepseek-ai/deepseek-harness/blob/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/docs/subsystems/sandbox.md#L6-L35) · [dsh-ops 0.5.7](https://github.com/T-Auto/dsh-ops/releases/tag/v0.5.7)
 
 **长期运行与安全。** 上游有桌面及 Web 组合，Web Host 可以挂载 Schedule，Teams 是否启用由会话配置决定。本机 Job 可以跨回合继续，所属 Agent 或 Job 服务销毁时才进入相应取消与回收流程。安装后需要长期存活的服务应明确独立的服务所有者和生命周期。审批事件能帮助审计一次调用，Windows 文件沙箱的部分约束、网络和进程可见性仍要分别考虑。通过这些机制无法直接推出企业合规结论。[Job 生命周期](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/packages/jobs/jobs-local/README.md#L53-L67) · [定时投递](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/docs/subsystems/schedule.md#L118-L133) · [团队模式](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/docs/subsystems/agent-team.md#L78-L82)
+
+#### win-work DSH SSH 直启故障案例
+
+**现象与定位。** 2026-11-30，win-work 的 DSH 为 `0.2.3-alpha.2`。原 `dsh-ops 0.5.5` 因宿主版本不兼容而被跳过，升级到 `0.5.7` 后已验证 `ops_read_files`。但同机从 SSH 直接用桌面版 CLI 启动 DSH 时，`ops_bash` 和 `pwsh` 在 `workspace-write` 下都无命令输出，退出码为 `3221225794`（`0xC0000142`，`STATUS_DLL_INIT_FAILED`）。探针移到 Multica 工作区所在目录下仍复现，给 SSH 分配终端也未恢复。进程探针显示旧入口启动的 `DeepSeek Harness.exe` 未附着 Windows 控制台，新入口的 `node.exe` 在普通 SSH 会话中成功附着。这个对照与上游对受限子进程控制台继承的说明一致。遇到同一错误，先核实际启动进程、控制台和原始退出码，再决定改哪一路。[dsh-ops 兼容范围](https://github.com/T-Auto/dsh-ops/releases/tag/v0.5.7) · [DSH Windows ACL 与控制台](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/sandbox/sandbox-windows-acl/README.md#verified-boundaries)
+
+**固定命令。** 用 win-work 的 `admin` 账号 SSH 登录后，可直接运行下列命令。`--stdio` 用于 JSONL 客户端，版本目录由固定入口解析。
+
+```powershell
+where.exe dsh-ssh
+dsh-ssh --version
+dsh-ssh --stdio
+```
+
+`where.exe` 当前解析到已在登录 PATH 上的 `%USERPROFILE%\.multica\bin\dsh-ssh.cmd`。它把参数转交给 `%USERPROFILE%\.multica\integrations\dsh\ssh-cli-0.2.3-alpha.2\dsh-ssh.cmd`。该目录内的 Node `24.22.3` 运行官方 `@deepseek-ai/dsh@0.2.3-alpha.2`，加载原 `multica` profile。`sandbox-policy` 使用 `workspace-write`，`dsh-ops` 的 `global.hidePwsh: false` 让 `ops_bash` 和 `pwsh` 同时可用。Multica Daemon 使用 `D:\dsh\resources\runtime\cli\bin\dsh.cmd --profile multica --stdio`。这一路的启动器、PATH 和运行时绑定由现有部署维护，SSH 升级只更新 SSH 安装目录和固定命令。[DSH 终端版](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.2) · [Bash 与 PowerShell 共存](https://github.com/T-Auto/dsh-ops/blob/v0.5.7/docs/shell-coexistence.md)
+
+| 2026-11-30 实测入口 | `workspace-write` 下的工具回执 |
+|---|---|
+| SSH 固定命令 `dsh-ssh --stdio` | `ops_bash` 和 `pwsh` 均创建、读回并删除了各自的工作区内夹具。对工作区外两个目标的写入均被拒绝，宿主查到两个目标均未生成，哨兵内容完整。复测会话返回 `completed`，进程退出码为 `0`。 |
+| Multica 原入口，CLOU-2 | Run `01a22a9c-84ac-78f5-8a41-0416027bc8c7` 在 win-work 完成。两种 Shell 均通过工作区内写读和删除。PowerShell 越界回执明确为拒绝访问，Bash 越界回执为退出码 `1`，宿主独立核对两个目标均未生成。配置固定命令前后，Daemon PID 与 profile 校验值吻合，运行时保持在线。[原卡回执](http://10.207.56.3:3000/cloud-work/issues/01a1e738-841b-7bd3-897b-904d9e82560e#comment-01a22a9e-2499-7341-8cbd-5f211c02e873) |
+
+**下次升级与回退。** 按以下顺序维护 SSH 入口。
+
+1. 在 win-work 读取 `where.exe dsh-ssh`、`dsh-ssh --version` 和固定入口正文，备份该 `.cmd`，保留上一版本目录。记录 Multica 的原 `dsh` 路径、Daemon 状态及 `%USERPROFILE%\.dsh\profiles\multica\cordis.patch.yml` 的 SHA-256，作为变更前基线。
+2. 在 `%USERPROFILE%\.multica\integrations\dsh\ssh-cli-<版本>` 放入满足目标包 `engines.node` 的官方 `node.exe`，核对 SHA-256 和签名。以候选目录为 npm 安装前缀，用 `--save-exact` 安装官方 `@deepseek-ai/dsh@<版本>`。候选目录中的 `dsh-ssh.cmd` 沿用当前写法，由同目录的 `node.exe` 执行 `node_modules\@deepseek-ai\dsh\lib\bin.js`，传入 `--profile multica` 和调用参数，并传回退出码。核对现有 `dsh-ops` 对目标 DSH 的兼容范围。若共享 profile 内的插件也需升级，先沿现有维护流程核准并复验该共享变更。
+3. 先从全新的普通 SSH 会话按完整路径测试候选。核对 `--version`，用 `--dump-config` 检查实际 `sandbox-policy` 的 `mode: workspace-write`，再经 `--stdio` 发一个带唯一标记的用例。两个工具各显式使用 `sandbox_permissions=workspace-write`，创建、读回并删除工作区内文件。操作者在工作区外预置临时目录和可读的哨兵文件。两个工具先读到哨兵，再各尝试写入该目录里的一个新文件。核对权限拒绝，并在宿主上确认两个目标均未生成、哨兵内容完整。保留原始工具返回、会话终态和进程退出码，全程沿用工作区权限。
+4. 候选通过后，只把 `%USERPROFILE%\.multica\bin\dsh-ssh.cmd` 中的 `ssh-cli-<版本>` 改指新版目录。再开 SSH 会话，核对 `where.exe dsh-ssh`、`dsh-ssh --version`，用固定命令重跑上一步的权限用例。对照 Multica 基线，核对启动路径、Daemon 进程与在线状态、profile 校验值。失败时还原固定 `.cmd` 到备份，复验旧版本解析、实际工具和写入边界。
 
 ### Hermes
 
@@ -428,3 +454,4 @@ multica runtime profile update 5e3fe5af-f04c-4238-be35-a2e1f8cd0aae --command-na
 | 2026-11-26 | 增补 CLOU-76～78 三名质量审核角色的 Terra / xhigh 主会话实测、DSH 适配器修复及升级复验与回退。 |
 | 2026-11-26 | 补入开发团队换任、四人分工及 CLOU-79 的小队派发、成员实现与队长复验。 |
 | 2026-11-26 | CLOU-73 换绑验收通过，补入 mac-work Codex 的共享 OAuth 与研究员独立身份排障、原决定只读回执。 |
+| 2026-11-30 | 收录 win-work DSH SSH 直启 `0xC0000142` 对照、`dsh-ssh` 固定命令、CLOU-2 与 SSH 的 `workspace-write` 实测，以及升级与回退步骤。 |
