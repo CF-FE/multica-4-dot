@@ -1,0 +1,3 @@
+## Choose the original workflow entry
+
+For a new checkpoint, verify the native project, business scene, issue, unit, and the published rule and active binding. When v2 owns that scene, begin at the configured project entry and use its registration for application, result, and original-thread handoff. Use finite v1 judgment only as requested by that entry, following its frozen request and original decision. A documented `route=legacy` or confirmed inactive v2 binding leaves the original authorized owner on the established route. If routing or delivery is unknown, reconcile the existing intent. Preserve v1 feedback recovery through its original decision, event and revision.

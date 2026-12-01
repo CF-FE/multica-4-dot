@@ -6,6 +6,8 @@
 
 凡人 `cover.internal_review` 的正式新检查点在 mac-work 使用 `~/.config/decision-service/fanren-cover/run`，按原工作流提供冻结输入。其他已核实未启用 v2 的场景，由原业务负责人在原 Run 判断，需要时使用已有授权的有限 MCP，并沿同一路径回证一次。原 `~/.multica/decision-loop/run` 以原任务、检查点、角色和冻结决定为恢复依据。原单元可补齐首次采用和结果；上一阶段人工接管、没有模型决定 ID 时，原单元唯一已发采用回件也可作为结果恢复依据。已有的原生结果继续沿原动作及目标版本对账，反馈沿原事件及修订补缺。用[管理制品构建脚本](../deployment/decision-loop/build-recovery.sh)打包，使宿主入口只接收既有业务范围。知识管理员 Win 入口走原已送达的知识回件。原「待决策」自动交接已退出，历史部署、旧卡统计和补传证据保留如下。
 
+同步腾讯 `cloud-work` 的原 `decision-service` Skill 时，按线上 `SOURCE.json` 核对上游原始文件，再运行[渲染脚本](../deployment/decision-loop/render-cloud-work-skill.py)插入[工作区路由段](../deployment/decision-loop/decision-service-routing-overlay.md)。`SOURCE.json` 的顶层提交和摘要指向上游正文，`platform_overlay` 写入该工作区覆盖的提交、路径和实际正文摘要。升级上游先对照并渲染，使用原 Skill ID 与最新 revision，逐字读回生效正文和来源文件。
+
 适用对象是已经绑定项目和运行身份的 Multica 角色。公子授权本轮在本地实现和隔离验证。覆盖两个常用动作：负责人在当前 Run 比较可行路线，负责人在同一原卡报告已经观察到的结果。知识管理员通过自己的入口补案例。[ADR-008](decisions/008-decision-recall-and-outcomes.md) · [现行选路与失败交办](unblock-route-selection.md)
 
 ## 交付边界与任务责任
