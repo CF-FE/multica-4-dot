@@ -2,6 +2,8 @@
 
 2026-11-20 · 已采纳，适用 Multica v0.11.0。公子明确直接拆卸 Mac 协调桥，腾讯云异常补报独立推进。工作流由 Multica 组织和运行，Task Mailbox 的 PostgreSQL 18.7 部署在 win-work。配置与交付分别通过运行回执验证。
 
+2026-12-02 更新。`cloud-work` 两套命名工作流已移除 `started_2` 的自动决策交接及复审转入说明。新决策按[项目原入口和在途恢复](decision-recall-loop.md#当前入口)办理。下文旧阶段、岗位和授权命令是历史记录。现行发件及回传规范见[岗位协作 Skill](../skills/workspace-coordination/SKILL.md#主动推进与按需决策)。
+
 当前工作区的协调入口是 **Mike**。在 `cloud-work → 智能体 → Mike` 可发起对话或从所属项目任务指派给他。岗位绑定与能力核验见[工作区协调员登记](harness-role-guide.md#工作区协调员-mike)。桥退役与异常补报的决策归属见 [Task Mailbox ADR-001](https://github.com/CF-FE/task-mailbox-mcp/blob/main/docs/decisions/001-task-collaboration-platform.md)。
 
 ## 推荐方案
@@ -78,9 +80,9 @@ CLOU-21 验证反向交办。G8 从原会话投件，获授权的操作者将该
 
 规范随后原位更新到 1.1.0。复核方核对工作区 Skill 全文字节、Mike 的既有分配，并在同一规范轨迹读回游标 281。新版本把决策服务列入项目负责人任命时的默认装配，现有试点项目尚未登记负责人。[职责与协作规范](../skills/workspace-coordination/SKILL.md)
 
-## 运行时验证项目的按需决策工作流
+## 历史试点：运行时验证项目的按需决策工作流
 
-2026-11-20，「Multica 运行时验证」启用命名工作流 **运行时验证 · 按需决策**（`4a2e1770-6805-458e-9fca-13a026a21a6d`）。当时在原七个状态上加「待决策」（`started_2`），处理人为 Mike，采用 `workspace-coordination` 1.2.0。切换预检和实际回执均为 18 张原卡、0 条状态迁移。现行「待决策」按项目生效的 `project_lead` 路由。[试点 CLOU-22](http://10.207.56.3:3000/cloud-work/issues/CLOU-22) · [岗位与交接规则](../skills/workspace-coordination/SKILL.md#当前-issue-的下一步由谁执行)
+2026-11-20，「Multica 运行时验证」启用命名工作流 **运行时验证 · 按需决策**（`4a2e1770-6805-458e-9fca-13a026a21a6d`）。当时在原七个状态上加「待决策」（`started_2`），处理人为 Mike，采用 `workspace-coordination` 1.2.0。切换预检和实际回执均为 18 张原卡、0 条状态迁移。后续曾按项目生效的 `project_lead` 路由。2026-12-02 已退役该入口。[试点 CLOU-22](http://10.207.56.3:3000/cloud-work/issues/CLOU-22) · [现行岗位与交接规则](../skills/workspace-coordination/SKILL.md#当前-issue-的下一步由谁执行)
 
 | 做法 | 收益 | 在本项目的代价 |
 |---|---|---|

@@ -100,7 +100,7 @@ def get_feedback(checkpoint, decision_id, port):
             "feedback": decision["feedback"], "coverage": decision["coverage"]}
 
 
-def record_feedback(checkpoint, event, port=None):
+def record_feedback(checkpoint, event, port=None, *, existing_event_only=False):
     """Freeze a full v1 feedback revision, deriving IDs from the original scope.
 
     Supply the v1 event fields except event_id, schema_version and project_id.
@@ -153,7 +153,14 @@ def record_feedback(checkpoint, event, port=None):
         ):
             raise ValueError("coverage must observe the original subject unit")
         identity = [unit, decisions[0]] if kind == "application" else [unit]
-    event_id, _ = checkpoint.freeze(_FEEDBACK + "-event", canonical([kind, *identity]), {})
+    event_key = canonical([kind, *identity])
+    if existing_event_only:
+        original = checkpoint.entry(_FEEDBACK + "-event", event_key)
+        if original is None:
+            raise ValueError("no frozen legacy feedback event; use the original project workflow")
+        event_id = original["operation_id"]
+    else:
+        event_id, _ = checkpoint.freeze(_FEEDBACK + "-event", event_key, {})
     key = canonical([event_id, revision])
     if kind == "result" and "usage" in payload:
         payload = {**payload, "usage": _usage_without_cash(payload["usage"])}
