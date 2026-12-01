@@ -66,3 +66,16 @@ class ActionJournal:
             """, (json.dumps(result, separators=(",", ":")), principal, request_id, fingerprint)).rowcount
             if updated != 1:
                 raise sqlite3.OperationalError("native operation claim missing")
+
+    def confirm(self, principal, request_id, fingerprint, result):
+        """Persist a native receipt after either a direct reply or readback."""
+        with closing(self._connect()) as db, db:
+            db.execute("""
+                UPDATE native_operation_requests SET result = ?
+                WHERE principal = ? AND request_id = ? AND fingerprint = ?
+                  AND (result IS NULL OR json_extract(result, '$.status') = 'unknown')
+            """, (json.dumps(result, separators=(",", ":")), principal, request_id, fingerprint))
+            saved = self._get(db, principal, request_id, fingerprint)
+            if saved is None or saved["status"] != "confirmed":
+                raise sqlite3.OperationalError("native operation claim missing")
+            return saved

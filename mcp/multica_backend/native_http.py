@@ -33,6 +33,7 @@ class NativeHTTP:
     def request(
         self, method: str, path: str, *, workspace_id: str | None = None, body: Any = None,
         incomplete_headers: tuple[str, ...] = (),
+        idempotency_key: str | None = None, response_headers: dict[str, str | None] | None = None,
     ) -> Any:
         """Return parsed JSON or None for an empty 2xx. Never retry or follow redirects."""
         if (
@@ -48,6 +49,8 @@ class NativeHTTP:
         headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
         if workspace_id is not None:
             headers["X-Workspace-ID"] = _uuid(workspace_id, "configuration", "workspace_id")
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = _uuid(idempotency_key, "request", "idempotency_key")
         payload = None
         if body is not None:
             try:
@@ -72,6 +75,9 @@ class NativeHTTP:
                         raise NativeHTTPError("request", "response_too_large")
                     if response.length or any(response.getheader(name) is not None for name in incomplete_headers):
                         raise NativeHTTPError("request", "incomplete_response")
+                    if response_headers is not None:
+                        for name in response_headers:
+                            response_headers[name] = response.getheader(name)
         except TimeoutError:
             raise NativeHTTPError("request", "timeout") from None
         except (OSError, HTTPException):

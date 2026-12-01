@@ -277,6 +277,10 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 
 **回退。** 若新版本无法启动、探针失败或原任务归属/派发语义变化，暂停写入和恢复 timer，记录已受理的请求及新版本产生的状态。在备份目录的 `previous-release` 核实旧发行路径。旧程序与现有账本兼容时，停主服务，以同样的 `ln -sT`、`mv -T` 切回旧目录。恢复配套的 unit 或配置变动后，重跑上面的服务、路由及 Dot 读取检查。若账本格式不兼容或换版期间已有新写，先保留新状态，在独立目录恢复备份并逐件对账，再决定恢复点和切换时机。入口有改动时只撤回本次 Caddy 路由，校验后按第 5 屏重载，同时核对原信箱与 Decision 路径。
 
+### Decision Service v2 原卡试点
+
+程序换版后，缺省项目清单为空。启用前核对原 Dot 的实例主体、原生发送账号、获准项目与具名接收人。把获准项目 UUID 加入对应 `workspaces.<工作区 UUID>.audit_thread_projects`。写入另需把 `reply_issue_thread` 加入该实例的 `enabled_writes`，并核对 Dot 的现有 OAuth 写权。按上文备份实际配置，重启加载并读回范围。项目回退时移除该项目的登记；若需暂停售写并继续查原件，移除写动作，保留已获准的线程读取范围及两端状态库。已有交接沿原号查原件。[投递和签收验收](../../docs/v2-handoff-contract.md)
+
 ## 跟进上游 Multica
 
 上游 Web/API/Daemon 有独立版本。更新腾讯云后要核 MCP 契约。日常按以下顺序处理。

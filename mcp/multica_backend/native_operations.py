@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 import sqlite3
 from urllib.parse import urlencode
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -63,6 +63,13 @@ OPERATION_TOOLS = [
           required=("project_id", "issue_id"), project_id=_UUID, issue_id=_UUID, expected_revision=_REVISION,
           priority=_PRIORITY, due_date=_DATE, assignee_type=_enum("agent", "member", "squad", None),
           assignee_id=_NULLABLE_UUID, start_run=_BOOLEAN),
+    _tool("read_issue_thread", "Read a complete original Issue thread and verified native comment authors.",
+          read_only=True, required=("project_id", "issue_id", "thread_id"),
+          project_id=_UUID, issue_id=_UUID, thread_id=_UUID),
+    _tool("reply_issue_thread", "Post one directed reply or reconcile it by the same request ID and input.",
+          required=("project_id", "issue_id", "thread_id", "parent_id", "target_type", "target_id", "content"),
+          project_id=_UUID, issue_id=_UUID, thread_id=_UUID, parent_id=_UUID,
+          target_type=_enum("agent", "member"), target_id=_UUID, content=_TEXT),
     _tool("add_issue_note", "Save a top-level /note that suppresses agent triggering.",
           required=("project_id", "issue_id", "content"), project_id=_UUID, issue_id=_UUID, content=_TEXT),
     _tool("steer_run", "Use the dedicated supplement route to bind a message to this exact running Run. "
@@ -247,6 +254,13 @@ class NativeOperations:
             return {"workspace_id": workspace_id, "agent_id": coordinator_id, "name": _text(row, "name"),
                     "status": _text(row, "status"), "system_key": system_key,
                     "runtime_id": _uuid(runtime) if runtime else None}
+        if action == "read_issue_thread":
+            project_id, issue_id = args["project_id"], args["issue_id"]
+            self._project(workspace_id, project_id)
+            self._issue(workspace_id, project_id, issue_id)
+            return {"workspace_id": workspace_id, "project_id": project_id, "issue_id": issue_id,
+                    "thread_id": args["thread_id"], "complete": True,
+                    "comments": self._read_thread(workspace_id, issue_id, args["thread_id"])}
         limit, offset = args.get("limit", 50), args.get("offset", 0)
         if action == "list_issues":
             return self._list_issues(workspace_id, args["project_id"], limit, offset, args.get("status"))
@@ -353,6 +367,12 @@ class NativeOperations:
         if issue_id is not None:
             issue = self._issue(ws, project_id, issue_id)
             receipt_scope["issue_id"] = issue_id
+        if action == "reply_issue_thread":
+            try:
+                return {**receipt_scope, "instance_id": self._instance_id, "action": action, "request_id": request_id,
+                        **self._reply_thread(principal, request_id, fingerprint, args)}
+            except ActionConflict:
+                raise NativeOperationError("request_conflict") from None
         if "run_id" in args:
             receipt_scope["run_id"] = args["run_id"]
 
@@ -387,6 +407,143 @@ class NativeOperations:
         except sqlite3.Error:
             return report({"status": "unknown", "reason": "receipt_not_persisted"})
         return report(result)
+
+    def _read_thread(self, workspace_id, issue_id, thread_id):
+        # The native tail endpoint repeats the root on every page and uses a composite cursor.
+        path = f"/api/issues/{issue_id}/comments"
+        query = {"thread": thread_id, "tail": 50}
+        before_header, id_header = "X-Multica-Next-Before", "X-Multica-Next-Before-Id"
+        comments = {}
+        root = None
+        for _ in range(40):
+            headers = {before_header: None, id_header: None}
+            page = _array(self._http.request(
+                "GET", f"{path}?{urlencode(query)}", workspace_id=workspace_id,
+                incomplete_headers=("X-Comments-Truncated",), response_headers=headers,
+            ))
+            page_rows = [_thread_comment(row, issue_id) for row in page]
+            page_roots = [row for row in page_rows if row["parent_id"] is None]
+            if len(page_roots) != 1 or page_roots[0]["deleted_at"] is not None:
+                raise NativeOperationError("thread_root_unconfirmed")
+            if root is not None and root != page_roots[0]:
+                raise NativeOperationError("incomplete_thread")
+            root = page_roots[0]
+            page_replies = []
+            for row in page_rows:
+                if row["id"] == root["id"]:
+                    continue
+                if row["id"] in comments:
+                    raise NativeOperationError("incomplete_thread")
+                comments[row["id"]] = row
+                page_replies.append((_thread_time(row["created_at"]), row["id"]))
+            if "before" in query and (not page_replies or max(page_replies) >= (
+                    _thread_time(query["before"]), query["before_id"])):
+                raise NativeOperationError("incomplete_thread")
+            before, before_id = headers[before_header], headers[id_header]
+            if before is None and before_id is None:
+                break
+            if not before or not page_replies or (_thread_time(before), before_id) != min(page_replies):
+                raise NativeOperationError("incomplete_thread")
+            query.update(before=before, before_id=before_id)
+        else:
+            raise NativeOperationError("incomplete_thread")
+
+        comments[root["id"]] = root
+        if thread_id not in comments or comments[thread_id]["deleted_at"] is not None:
+            raise NativeOperationError("thread_anchor_unconfirmed")
+        verified = {root["id"]}
+        for comment_id in comments:
+            lineage = set()
+            while comment_id not in verified:
+                if comment_id in lineage or comment_id not in comments:
+                    raise NativeOperationError("thread_scope_mismatch")
+                lineage.add(comment_id)
+                comment_id = comments[comment_id]["parent_id"]
+            verified.update(lineage)
+        return sorted(comments.values(), key=lambda row: (_thread_time(row["created_at"]), row["id"]))
+
+    def _reply_thread(self, principal, request_id, fingerprint, args):
+        workspace_id, issue_id = args["workspace_id"], args["issue_id"]
+        thread_id, parent = args["thread_id"], args["parent_id"]
+        target_type, target_id = args["target_type"], args["target_id"]
+        if any(marker in args["content"].lower() for marker in ("mention:", "slash:", "audit-handoff:")):
+            raise NativeOperationError("invalid_content")
+        path = f"/api/issues/{issue_id}/comments"
+        key = str(uuid5(NAMESPACE_URL, f"multica-audit:{self._instance_id}:{workspace_id}:{principal}:{request_id}"))
+        content = (f"[@审计接手人](mention://{target_type}/{target_id})\n"
+                   f"`audit-handoff:{request_id}:{key}`\n\n{args['content']}")
+        _check_content(content)
+
+        def receipt(row):
+            return {"thread_id": thread_id, "parent_id": parent, "comment_id": row["id"],
+                    "author_type": row["author_type"], "author_id": row["author_id"],
+                    "comment_revision": row["revision"], "target_type": target_type, "target_id": target_id}
+
+        def matches(row):
+            return (row["author_type"] == "member" and row["author_id"] == self._expected_user_id
+                    and row["type"] == "comment" and row["parent_id"] == parent and row["content"] == content
+                    and row["deleted_at"] is None)
+
+        previous = self._journal.get(principal, request_id, fingerprint)
+        if previous is None:
+            rows = self._read_thread(workspace_id, issue_id, thread_id)
+            if not any(row["id"] == parent and row["type"] == "comment" and row["deleted_at"] is None for row in rows):
+                raise NativeOperationError("thread_parent_unconfirmed")
+            self._verify_actor(workspace_id, target_type, target_id)
+            previous = self._journal.claim(principal, request_id, fingerprint)
+        if previous is not None:
+            if previous["status"] == "confirmed":
+                return previous
+            # A possibly committed write is inspected on the original thread after restart.
+            # Native keys expire, so an inconclusive lookup never opens another POST.
+            try:
+                lookup = path + "/idempotent?" + urlencode({"parent_id": parent, "type": "comment"})
+                try:
+                    saved = _thread_comment(self._http.request(
+                        "GET", lookup, workspace_id=workspace_id, idempotency_key=key,
+                    ), issue_id)
+                    if not matches(saved):
+                        return {"status": "unknown", "reason": "native_receipt_mismatch"}
+                except NativeHTTPError as exc:
+                    if exc.http_status != 404:
+                        raise
+                    saved = None
+                found = [row for row in self._read_thread(workspace_id, issue_id, thread_id) if matches(row)]
+                if len(found) == 1 and (saved is None or saved["id"] == found[0]["id"]):
+                    return self._journal.confirm(principal, request_id, fingerprint,
+                                                 {"status": "confirmed", "receipt": receipt(found[0])})
+                return {"status": "unknown", "reason": "reply_ambiguous" if len(found) > 1 else "reply_unconfirmed"}
+            except (NativeHTTPError, NativeOperationError) as exc:
+                return {"status": "unknown", "reason": exc.code}
+            except sqlite3.Error:
+                return {"status": "unknown", "reason": "receipt_not_persisted"}
+
+        try:
+            response = _object(self._http.request(
+                "POST", path, workspace_id=workspace_id, idempotency_key=key,
+                body={"type": "comment", "parent_id": parent, "content": content},
+            ))
+            row = _thread_comment(response, issue_id)
+            if not matches(row):
+                raise NativeOperationError("native_receipt_mismatch")
+            evidence = receipt(row)
+            outcomes = response.get("trigger_outcomes", [])
+            if isinstance(outcomes, list):
+                observed = [item for item in outcomes if isinstance(item, dict)
+                            and item.get("target_type") == target_type and item.get("target_id") == target_id
+                            and item.get("status") in ("queued", "coalesced", "deferred", "blocked")]
+                if len(observed) == 1:
+                    evidence["trigger_status"] = observed[0]["status"]
+            result = {"status": "confirmed", "receipt": evidence}
+        except (NativeHTTPError, NativeOperationError) as exc:
+            result = {"status": "unknown", "reason": exc.code}
+        try:
+            if result["status"] == "confirmed":
+                return self._journal.confirm(principal, request_id, fingerprint, result)
+            self._journal.finish(principal, request_id, fingerprint, result)
+        except sqlite3.Error:
+            return {"status": "unknown", "reason": "receipt_not_persisted"}
+        return result
 
     def _prepare(self, action, args, project, issue, principal, request_id):
         ws, project_id = args["workspace_id"], args.get("project_id")
@@ -535,6 +692,37 @@ class NativeOperations:
         _verify_fields(row, {"author_type": "member", "content": content, "parent_id": None, "type": "comment"})
         self._issue(ws, project_id, issue_id)
         return {"comment_id": _uuid(row.get("id")), "issue_id": issue_id}
+
+
+def _thread_time(value):
+    if isinstance(value, str) and "T" in value:
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if parsed.tzinfo is not None:
+                return parsed
+    raise NativeOperationError("native_schema_drift")
+
+
+def _thread_comment(value, issue_id):
+    row = _object(value)
+    _scope(row, issue_id=issue_id)
+    if (row.get("content_truncated", False) is not False or row.get("folded_count", 0) != 0):
+        raise NativeOperationError("incomplete_thread")
+    if "parent_id" not in row or not isinstance(row.get("content"), str):
+        raise NativeOperationError("native_schema_drift")
+    created, updated, deleted = row.get("created_at"), row.get("updated_at"), row.get("deleted_at")
+    _thread_time(created)
+    _thread_time(updated)
+    if deleted is not None:
+        _thread_time(deleted)
+    return {"id": _uuid(row.get("id")), "issue_id": issue_id,
+            "parent_id": _uuid(row["parent_id"]) if row["parent_id"] is not None else None,
+            "author_type": _text(row, "author_type"), "author_id": _uuid(row.get("author_id")),
+            "type": _text(row, "type"), "content": row["content"] if deleted is None else "",
+            "revision": _revision(row), "created_at": created, "updated_at": updated, "deleted_at": deleted}
 
 
 def _check_content(value):
