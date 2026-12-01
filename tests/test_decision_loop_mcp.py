@@ -172,7 +172,15 @@ class MCPServiceTest(unittest.TestCase):
         with self.assertRaises(DecisionServiceError) as denied:
             self.client(token="invalid-role-token").get_decision(request_id="missing")
         self.assertEqual((denied.exception.code, denied.exception.http_status), ("unauthenticated", 401))
+        self.assertFalse(denied.exception.request_rejected)
         self.assertEqual(self.calls[start:], [("POST", "/mcp", "Bearer invalid-role-token")])
+
+    def test_structured_project_denial_confirms_request_was_rejected(self):
+        with self.assertRaisesRegex(DecisionServiceError, "forbidden_scope") as denied:
+            self.client().evaluate({"kind": "predicate", "schema_version": 1,
+                                    "question": "A bounded question?", "context": {},
+                                    "project_id": "another-project"})
+        self.assertTrue(denied.exception.request_rejected)
 
     def test_never_follows_either_kind_of_redirect(self):
         for path in ("/same-origin", "/different-origin"):

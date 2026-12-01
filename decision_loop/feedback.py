@@ -19,6 +19,11 @@ _FEEDBACK = "decision-feedback"
 _CASE = "knowledge-case"
 _CASH_TERMS = {"cash", "cost", "costs", "price", "pricing", "currency",
                "usd", "eur", "cny", "fee", "fees", "dollar", "dollars"}
+_TRANSPORT_ERRORS = {"timeout", "transport_error", "invalid_response", "http_error", "sdk_unavailable"}
+_REJECTED_ERRORS = {"invalid_request", "unauthenticated", "forbidden_scope", "not_found"}
+_DECISION_ERRORS = _TRANSPORT_ERRORS | _REJECTED_ERRORS | {
+    "input_conflict", "request_in_progress", "revision_conflict", "unavailable",
+}
 
 
 @dataclass(frozen=True)
@@ -38,9 +43,19 @@ def _decision_scope(checkpoint, port):
 
 
 def _error_code(response):
-    error = response.get("error") if isinstance(response, dict) else None
+    if not isinstance(response, dict) or "error" not in response:
+        return None
+    error = response["error"]
     code = error.get("code") if isinstance(error, dict) else error
-    return code if isinstance(code, str) else None
+    return code if isinstance(code, str) and code in _DECISION_ERRORS else "invalid_response"
+
+
+def _transport_error(exc):
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if len(exc.args) == 1 and isinstance(exc.args[0], str) and exc.args[0] in _TRANSPORT_ERRORS:
+        return exc.args[0]
+    return "transport_error"
 
 
 def _usage_without_cash(value):
@@ -63,12 +78,12 @@ def get_feedback(checkpoint, decision_id, port):
     try:
         decision = port.call("get_decision", {"decision_id": decision_id})
     except OSError as exc:
-        return {"status": "pending", "reason": type(exc).__name__, "decision_id": decision_id}
+        return {"status": "pending", "reason": _transport_error(exc), "decision_id": decision_id}
     if not isinstance(decision, dict):
         return {"status": "pending", "reason": "invalid_response", "decision_id": decision_id}
     if "error" in decision:
         code = _error_code(decision)
-        status = "rejected" if code in {"not_found", "forbidden_scope", "unauthenticated"} else "pending"
+        status = "rejected" if code in _REJECTED_ERRORS else "pending"
         return {"status": status, "reason": code, "decision_id": decision_id}
     subject = decision.get("subject_ref")
     if (decision.get("decision_id") != decision_id
@@ -87,8 +102,8 @@ def record_feedback(checkpoint, event, port=None):
     """Freeze a full v1 feedback revision, deriving IDs from the original scope.
 
     Supply the v1 event fields except event_id, schema_version and project_id.
-    With no port, freeze locally and return queued. Reinvoke with the same
-    event and a port to read the original ledger before transmitting it.
+    With no port, freeze locally and return its current status. Retry by the
+    recorded event ID and revision or by providing the same event again.
     """
     if port is not None:
         _decision_scope(checkpoint, port)
@@ -140,13 +155,33 @@ def record_feedback(checkpoint, event, port=None):
     key = canonical([event_id, revision])
     if kind == "result" and "usage" in payload:
         payload = {**payload, "usage": _usage_without_cash(payload["usage"])}
-    _, frozen = checkpoint.freeze(_FEEDBACK, key, {
+    checkpoint.freeze(_FEEDBACK, key, {
         **event, "payload": payload,
         "schema_version": 1, "project_id": checkpoint.project_id, "event_id": event_id,
     })
-    base = {"kind": kind, "event_id": event_id, "revision": revision, "decision_ids": decisions}
+    return retry_feedback(checkpoint, event_id, revision, port)
+
+
+def retry_feedback(checkpoint, event_id, revision, port=None):
+    """Reconcile one frozen feedback revision under its original executor scope."""
+    if port is not None:
+        _decision_scope(checkpoint, port)
+    label(event_id, "event_id")
+    if type(revision) is not int or not 1 <= revision <= 2**63 - 1:
+        raise ValueError("invalid feedback revision")
+    key = canonical([event_id, revision])
+    entry = checkpoint.entry(_FEEDBACK, key)
+    if entry is None:
+        raise ValueError("unknown feedback revision in this checkpoint")
+    frozen, previous = entry["input"], entry["receipt"]
+    base = {field: frozen[field] for field in ("kind", "event_id", "revision", "decision_ids")}
     if port is None:
-        return checkpoint.load(_FEEDBACK, key) or dict(base, status="queued")
+        return previous or dict(base, status="queued")
+    if previous is not None and previous["status"] == "confirmed":
+        return previous
+
+    def save(result):
+        return checkpoint.save_feedback_attempt(key, result)
 
     def readback():
         ledger = get_feedback(checkpoint, frozen["decision_ids"][0], port)
@@ -168,26 +203,41 @@ def record_feedback(checkpoint, event, port=None):
                     is_current=row.get("is_current"), coverage=ledger["coverage"])
 
     result = readback()
+    if result is not None:
+        return save(result)
+    if previous is not None and previous["status"] == "superseded":
+        return save(previous)
+    for related in frozen["decision_ids"][1:]:
+        other = get_feedback(checkpoint, related, port)
+        if other["status"] != "confirmed":
+            return save(dict(base, status=other["status"], reason=other["reason"]))
+    latest = checkpoint.load(_FEEDBACK, key)
+    if latest is not None and latest["status"] in ("confirmed", "superseded"):
+        return latest
+    try:
+        receipt = port.send(frozen)
+    except OSError as exc:
+        return save(dict(base, status="pending", reason=_transport_error(exc)))
+    code = _error_code(receipt)
+    if code in _REJECTED_ERRORS:
+        return save(dict(base, status="rejected", reason=code))
+    if code is None and (
+        not isinstance(receipt, dict) or receipt.get("received") is not True
+        or receipt.get("event_id") != event_id or type(receipt.get("revision")) is not int
+        or receipt["revision"] != revision or not isinstance(receipt.get("receipt_id"), str)
+        or not receipt["receipt_id"]
+    ):
+        code = "invalid_response"
+    # The ledger proves persistence even when the acknowledgement is malformed.
+    result = readback()
     if result is None:
-        for related in frozen["decision_ids"][1:]:
-            other = get_feedback(checkpoint, related, port)
-            if other["status"] != "confirmed":
-                return dict(base, status=other["status"], reason=other["reason"])
-        try:
-            receipt = port.send(frozen)
-        except OSError as exc:
-            return dict(base, status="pending", reason=type(exc).__name__)
-        code = _error_code(receipt)
-        if code in {"invalid_request", "forbidden_scope", "unauthenticated", "not_found"}:
-            return dict(base, status="rejected", reason=code)
-        # The ledger proves persistence even when the acknowledgement is malformed.
-        result = readback()
-        if result is None:
-            status = "conflict" if code == "revision_conflict" else "pending"
-            return dict(base, status=status, reason=code or "feedback_not_yet_visible")
-    if result["status"] == "confirmed":
-        checkpoint.save(_FEEDBACK, key, result)
-    return result
+        status = "conflict" if code == "revision_conflict" else "pending"
+        return save(dict(base, status=status, reason=code or "feedback_not_yet_visible"))
+    if code and result["status"] != "confirmed":
+        result["submit_error_code"] = code
+        if code == "revision_conflict":
+            result["status"] = "conflict"
+    return save(result)
 
 
 @dataclass(frozen=True)

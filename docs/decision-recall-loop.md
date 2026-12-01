@@ -69,7 +69,7 @@ A、B、C 可并行，只共享检查点契约；D 对集成兼容与证据负�
 | `choose` | 输入 `request` 包含稳定 `question_key`、问题、当前授权与前提证据 `context`、候选 `choices`（ID、说明、参数）。候选已由负责人按当期授权筛选；显式排除可用 `metadata.executable=false`。可选 `fixed_candidate` 表示已由确定性规则唯一选定。返回 `direct`、`suggested`、无候选或具体未决状态。 |
 | `apply` | 传 `question_key`、实际 `candidate_id`、`reason` 和 `evidence_refs`。冻结唯一采用意图，先将推荐、实际路线与理由记入原卡静默备注，再回填采用事件。有权人确须人工接管时传 `manual_basis`；已登记路线遇迟到建议只对账。业务动作沿原执行入口办理。 |
 | `report` | 传 `action_id`、`target_version`、`outcome`、`expected`、`observed` 和 `evidence_refs`。有原决定时附对应 `decision_id`。失败使用同一条普通原卡评论交办；成功默认静默留证，确需分享时传 `share_case:true`；未知只留待核。已观察到原执行终态或验收结论时分别传 `execution_status`、`execution_ref`、`quality_status`。例如作业正常结束、指标不达标可记 `completed` 与 `failed`。服务反馈故障只影响反馈状态。 |
-| `decision` / `flush` / `revise` | 以原 `request_id` 或 `decision_id` 查询决定及覆盖；`flush` 用空对象在原检查点恢复尚未送达的反馈或核对已发送的原卡回执；`revise` 接收 v1 纠正或后续修订（事件 ID、项目和版本外壳由程序绑定）。恢复只作用于当前原卡与检查点。 |
+| `decision` / `flush` / `revise` | 用 `decision` 读取原决定的服务端事件和覆盖。给 `flush` 传 `{}`，恢复原检查点的反馈并对账原卡；传 `{"event_id":"<原事件 ID>","revision":1}`，只核对和补传这一版已冻结事件。`revise` 接收纠正或完整的后续修订。 |
 | `case-recall` / `case-read` / `case` | 知识管理员在获准 Run 中以 `query` 搜索，按 `document_id` 读完整正文及摘要。确认处置后传 `comment_id` 与 `case`（`intent_key, bank_id, document_id, query, mode`），`reference` 引用原条目，`append` 带审核过的 `expected_sha256` 和 `addition`，`create` 带增量及查重结论。原操作待处理时沿相同输入对账；完成后回原线程同版文档 ID 与摘要。 |
 
 例如本轮准备先比较两种已获准的核验顺序，可将以下正文送入 `choose`。执行方把可追溯的当前授权和现场事实写进 `context`；授权依据对不上的候选在请求前排除。
@@ -83,6 +83,12 @@ A、B、C 可并行，只共享检查点契约；D 对集成兼容与证据负�
 ```json
 {"action_id":"shorten-retained-segments","target_version":"v2","outcome":"failure","expected":"有效时长不超过 21.74 秒","observed":"保留段与接缝仍占 22.31 秒","evidence_refs":["同版帧表与原始回执引用"]}
 ```
+
+### 反馈欠项和异常恢复
+
+负责人以原身份在原卡运行 `report` 时，工具先保存原卡回执和当前结果事件，再用本轮反馈时间预算核对同一检查点的已冻结欠项。服务已经收存相同事件时，工具核对正文、事件 ID、修订与回执号后登记确认。传输故障会留下可重试的状态和原因。返回 `feedback_resume` 时，原 Run 收尾或下次接续时按其中的参数调用 `flush`。再用 `decision` 查两类事件的实际回执和覆盖；原端未观察到执行终态时，服务的结束单元分母可以为空。
+
+一个检查点登记一个与决定关联的执行单元。独立动作或版本使用自己的检查点；对原执行后来取得的质量证据，用同一结果事件的下一修订。明确拒权且已保存服务端未受理证据时，补权后沿原请求查账，同题和同一冻结输入可恢复提交。仅有历史发送认领、服务超时或投递未知时，沿原号只读核对。人工先行后取得迟到推荐，在原检查点调用 `flush` 核对推荐与当时的实际选择。若此前已有未关联决定的结果评论，可用原 `report` 字段附上已核的决定 ID，将反馈关联到原评论。
 
 ## 本地复核入口
 
