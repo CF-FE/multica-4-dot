@@ -84,7 +84,7 @@ class DecisionServiceMCP:
             error = body.get("error")
             code = error.get("code") if isinstance(error, dict) else None
             if isinstance(code, str) and code in _TOOL_ERRORS:
-                raise DecisionServiceError(code)
+                raise DecisionServiceError(code, request_rejected=code in ("unauthenticated", "forbidden_scope"))
             raise DecisionServiceError("invalid_response")
         if "error" in body:
             raise DecisionServiceError("invalid_response")

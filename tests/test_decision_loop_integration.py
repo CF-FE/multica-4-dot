@@ -13,12 +13,24 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import time
 import unittest
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from decision_loop.checkpoint import Checkpoint
+from decision_loop.__main__ import foreground_feedback
 
 
 class ConcurrentIntentTest(unittest.TestCase):
+    def test_foreground_read_and_send_share_one_time_budget(self):
+        transport = Mock()
+        port = foreground_feedback(transport, "lead")
+        with patch("decision_loop.__main__.monotonic", side_effect=[10, 22, 25]):
+            port.call("get_decision", {})
+            port.call("record_decision_feedback", {})
+            with self.assertRaises(TimeoutError):
+                port.call("get_decision", {})
+        self.assertEqual([call.kwargs["timeout"] for call in transport.call_args_list], [15, 3])
+
     def test_shared_document_writer_survives_restart_and_other_issues(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "shared.db"
@@ -123,8 +135,10 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(invoke("choose", {"request": request})["decision_id"], first["decision_id"])
         adoption = {"question_key": "speed", "candidate_id": "replace", "reason": "use original voice",
                     "evidence_refs": ["source:authorization"]}
-        applied = invoke("apply", adoption)
+        applied = invoke("apply", adoption, credential="")
         self.assertEqual(applied["receipt"]["status"], "posted", applied)
+        self.assertEqual(applied["feedback"]["status"], "queued", applied)
+        self.assertEqual(applied["feedback_resume"]["operation"], "flush")
         report = {"action_id": "produce", "target_version": "v1", "expected": "90%", "observed": "86%",
                   "outcome": "failure", "execution_status": "completed", "quality_status": "failed",
                   "evidence_refs": ["source:job"], "decision_id": first["decision_id"]}
@@ -133,6 +147,14 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(posted["receipt"]["knowledge"]["status"], "delivered", posted)
         comment = posted["receipt"]["comment_id"]
         target_run = posted["receipt"]["knowledge"]["run_id"]
+        recovered = invoke("report", report)
+        self.assertEqual(recovered["receipt"]["comment_id"], comment)
+        self.assertEqual(recovered["feedback"]["status"], "confirmed", recovered)
+        self.assertEqual({row["kind"] for row in recovered["feedback_recovery"]["receipts"]},
+                         {"application", "result"})
+        one = invoke("flush", {"event_id": applied["feedback"]["event_id"], "revision": 1})
+        self.assertEqual(one["status"], "confirmed", one)
+        self.assertEqual(invoke("flush", {"revision": 1}, ok=False)["status"], "error")
         # Reconstruct a power loss after native post and before feedback was staged.
         # Change only this synthetic client ledger, while preserving the native objects.
         with sqlite3.connect(directory/"state.sqlite3") as db:

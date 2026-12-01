@@ -1,14 +1,16 @@
 from asyncio import run
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 
-from decision_loop.checkpoint import Checkpoint
+from decision_loop.checkpoint import Checkpoint, canonical
 from decision_loop.feedback import (
-    DecisionFeedbackPort, KnowledgeCasePort, get_feedback, publish_case, recall_cases, record_feedback,
+    DecisionFeedbackPort, KnowledgeCasePort, get_feedback, publish_case, recall_cases, record_feedback, retry_feedback,
 )
 from deployment.hindsight import knowledge_project_memory as memory
 
@@ -82,13 +84,163 @@ class FeedbackTests(CheckpointTest):
         self.assertEqual(queued["status"], "queued")
         first = record_feedback(self.checkpoint, event, self.port)
         self.assertEqual(first["status"], "pending")
-        second = record_feedback(self.open_checkpoint(), event, self.port)
+        self.assertEqual(first["reason"], "timeout")
+        resumed = self.open_checkpoint()
+        self.assertEqual(retry_feedback(resumed, queued["event_id"], 1), first)
+        second = retry_feedback(resumed, queued["event_id"], 1, self.port)
         self.assertEqual(second["status"], "confirmed")
         self.assertEqual(second["event_id"], queued["event_id"])
         self.assertEqual(self.service.writes, 1)
         readback = get_feedback(self.checkpoint, "d-1", self.port)
         self.assertEqual(readback["feedback"][0]["event_id"], second["event_id"])
         self.assertEqual(readback["coverage"]["result"]["received"], 1)
+
+    def test_retry_of_frozen_event_keeps_protocol_failures_without_private_text(self):
+        reads = 0
+
+        def failed(name, args):
+            nonlocal reads
+            if name == "get_decision":
+                reads += 1
+                if reads == 2:
+                    raise OSError("timeout")
+                if reads == 3:
+                    raise OSError("unsafe transport details")
+                return self.service.call(name, args)
+            return {"error": {"code": "unavailable", "message": "unsafe provider details"}}
+
+        queued = record_feedback(self.checkpoint, result_event())
+        port = DecisionFeedbackPort("executor", failed)
+        first = retry_feedback(self.checkpoint, queued["event_id"], 1, port)
+        self.assertEqual((first["status"], first["reason"], first["submit_error_code"]),
+                         ("pending", "timeout", "unavailable"))
+        second = retry_feedback(self.open_checkpoint(), queued["event_id"], 1, port)
+        self.assertEqual(second["reason"], "transport_error")
+        self.assertNotIn("unsafe", json.dumps([first, second]))
+        self.assertEqual(retry_feedback(self.checkpoint, queued["event_id"], 1), second)
+
+    def test_feedback_acknowledgement_needs_matching_ledger_readback(self):
+        queued = record_feedback(self.checkpoint, result_event())
+
+        def ack_only(name, args):
+            if name == "get_decision":
+                return self.service.call(name, args)
+            return {"received": True, "event_id": args["event_id"], "revision": args["revision"],
+                    "receipt_id": "acknowledged-only"}
+
+        event_id = queued["event_id"]
+        pending = retry_feedback(self.checkpoint, event_id, 1, DecisionFeedbackPort("executor", ack_only))
+        self.assertEqual((pending["status"], pending["reason"]), ("pending", "feedback_not_yet_visible"))
+        self.assertNotIn("receipt_id", pending)
+
+        def malformed_ack(name, args):
+            if name == "get_decision":
+                return self.service.call(name, args)
+            return {"received": True, "event_id": "another-event", "revision": args["revision"]}
+
+        pending = retry_feedback(self.checkpoint, event_id, 1, DecisionFeedbackPort("executor", malformed_ack))
+        self.assertEqual((pending["status"], pending["reason"]), ("pending", "invalid_response"))
+
+    def test_late_transport_failure_preserves_concurrent_confirmation(self):
+        entered, release = Event(), Event()
+        queued = record_feedback(self.checkpoint, result_event())
+        event_id = queued["event_id"]
+
+        def slow(name, args):
+            if name == "get_decision":
+                return self.service.call(name, args)
+            entered.set()
+            if not release.wait(5):
+                raise AssertionError("concurrent confirmation was not released")
+            raise OSError("timeout")
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            slow_port = DecisionFeedbackPort("executor", slow)
+            pending = pool.submit(retry_feedback, self.open_checkpoint(), event_id, 1, slow_port)
+            try:
+                self.assertTrue(entered.wait(5))
+                confirmed = retry_feedback(self.checkpoint, event_id, 1, self.port)
+                self.assertEqual(confirmed["status"], "confirmed")
+            finally:
+                release.set()
+            self.assertEqual(pending.result(timeout=5), confirmed)
+        self.assertEqual(retry_feedback(self.open_checkpoint(), event_id, 1), confirmed)
+        self.assertEqual(self.service.writes, 1)
+
+    def supersede(self, queued):
+        return self.checkpoint.save_feedback_attempt(
+            canonical([queued["event_id"], queued["revision"]]), dict(queued, status="superseded"),
+        )
+
+    def test_superseded_revision_is_read_only_and_accepts_its_exact_late_receipt(self):
+        event = result_event()
+        queued = record_feedback(self.checkpoint, event)
+        event_id = queued["event_id"]
+        event.update(revision=2, supersedes_revision=1)
+        event["payload"]["quality_status"] = "passed"
+        current = record_feedback(self.checkpoint, event, self.port)
+        self.assertEqual((current["event_id"], current["revision"], current["status"]),
+                         (event_id, 2, "confirmed"))
+        superseded = self.supersede(queued)
+        self.assertEqual(retry_feedback(self.open_checkpoint(), event_id, 1, self.port), superseded)
+        self.assertEqual(self.service.writes, 1)
+
+        # The older revision may have arrived from a previous attempt after the
+        # newer revision was recorded. Its own receipt is still recoverable.
+        frozen = self.checkpoint.entry("decision-feedback", canonical([event_id, 1]))["input"]
+        self.service.events.append(dict(frozen, receipt_id="receipt-original", is_current=False))
+        late = retry_feedback(self.open_checkpoint(), event_id, 1, self.port)
+        self.assertEqual((late["status"], late["receipt_id"], late["is_current"]),
+                         ("confirmed", "receipt-original", False))
+        self.assertEqual(self.supersede(queued), late)
+        self.assertEqual(retry_feedback(self.open_checkpoint(), event_id, 2), current)
+        self.assertEqual(self.service.writes, 1)
+
+    def test_superseding_during_the_first_read_prevents_a_send(self):
+        queued = record_feedback(self.checkpoint, result_event())
+
+        def late_readback(name, args):
+            self.assertEqual(name, "get_decision")
+            self.supersede(queued)
+            return self.service.call(name, args)
+
+        receipt = retry_feedback(self.open_checkpoint(), queued["event_id"], 1,
+                                 DecisionFeedbackPort("executor", late_readback))
+        self.assertEqual(receipt["status"], "superseded")
+        self.assertEqual(self.service.writes, 0)
+
+    def test_late_transport_failure_preserves_superseded_revision(self):
+        sending, release = Event(), Event()
+        queued = record_feedback(self.checkpoint, result_event())
+        event_id = queued["event_id"]
+
+        def slow(name, args):
+            if name == "get_decision":
+                return self.service.call(name, args)
+            sending.set()
+            if not release.wait(5):
+                raise AssertionError("concurrent superseding was not released")
+            raise TimeoutError
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            slow_port = DecisionFeedbackPort("executor", slow)
+            pending = pool.submit(retry_feedback, self.open_checkpoint(), event_id, 1, slow_port)
+            try:
+                self.assertTrue(sending.wait(5))
+                superseded = self.supersede(queued)
+                self.assertEqual(superseded["status"], "superseded")
+            finally:
+                release.set()
+            self.assertEqual(pending.result(timeout=5), superseded)
+        self.assertEqual(retry_feedback(self.open_checkpoint(), event_id, 1), superseded)
+
+    def test_frozen_retry_requires_original_checkpoint_scope(self):
+        queued = record_feedback(self.checkpoint, result_event())
+        foreign = Checkpoint(self.state_path, workspace_id="workspace", project_id="project",
+                             issue_id="other-issue", checkpoint_id="checkpoint", caller_scope="executor")
+        with self.assertRaisesRegex(ValueError, "unknown feedback revision"):
+            retry_feedback(foreign, queued["event_id"], 1, self.port)
+        self.assertEqual(self.service.reads, 0)
 
     def test_late_verification_reuses_event_id_and_sends_full_revision(self):
         event = result_event()

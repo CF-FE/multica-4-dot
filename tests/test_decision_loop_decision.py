@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,13 +40,14 @@ class ServiceFixture:
         self.default_banks = []
         self.bank_states = {}
         self.submit_error = None
+        self.known_rejection = False
         self.lose_response = False
         self.initial_status = "complete"
 
     def evaluate(self, body):
         self.posts.append(deepcopy(body))
         if self.submit_error:
-            raise DecisionServiceError(self.submit_error)
+            raise DecisionServiceError(self.submit_error, request_rejected=self.known_rejection)
         banks = body.get("bank_ids", self.default_banks if body["recall"] == "auto" else [])
         envelope = {"request": {**body, "bank_ids": banks}, "preset": None, "bank_ids": banks}
         if "bank_ids" in body:
@@ -164,6 +166,65 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(len(self.service.posts), 1)
         self.assertEqual(self.service.reads, [])
 
+    def test_known_rejection_can_resume_once_after_permissions_change(self):
+        request = decision_request(bank_ids=["project-bank"])
+        self.service.submit_error = "forbidden_scope"
+        self.service.known_rejection = True
+        denied = decide(self.checkpoint, self.service, request)
+        self.assertEqual((denied["status"], denied["reason_code"]), ("denied", "forbidden_scope"))
+
+        self.service.submit_error = None
+
+        def resume():
+            return decide(Checkpoint(self.path, **self.scope), self.service, request)
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            replies = list(workers.map(lambda _: resume(), range(2)))
+        adopted = resume()
+        self.assertEqual((adopted["status"], adopted["request_id"]), ("suggested", denied["request_id"]))
+        self.assertTrue(all(reply["request_id"] == denied["request_id"] for reply in replies))
+        self.assertEqual(len(self.service.posts), 2)
+        self.assertEqual(self.service.posts[0], self.service.posts[1])
+
+    def test_known_rejection_remains_read_only_after_a_manual_route_is_frozen(self):
+        request = decision_request()
+        self.service.submit_error = "forbidden_scope"
+        self.service.known_rejection = True
+        denied = decide(self.checkpoint, self.service, request)
+        self.checkpoint.freeze("decision-loop-application-v1", request["question_key"], {"effective": "b"})
+        self.service.submit_error = None
+
+        result = decide(Checkpoint(self.path, **self.scope), self.service, request)
+
+        self.assertEqual((result["status"], result["request_id"]), ("denied", denied["request_id"]))
+        self.assertEqual(len(self.service.posts), 1)
+
+    def test_timeout_during_retry_does_not_reuse_the_previous_rejection(self):
+        request = decision_request()
+        self.service.submit_error = "forbidden_scope"
+        self.service.known_rejection = True
+        denied = decide(self.checkpoint, self.service, request)
+        self.service.submit_error = "timeout"
+        self.service.known_rejection = False
+        timed_out = decide(Checkpoint(self.path, **self.scope), self.service, request)
+        self.service.submit_error = None
+        recalled = decide(Checkpoint(self.path, **self.scope), self.service, request)
+
+        self.assertEqual((timed_out["status"], timed_out["submit_error_code"]), ("unknown", "timeout"))
+        self.assertEqual((recalled["status"], recalled["request_id"]), ("unknown", denied["request_id"]))
+        self.assertEqual(len(self.service.posts), 2)
+
+    def test_ambiguous_authentication_error_leaves_the_claim_read_only(self):
+        self.service.submit_error = "unauthenticated"
+        denied = decide(self.checkpoint, self.service, decision_request())
+        self.assertEqual(denied["status"], "denied")
+        self.service.submit_error = None
+
+        result = decide(Checkpoint(self.path, **self.scope), self.service, decision_request())
+
+        self.assertEqual((result["status"], result["request_id"]), ("unknown", denied["request_id"]))
+        self.assertEqual(len(self.service.posts), 1)
+
     def test_scope_from_checkpoint_and_service_configuration(self):
         with self.assertRaisesRegex(ValueError, "invalid decision request fields"):
             decide(self.checkpoint, self.service, decision_request(project_id="other-project"))
@@ -274,6 +335,11 @@ class DecisionRESTTest(unittest.TestCase):
                     self.send_response(404)
                     self.end_headers()
                     self.wfile.write(b'{"error":{"code":"not_found"}}')
+                elif payload in (b'{"scenario":"structured_denial"}', b'{"scenario":"gateway_denial"}'):
+                    self.send_response(403)
+                    self.end_headers()
+                    if payload == b'{"scenario":"structured_denial"}':
+                        self.wfile.write(b'{"error":{"code":"forbidden_scope"}}')
                 else:
                     self.send_response(200)
                     self.end_headers()
@@ -295,6 +361,11 @@ class DecisionRESTTest(unittest.TestCase):
                              {"error": {"code": "not_found"}})
             with self.assertRaisesRegex(DecisionServiceError, "http_error"):
                 client.get_decision(decision_id="redirect")
+            for scenario, rejected in (("structured_denial", True), ("gateway_denial", False)):
+                with self.subTest(scenario=scenario):
+                    with self.assertRaisesRegex(DecisionServiceError, "forbidden_scope") as error:
+                        client.evaluate({"scenario": scenario})
+                    self.assertIs(error.exception.request_rejected, rejected)
         finally:
             server.shutdown()
             worker.join()
@@ -306,6 +377,8 @@ class DecisionRESTTest(unittest.TestCase):
             ("POST", "/decision-service/v1/decision-feedback"),
             ("GET", "/decision-service/v1/decisions/missing"),
             ("GET", "/decision-service/v1/decisions/redirect"),
+            ("POST", "/decision-service/v1/decisions/evaluate"),
+            ("POST", "/decision-service/v1/decisions/evaluate"),
         ])
         self.assertTrue(all(auth == "Bearer synthetic-token" for _, _, auth, _ in requests))
         self.assertEqual(json.loads(requests[0][3]), {"question": "选哪条？"})

@@ -1,17 +1,36 @@
 """Common JSON entry point for the original Multica Run."""
 import argparse
 import asyncio
+from functools import partial
 import json
 import os
 import sqlite3
 import sys
+from time import monotonic
 
 from .checkpoint import label
 from .decision import DecisionServiceREST, query_feedback
-from .feedback import DecisionFeedbackPort, record_feedback
+from .feedback import DecisionFeedbackPort, record_feedback, retry_feedback
 from .knowledge import with_knowledge_session
 from .runtime import resolve
-from .workflow import apply_route, choose, flush_feedback, report_result
+from .workflow import apply_route, choose, flush_feedback, flush_frozen_feedback, report_result
+
+
+def foreground_feedback(transport, caller_scope):
+    """Share one network budget across ledger reads, sends and confirmations."""
+    deadline = None
+
+    def call(name, arguments):
+        nonlocal deadline
+        now = monotonic()
+        if deadline is None:
+            deadline = now + 15
+        remaining = deadline - now
+        if remaining <= 0:
+            raise TimeoutError()
+        return transport(timeout=remaining).call(name, arguments)
+
+    return DecisionFeedbackPort(caller_scope, call)
 
 
 def execute(args, data):
@@ -26,36 +45,59 @@ def execute(args, data):
     url = rt.settings.get("decision_service_url")
     mcp_url = rt.settings.get("decision_mcp_url")
     token = os.environ.get("DECISION_AGENT_TOKEN")
-    timeout = 3 if op in ("apply", "report", "revise") else 45
+    transport = None
     service = None
+    scope = rt.checkpoint.caller_scope
     try:
         if url and mcp_url:
             raise ValueError("configure one Decision Service transport for the original role")
         if token and mcp_url:
             from .mcp_decision import DecisionServiceMCP
-            service = DecisionServiceMCP(mcp_url, token, caller_scope=rt.checkpoint.caller_scope, timeout=timeout)
+            transport = partial(DecisionServiceMCP, mcp_url, token, caller_scope=scope)
         elif token and url:
-            service = DecisionServiceREST(url, token, caller_scope=rt.checkpoint.caller_scope, timeout=timeout)
+            transport = partial(DecisionServiceREST, url, token, caller_scope=scope)
+        if transport:
+            service = transport(timeout=45)
     except ValueError:
         if op not in ("apply", "report", "revise"):
             raise
         # An invalid feedback transport leaves the event queued; the native
         # business receipt still belongs to its own authenticated Issue path.
-    port = DecisionFeedbackPort(rt.checkpoint.caller_scope, service.call) if service else None
+    port = DecisionFeedbackPort(scope, service.call) if service else None
+    if service and op in ("apply", "report", "revise"):
+        port = foreground_feedback(transport, scope)
     if op == "apply":
-        return apply_route(rt, data, port)
-    if op == "report":
-        return report_result(rt, data, port)
-    if op == "revise":
+        result = apply_route(rt, data, port)
+    elif op == "report":
+        # The native receipt and frozen event survive a disconnect. At this
+        # business boundary, also reconcile an earlier unconfirmed adoption.
+        result = report_result(rt, data)
+        event = result.get("feedback", {})
+        if service and result["receipt"]["status"] == "posted" and event.get("event_id"):
+            recovery = flush_frozen_feedback(rt.checkpoint, port)
+            result["feedback_recovery"] = recovery
+            result["feedback"] = retry_feedback(rt.checkpoint, event["event_id"], event["revision"])
+    elif op == "revise":
         if data.get("kind") != "correction" and data.get("revision", 0) <= 1:
             raise ValueError("revise takes a correction or later observed revision")
         return record_feedback(rt.checkpoint, data, port)
-
-    if op == "choose":
+    elif op == "choose":
         return choose(rt, service, data["request"], fixed_candidate=data.get("fixed_candidate"))
-    if op == "decision":
+    elif op == "decision":
         return query_feedback(rt.checkpoint, service, **data)
-    return flush_feedback(rt, service)
+    else:
+        if data:
+            if set(data) != {"event_id", "revision"}:
+                raise ValueError("flush takes {} or an existing event_id and revision")
+            return retry_feedback(rt.checkpoint, data["event_id"], data["revision"], port)
+        return flush_feedback(rt, service)
+
+    feedback = result.get("feedback", {})
+    if (feedback.get("status") in {"queued", "pending"}
+            or result.get("feedback_recovery", {}).get("status") == "pending"):
+        result["feedback_resume"] = {"operation": "flush", "issue": args.issue,
+                                     "checkpoint": rt.checkpoint.checkpoint_id, "input": {}}
+    return result
 
 
 def main(argv=None):

@@ -7,6 +7,7 @@ from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid4
 
 from .checkpoint import canonical
 
@@ -22,10 +23,11 @@ def _name(value):
 class DecisionServiceError(Exception):
     """A v1 error code or a transport-level failure without credential material."""
 
-    def __init__(self, code, *, http_status=None):
+    def __init__(self, code, *, http_status=None, request_rejected=False):
         super().__init__(code)
         self.code = code
         self.http_status = http_status
+        self.request_rejected = request_rejected
 
 
 class DecisionService(Protocol):
@@ -96,7 +98,8 @@ class DecisionServiceREST:
                 raise DecisionServiceError(code, http_status=exc.code) from None
             expected = codes.get(exc.code)
             if expected and (exc.code != 404 or code == expected):
-                raise DecisionServiceError(expected, http_status=exc.code) from None
+                raise DecisionServiceError(expected, http_status=exc.code,
+                                           request_rejected=exc.code in (401, 403) and code == expected) from None
             raise DecisionServiceError("http_error", http_status=exc.code) from None
         except (URLError, OSError, HTTPException) as exc:
             reason = exc.reason if isinstance(exc, URLError) else exc
@@ -260,11 +263,10 @@ def decide(checkpoint, service: DecisionService | None, request, *, fixed_candid
     reconsideration with changed evidence. The caller attests to current business
     authority, prerequisites and in-flight exclusions in context and the choices.
 
-    checkpoint.freeze returns the original ID and payload for the question, or
-    raises on conflict. checkpoint.claim(kind, key) atomically reserves the single
-    remote submission. Before reservation, a resumed process can submit. After
-    reservation, it can only read the original request. If the process stopped
-    between reservation and transmission, an absent record remains unresolved.
+    The checkpoint reserves one submission at a time. A structured access
+    rejection permits another attempt under the original ID after v1 readback
+    confirms absence. If the process stopped between reservation and
+    transmission, an absent record remains unresolved.
     """
     current, eligible_ids = _normalize(request, fixed_candidate)
     question_key = request["question_key"]
@@ -302,9 +304,23 @@ def decide(checkpoint, service: DecisionService | None, request, *, fixed_candid
     if "bank_ids" in frozen:
         body["bank_ids"] = frozen["bank_ids"]
 
-    submitted = not read_only and checkpoint.claim("decision", question_key)
-    source = "submitted" if submitted else "readback"
+    record = None
+    submitted = not read_only and checkpoint.claim_decision(question_key)
     submit_error = None
+    saved = None if submitted else checkpoint.load("decision", question_key)
+    if saved and "rejection_id" in saved:
+        try:
+            record = _read(checkpoint, service, request_id=request_id)
+        except DecisionServiceError as exc:
+            if exc.code != "not_found":
+                return {**base, "source": "readback", **_error_receipt(exc, submitted=True)}
+            submitted = not read_only and checkpoint.claim_decision(question_key, rejected_receipt=saved)
+            if not submitted:
+                if checkpoint.load("decision", question_key) == saved:
+                    exc = DecisionServiceError(saved["submit_error_code"], http_status=saved["http_status"])
+                return {**base, "source": "readback", **_error_receipt(exc, submitted=True)}
+
+    source = "submitted" if submitted else "readback"
     if submitted:
         try:
             service.evaluate(body)
@@ -314,22 +330,24 @@ def decide(checkpoint, service: DecisionService | None, request, *, fixed_candid
                 checkpoint.save("decision", question_key, {"submit_error_code": exc.code,
                                                             "http_status": exc.http_status})
             if exc.code in ("unauthenticated", "forbidden_scope", "invalid_request"):
+                if exc.request_rejected:
+                    checkpoint.save("decision", question_key, {"submit_error_code": exc.code,
+                                    "http_status": exc.http_status, "rejection_id": str(uuid4())})
                 return {**base, "source": source, **_error_receipt(exc)}
-    else:
-        saved = checkpoint.load("decision", question_key)
-        if saved and saved.get("submit_error_code") == "input_conflict":
-            submit_error = DecisionServiceError("input_conflict", http_status=saved.get("http_status"))
+    elif saved and saved.get("submit_error_code") == "input_conflict":
+        submit_error = DecisionServiceError("input_conflict", http_status=saved.get("http_status"))
 
-    try:
-        record = _read(checkpoint, service, request_id=request_id)
-    except DecisionServiceError as exc:
-        # A missing record after the durable claim leaves submission unconfirmed.
-        failure = _error_receipt(exc, submitted=True)
-        if submit_error and submit_error.code in ("input_conflict", "request_in_progress"):
-            failure = {**_error_receipt(submit_error), "read_error_code": exc.code}
-        if submit_error:
-            failure["submit_error_code"] = submit_error.code
-        return {**base, "source": source, **failure}
+    if record is None:
+        try:
+            record = _read(checkpoint, service, request_id=request_id)
+        except DecisionServiceError as exc:
+            # A missing record after the durable claim leaves submission unconfirmed.
+            failure = _error_receipt(exc, submitted=True)
+            if submit_error and submit_error.code in ("input_conflict", "request_in_progress"):
+                failure = {**_error_receipt(submit_error), "read_error_code": exc.code}
+            if submit_error:
+                failure["submit_error_code"] = submit_error.code
+            return {**base, "source": source, **failure}
 
     receipt = {**base, "source": source, "decision_id": record["decision_id"], "record": record}
     if submit_error:
