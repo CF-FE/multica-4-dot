@@ -11,7 +11,8 @@
           "correlation_property_id": null,
           "mailbox_property_id": null,
           "legacy_mailbox_property_id": null,
-          "mailbox_recipient": null
+          "mailbox_recipient": null,
+          "audit_thread_projects": []
         }
       },
       "enabled_writes": []

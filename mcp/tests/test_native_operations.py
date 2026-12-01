@@ -75,7 +75,7 @@ def fixture_routes():
 
 
 @contextmanager
-def fixture(overrides=()):
+def fixture(overrides=(), *, idempotency_keys=None):
     routes = {**fixture_routes(), **dict(overrides)}
     calls = []
 
@@ -87,6 +87,9 @@ def fixture(overrides=()):
             method, path = self.command, self.path
             token, workspace = self.headers.get("Authorization"), self.headers.get("X-Workspace-ID")
             calls.append((method, path, workspace, body))
+            if idempotency_keys is not None and "Idempotency-Key" in self.headers:
+                idempotency_keys.append(self.headers["Idempotency-Key"])
+            headers = {}
             if token != "Bearer " + AUTH:
                 status, reply = 401, {"error": HIDDEN}
             elif not (path == "/api/me" or path.startswith("/api/workspaces/") or workspace == WS):
@@ -97,11 +100,16 @@ def fixture(overrides=()):
                     reply = reply(body)
                 if reply is None:
                     return  # Close the socket after the fixture's side effect.
-                status, reply = reply if isinstance(reply, tuple) else (200, reply)
+                if isinstance(reply, tuple) and len(reply) == 3:
+                    status, reply, headers = reply
+                else:
+                    status, reply = reply if isinstance(reply, tuple) else (200, reply)
             payload = json.dumps(reply).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(payload)
 

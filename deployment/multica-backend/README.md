@@ -13,7 +13,7 @@
 
 ## 现网速查
 
-2026-11-20，Vultr 现网发行是 `0.1.0-0732e9516828`，`multica-backend.service` 已运行并启用开机启动。云端已实际读回腾讯实例的 Mike 和项目。工作区协调规则已在 Mike 原有 Skill 上更新至 1.4.0。单笔信箱派发通过显式授权入口办理，独立恢复 timer 当日未安装。[单笔接单部署回执](#单笔接单部署回执) · [首次上线回执](#2026-11-20-首次生产上线回执)
+2026-12-01 北京时间 15:33，Vultr 现网发行是 `0.1.0-45253939224d`，`multica-backend.service` 运行中并启用开机启动。云端连接已读回腾讯实例的 Mike 和指定历史 Run。试点项目清单为空，独立恢复 timer 未安装。[Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执) · [首次上线回执](#2026-11-20-首次生产上线回执)
 
 在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
@@ -277,6 +277,10 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 
 **回退。** 若新版本无法启动、探针失败或原任务归属/派发语义变化，暂停写入和恢复 timer，记录已受理的请求及新版本产生的状态。在备份目录的 `previous-release` 核实旧发行路径。旧程序与现有账本兼容时，停主服务，以同样的 `ln -sT`、`mv -T` 切回旧目录。恢复配套的 unit 或配置变动后，重跑上面的服务、路由及 Dot 读取检查。若账本格式不兼容或换版期间已有新写，先保留新状态，在独立目录恢复备份并逐件对账，再决定恢复点和切换时机。入口有改动时只撤回本次 Caddy 路由，校验后按第 5 屏重载，同时核对原信箱与 Decision 路径。
 
+### Decision Service v2 原卡试点
+
+程序换版后，缺省项目清单为空。启用前核对原 Dot 的实例主体、原生发送账号、获准项目与具名接收人。把获准项目 UUID 加入对应 `workspaces.<工作区 UUID>.audit_thread_projects`。写入另需把 `reply_issue_thread` 加入该实例的 `enabled_writes`，并核对 Dot 的现有 OAuth 写权。按上文备份实际配置，重启加载并读回范围。项目回退时移除该项目的登记；若需暂停售写并继续查原件，移除写动作，保留已获准的线程读取范围及两端状态库。已有交接沿原号查原件。[投递和签收验收](../../docs/v2-handoff-contract.md)
+
 ## 跟进上游 Multica
 
 上游 Web/API/Daemon 有独立版本。更新腾讯云后要核 MCP 契约。日常按以下顺序处理。
@@ -316,3 +320,24 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 - 新进程启动时使用主线提供的私有配置。自动恢复 timer 未安装。目标 Dot 的 OAuth 登录、工具发现与实际业务调用另行取证。
 
 同日后续，公子确认云端 MCP 已添加。目标 Dot 会话的首笔只读回执按第 5 屏核对。
+
+## 2026-12-01 Decision Service v2 网关换版回执
+
+| 北京时间 | Vultr 发行 | 已校验的备份 | 发布探测记录 |
+| --- | --- | --- | --- |
+| 15:22 | `0.1.0-0732e9516828` → `0.1.0-17a9aab3273b` | `/var/backups/multica-backend.lXaoLAHF` | `journalctl -u multica-backend-switch-17a9aab` |
+| 15:33 | `0.1.0-17a9aab3273b` → `0.1.0-45253939224d` | `/var/backups/multica-backend.14TwlsAV` | `journalctl -u multica-backend-switch-4525393` |
+
+两次换版均在停止主服务后归档配置与状态，抽取两套 SQLite 副本执行 `quick_check`，再原子切换 `current`。备份的 `previous-release` 保存各自回退发行，原发行目录仍可用。原基线 `0.1.0-0732e9516828` 已用独立目录的备份账本和受管配置读取实例与历史 Issue。派发账保留演练建卡预检拒绝的一笔 `accepted` 记录，该路径在原生创建前返回，演练卡随后由操作者 CLI 建立一次。
+
+现网源码提交为 `45253939224dbbe4184aa0623be88b18e90388f5`，发布清单 SHA-256 为 `07a3756713f84e5fb5b3b7f34a4c3203bfd7aea064c529ebb44f4407e0049624`。安装由 Vultr Python 3.14.4 按哈希校验，运行进程的工作目录已读回到该发行。回环健康检查、公开 OAuth 发现及未认证挑战、原云端连接读取 Mike 与同一历史终态 Run 均通过。腾讯 Multica 前后端镜像均为 `v0.13.0`。Decision Service 切至 `0.1.0-v2-d7ad36a0e680` 后，复跑网关探测通过，Decision Service 公网健康接口与审阅页均可达。
+
+首次换版后的原生只读检查发现评论正文时间戳精确到秒，原生分页游标保留微秒。修正候选通过 93 项网关测试及跨仓隔离贯穿。换版前后从 Vultr 用发布包和隔离账本对历史样本读回完整线程，3 页共 126 条评论。该样本仅供读取契约验证。生产项目清单为空，两项工具均拒绝未登记项目。[历史只读样本](http://10.207.56.3:3000/cloud-work/issues/01a22d1a-ac44-7d2d-987e-076d0970b401#comment-01a22f87-6978-79d6-a653-bf4f47b40f4b) · [隔离贯穿入口](../../docs/v2-handoff-contract.md)
+
+### CLOU-129 现场演练
+
+演练使用「协作路由隔离验证」项目的一张 `exercise` 卡。Decision Service 登记 `d489c4f6-b862-56f8-bfa0-d8709ec08db1`、审计 `3684ab1e-b324-4ee8-aefe-69187c03ac60`、冻结交接 `f695c649-a1b4-565e-a91d-54870df63fd0`。从 Vultr 手动执行已部署原生适配器，测试进程收到原生成功响应后丢弃回执。按同号恢复确认唯一评论，恢复阶段发送零次 POST。具名 win-work DSH 接收人从实际 Run 写回签收。[投递](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a2308b-f8e2-74bc-bdf5-0a2143c856a8) · [签收](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a2308c-c511-72b6-9275-e8a1b42add8f)
+
+具名接收人经该卡的一次性原生唤醒提交 `exercise-v1`、证据修订 `1`，原发送成员以静默回复核对并引用该提交。两份回件均直接隶属签收评论，原生修订均为 `1`。全卡共两条终态 Run，原归属、Mike 指派和 `backlog` 状态经读回确认。该样本用于演练；真实云端 Dot 定时身份和自然新问题仍待现场验收。[具名送审](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a23090-de17-7d83-ae77-f1ebfdbce108) · [原发送成员留档](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a23092-032a-7022-9e4c-d5277e818334)
+
+服务侧从公网 Web 读回 `completed / archive`。临时权限撤回后，再从生产 SQLite 读回登记修订 `5`、审计修订 `11`、一轮正式送审通过及同一原生留档评论。项目统计底表仅有一条 `exercise` 记录，活动配置的临时演练身份与网关生产线程授权均为零。

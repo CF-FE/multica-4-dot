@@ -87,6 +87,7 @@ class Workspace:
     mailbox_recipient: str | None
     mailbox_property_id: str | None = None
     legacy_mailbox_property_id: str | None = None
+    audit_thread_projects: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, repr=False)
@@ -131,7 +132,10 @@ def _instance(config):
                                                str(UUID(prop)) if prop else None,
                                                ws.get("mailbox_recipient"),
                                                str(UUID(mail_prop)) if mail_prop else None,
-                                               str(UUID(legacy_prop)) if legacy_prop else None)
+                                               str(UUID(legacy_prop)) if legacy_prop else None,
+                                               frozenset(str(UUID(value)) for value in _names(
+                                                   ws.get("audit_thread_projects", []), "audit_thread_projects"
+                                               )))
     writes = _names(config.get("enabled_writes", []), "enabled_writes")
     if any(name not in _TOOLS or _TOOLS[name]["readOnly"] for name in writes):
         raise ValueError("unrecognized write capability")
@@ -276,6 +280,11 @@ class Gateway:
         args["workspace_id"] = workspace_id
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None
+        if name in {"read_issue_thread", "reply_issue_thread"}:
+            if project_id not in workspace.audit_thread_projects:
+                raise GatewayError("scope_unavailable")
+            if name == "reply_issue_thread":
+                args["request_id"] = str(UUID(args["request_id"]))
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
         if not _TOOLS[name]["readOnly"]:
