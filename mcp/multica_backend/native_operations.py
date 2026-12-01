@@ -436,13 +436,22 @@ class NativeOperations:
                     raise NativeOperationError("incomplete_thread")
                 comments[row["id"]] = row
                 page_replies.append((_thread_time(row["created_at"]), row["id"]))
-            if "before" in query and (not page_replies or max(page_replies) >= (
-                    _thread_time(query["before"]), query["before_id"])):
-                raise NativeOperationError("incomplete_thread")
+            previous_cursor = None
+            if "before" in query:
+                previous_cursor = (_thread_time(query["before"]), query["before_id"])
+                if not page_replies or max(created for created, _ in page_replies) > previous_cursor[0]:
+                    raise NativeOperationError("incomplete_thread")
             before, before_id = headers[before_header], headers[id_header]
             if before is None and before_id is None:
                 break
-            if not before or not page_replies or (_thread_time(before), before_id) != min(page_replies):
+            if not before or not page_replies:
+                raise NativeOperationError("incomplete_thread")
+            cursor_time = _thread_time(before)
+            oldest_time, oldest_id = page_replies[0]
+            # Native comment timestamps may omit fractions that the cursor preserves.
+            # The endpoint returns replies oldest first, even within the same second.
+            if (before_id != oldest_id or oldest_time not in (cursor_time, cursor_time.replace(microsecond=0))
+                    or (previous_cursor is not None and (cursor_time, before_id) >= previous_cursor)):
                 raise NativeOperationError("incomplete_thread")
             query.update(before=before, before_id=before_id)
         else:

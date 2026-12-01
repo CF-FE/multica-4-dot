@@ -13,6 +13,7 @@ from test_native_operations import AGENT, COMMENT, ISSUE, NOTE_PATH, OTHER, PROJ
 
 ROOT, REPLY, ACCEPTED = (str(UUID(int=i)) for i in range(101, 104))
 NOW = "2026-12-01T10:00:00Z"
+CURSOR = "2026-12-01T10:00:00.907276Z"
 ROOT_PATH = NOTE_PATH + "?" + urlencode({"thread": ROOT, "tail": 50})
 LOOKUP_PATH = NOTE_PATH + "/idempotent?" + urlencode({"parent_id": ROOT, "type": "comment"})
 READ = {"workspace_id": WS, "project_id": PROJECT, "issue_id": ISSUE, "thread_id": ROOT}
@@ -29,8 +30,8 @@ class AuditThreadTests(unittest.TestCase):
     def test_reads_complete_pages_and_keeps_the_acknowledgement_actor_and_parent(self):
         root, reply = row(ROOT, None), row(REPLY, ROOT)
         ack = row(ACCEPTED, REPLY, author_type="agent", author_id=AGENT, content="accepted")
-        headers = {"X-Multica-Next-Before": NOW, "X-Multica-Next-Before-Id": ACCEPTED}
-        older = ROOT_PATH + "&" + urlencode({"before": NOW, "before_id": ACCEPTED})
+        headers = {"X-Multica-Next-Before": CURSOR, "X-Multica-Next-Before-Id": ACCEPTED}
+        older = ROOT_PATH + "&" + urlencode({"before": CURSOR, "before_id": ACCEPTED})
         with fixture({("GET", ROOT_PATH): (200, [root, ack], headers),
                       ("GET", older): [root, reply]}) as (adapter, calls, _):
             result = adapter().call("dot", "read_issue_thread", READ)
