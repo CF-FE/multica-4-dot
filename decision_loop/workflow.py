@@ -3,7 +3,9 @@ from datetime import datetime
 
 from .checkpoint import canonical, label
 from .decision import decide
-from .feedback import DecisionFeedbackPort, record_feedback, retry_feedback
+from .feedback import (
+    DecisionFeedbackPort, reconcile_feedback_once, record_feedback, retry_feedback, retry_transport_errors,
+)
 from .receipt import _KIND as RESULT_RECEIPT, _report as validate_report, result_receipt
 from .runtime import native_note
 
@@ -222,15 +224,19 @@ def report_result(runtime, data, port=None, *, reconcile_only=False):
 
 def flush_frozen_feedback(checkpoint, port):
     """Try every prepared event, leaving independent failures for a later call."""
+    def reconcile(event_id, revision):
+        try:
+            return reconcile_feedback_once(checkpoint, event_id, revision, port)
+        except (KeyError, ValueError, OSError) as exc:
+            return {"event_id": event_id, "revision": revision,
+                    "status": "pending", "reason": type(exc).__name__}
+
     receipts = []
     for entry in checkpoint.entries("decision-feedback"):
         if (entry["receipt"] or {}).get("status") not in ("confirmed", "superseded"):
             event = entry["input"]
-            try:
-                receipts.append(retry_feedback(checkpoint, event["event_id"], event["revision"], port))
-            except (KeyError, ValueError, OSError) as exc:
-                receipts.append({"event_id": event.get("event_id"), "revision": event.get("revision"),
-                                 "status": "pending", "reason": type(exc).__name__})
+            receipts.append(reconcile(event.get("event_id"), event.get("revision")))
+    retry_transport_errors(receipts, port, reconcile)
     return {"status": "confirmed" if all(x["status"] in ("confirmed", "superseded") for x in receipts) else "pending",
             "receipts": receipts, "unresolved_native": []}
 

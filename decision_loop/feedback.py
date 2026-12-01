@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 import re
+from time import sleep
 from typing import Callable
 
 from .checkpoint import canonical, label
@@ -31,6 +32,7 @@ class DecisionFeedbackPort:
     caller_scope: str
     call: ToolCall
     event_json: bool = False
+    remaining_seconds: Callable[[], float] | None = None
 
     def send(self, event):
         arguments = {"event_json": canonical(event)} if self.event_json else event
@@ -164,6 +166,32 @@ def record_feedback(checkpoint, event, port=None):
 
 def retry_feedback(checkpoint, event_id, revision, port=None):
     """Reconcile one frozen feedback revision under its original executor scope."""
+    def reconcile(event_id, revision):
+        return reconcile_feedback_once(checkpoint, event_id, revision, port)
+
+    first = reconcile(event_id, revision)
+    return retry_transport_errors([first], port, reconcile)[0]
+
+
+def retry_transport_errors(receipts, port, reconcile):
+    """Wait once per round, then recheck only the events whose transport failed."""
+    if port is None:
+        return receipts
+    for delay in (5, 10):
+        pending = [i for i, row in enumerate(receipts)
+                   if row["status"] == "pending" and row.get("reason") == "transport_error"]
+        if not pending or (port.remaining_seconds and port.remaining_seconds() <= delay):
+            break
+        sleep(delay)
+        for i in pending:
+            if port.remaining_seconds and port.remaining_seconds() <= 0:
+                return receipts
+            row = receipts[i]
+            receipts[i] = reconcile(row["event_id"], row["revision"])
+    return receipts
+
+
+def reconcile_feedback_once(checkpoint, event_id, revision, port=None):
     if port is not None:
         _decision_scope(checkpoint, port)
     label(event_id, "event_id")

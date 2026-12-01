@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
+from unittest.mock import call, patch
 
 from decision_loop.checkpoint import Checkpoint, canonical
 from decision_loop.feedback import (
@@ -104,7 +105,7 @@ class FeedbackTests(CheckpointTest):
                 reads += 1
                 if reads == 2:
                     raise OSError("timeout")
-                if reads == 3:
+                if reads >= 3:
                     raise OSError("unsafe transport details")
                 return self.service.call(name, args)
             return {"error": {"code": "unavailable", "message": "unsafe provider details"}}
@@ -114,10 +115,47 @@ class FeedbackTests(CheckpointTest):
         first = retry_feedback(self.checkpoint, queued["event_id"], 1, port)
         self.assertEqual((first["status"], first["reason"], first["submit_error_code"]),
                          ("pending", "timeout", "unavailable"))
-        second = retry_feedback(self.open_checkpoint(), queued["event_id"], 1, port)
+        with patch("decision_loop.feedback.sleep") as wait:
+            second = retry_feedback(self.open_checkpoint(), queued["event_id"], 1, port)
+        self.assertEqual(wait.call_args_list, [call(5), call(10)])
+        self.assertEqual(reads, 5)
         self.assertEqual(second["reason"], "transport_error")
         self.assertNotIn("unsafe", json.dumps([first, second]))
         self.assertEqual(retry_feedback(self.checkpoint, queued["event_id"], 1), second)
+
+    def test_transient_lost_ack_waits_and_confirms_without_second_write(self):
+        trace = []
+
+        def lose_ack(name, args):
+            trace.append(name)
+            response = self.service.call(name, args)
+            if name == "record_decision_feedback":
+                raise OSError("transport_error")
+            return response
+
+        queued = record_feedback(self.checkpoint, result_event())
+        with patch("decision_loop.feedback.sleep", side_effect=lambda delay: trace.append(delay)):
+            result = retry_feedback(self.checkpoint, queued["event_id"], 1,
+                                    DecisionFeedbackPort("executor", lose_ack))
+        self.assertEqual(trace, ["get_decision", "record_decision_feedback", 5, "get_decision"])
+        self.assertEqual((result["event_id"], result["revision"], result["receipt_id"]),
+                         (queued["event_id"], 1, "receipt-1"))
+        self.assertEqual(result["status"], "confirmed")
+
+    def test_transport_retry_stops_on_authorization_failure(self):
+        reads = iter([OSError("transport_error"), {"error": {"code": "forbidden_scope"}}])
+
+        def read(name, args):
+            self.assertEqual(name, "get_decision")
+            response = next(reads)
+            if isinstance(response, OSError):
+                raise response
+            return response
+
+        with patch("decision_loop.feedback.sleep") as wait:
+            result = record_feedback(self.checkpoint, result_event(), DecisionFeedbackPort("executor", read))
+        wait.assert_called_once_with(5)
+        self.assertEqual((result["status"], result["reason"]), ("rejected", "forbidden_scope"))
 
     def test_feedback_acknowledgement_needs_matching_ledger_readback(self):
         queued = record_feedback(self.checkpoint, result_event())

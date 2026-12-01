@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from decision_loop.checkpoint import Checkpoint, canonical
@@ -74,6 +75,41 @@ class WorkflowRecoveryTest(unittest.TestCase):
         self.assertIn(bad_id, status["unresolved_native"])
         self.assertEqual(len(self.service.get_decision(decision_id=choice["decision_id"])["feedback"]), 2)
         self.assertEqual(len(self.native.posts), 3)
+
+    def test_flush_readbacks_retry_only_transport_errors_after_the_first_round(self):
+        choice = choose(self.runtime, self.service, self.request)
+        application = apply_route(self.runtime, self.adoption)["feedback"]
+        outcome = report_result(self.runtime, dict(REPORT, decision_id=choice["decision_id"]))["feedback"]
+        native_posts = len(self.native.posts)
+        service_call = self.service.call
+        timeline = []
+        application_sends = []
+
+        def call(name, args):
+            if name == "get_decision":
+                return service_call(name, args)
+            timeline.append(("send", args["kind"]))
+            if args["kind"] == "result":
+                raise TimeoutError()
+            application_sends.append(args)
+            if len(application_sends) == 2:
+                service_call(name, args)  # The second send commits before its response is lost.
+            raise OSError("transport_error")
+
+        self.service.call = call
+        with patch("decision_loop.feedback.sleep", side_effect=lambda seconds: timeline.append(("wait", seconds)),
+                   create=True):
+            flushed = flush_feedback(self.runtime, self.service)
+
+        by_event = {receipt["event_id"]: receipt for receipt in flushed["receipts"]}
+        self.assertEqual(flushed["status"], "pending")
+        self.assertEqual(by_event[application["event_id"]]["status"], "confirmed")
+        self.assertEqual((by_event[outcome["event_id"]]["status"], by_event[outcome["event_id"]]["reason"]),
+                         ("pending", "timeout"))
+        self.assertEqual(timeline, [("send", "application"), ("send", "result"), ("wait", 5),
+                                    ("send", "application"), ("wait", 10)])
+        self.assertEqual(application_sends[0], application_sends[1])
+        self.assertEqual(len(self.native.posts), native_posts)
 
     def test_late_recommendation_and_result_reuse_original_comments(self):
         self.service.submit_error = "timeout"

@@ -20,17 +20,20 @@ def foreground_feedback(transport, caller_scope):
     """Share one network budget across ledger reads, sends and confirmations."""
     deadline = None
 
-    def call(name, arguments):
+    def remaining_seconds():
         nonlocal deadline
         now = monotonic()
         if deadline is None:
             deadline = now + 15
-        remaining = deadline - now
+        return deadline - now
+
+    def call(name, arguments):
+        remaining = remaining_seconds()
         if remaining <= 0:
             raise TimeoutError()
         return transport(timeout=remaining).call(name, arguments)
 
-    return DecisionFeedbackPort(caller_scope, call)
+    return DecisionFeedbackPort(caller_scope, call, remaining_seconds=remaining_seconds)
 
 
 def execute(args, data):

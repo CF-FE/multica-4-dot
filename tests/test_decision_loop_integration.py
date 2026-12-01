@@ -18,6 +18,7 @@ from uuid import uuid4
 
 from decision_loop.checkpoint import Checkpoint
 from decision_loop.__main__ import foreground_feedback
+from decision_loop.feedback import record_feedback
 
 
 class ConcurrentIntentTest(unittest.TestCase):
@@ -30,6 +31,39 @@ class ConcurrentIntentTest(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 port.call("get_decision", {})
         self.assertEqual([call.kwargs["timeout"] for call in transport.call_args_list], [15, 3])
+
+    def test_foreground_stops_before_a_retry_that_exceeds_its_budget(self):
+        for elapsed, expected_waits, expected_timeouts in ((11, [], [15]), (1, [5], [15, 9])):
+            with self.subTest(elapsed=elapsed), TemporaryDirectory() as tmp:
+                checkpoint = Checkpoint(Path(tmp) / "state.db", workspace_id="w", project_id="p",
+                                        issue_id="i", checkpoint_id="k", caller_scope="lead")
+                event = {"kind": "correction", "revision": 1, "decision_ids": ["decision"],
+                         "subject_ref": {"task_id": "i", "unit_id": "k"},
+                         "observed_at": "2026-12-01T10:00:00+08:00",
+                         "payload": {"target_ref": "source", "text": "original evidence",
+                                     "reason_codes": [], "evidence_refs": []}}
+                now = 100
+                transport = Mock()
+                port = foreground_feedback(transport, "lead")
+
+                def network_failure(name, arguments):
+                    self.assertEqual((name, arguments), ("get_decision", {"decision_id": "decision"}))
+                    nonlocal now
+                    now += elapsed
+                    raise OSError("transport_error")
+
+                def wait(seconds):
+                    nonlocal now
+                    now += seconds
+
+                transport.return_value.call.side_effect = network_failure
+                with (patch("decision_loop.__main__.monotonic", side_effect=lambda: now),
+                      patch("decision_loop.feedback.sleep", side_effect=wait, create=True) as sleep):
+                    result = record_feedback(checkpoint, event, port)
+
+                self.assertEqual((result["status"], result["reason"]), ("pending", "transport_error"))
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], expected_waits)
+                self.assertEqual([call.kwargs["timeout"] for call in transport.call_args_list], expected_timeouts)
 
     def test_shared_document_writer_survives_restart_and_other_issues(self):
         with TemporaryDirectory() as tmp:
