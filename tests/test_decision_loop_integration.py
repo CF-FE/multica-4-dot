@@ -195,7 +195,6 @@ class LocalContractTest(unittest.TestCase):
             ("choose", {"request": request}, "fresh"),
             ("choose", {"request": dict(request, question_key="new-question")}, "phase-1"),
             ("apply", dict(adoption, question_key="new-question"), "phase-1"),
-            ("report", dict(report, decision_id=None), "fresh"),
         ):
             refused = invoke(op, payload, checkpoint=checkpoint, recovery_only=True, ok=False)
             self.assertIn("no frozen legacy intent", refused["reason"])
@@ -203,6 +202,8 @@ class LocalContractTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM decision_loop_intents").fetchone()[0], old_intents)
         self.assertEqual(len(calls), old_calls)
         self.assertEqual(len(state()["comments"]), old_comments)
+        no_application = invoke("report", dict(report, decision_id=None), checkpoint="fresh", recovery_only=True, ok=False)
+        self.assertIn("no unique original checkpoint application receipt", no_application["reason"])
         wrong_version = invoke("report", dict(report, target_version="v2"), recovery_only=True, ok=False)
         self.assertIn("already binds another action or version", wrong_version["reason"])
         self.assertEqual(invoke("choose", {"request": request}, recovery_only=True)["decision_id"], first["decision_id"])
@@ -280,3 +281,11 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         other = invoke("apply", dict(manual, candidate_id="trim"), checkpoint="phase-3", ok=False)
         self.assertEqual(other["status"], "error")
+        manual_result = dict(late_result, decision_id=None)
+        manual_return = invoke("report", manual_result, checkpoint="phase-3", recovery_only=True)
+        self.assertEqual(manual_return["receipt"]["status"], "posted")
+        self.assertNotIn("feedback", manual_return)
+        self.assertEqual(invoke("report", manual_result, checkpoint="phase-3", recovery_only=True)["receipt"]["comment_id"],
+                         manual_return["receipt"]["comment_id"])
+        extra = invoke("report", dict(manual_result, target_version="new"), checkpoint="phase-3", recovery_only=True, ok=False)
+        self.assertIn("another action or version", extra["reason"])
