@@ -13,7 +13,7 @@
 
 ## 现网速查
 
-2026-11-20，Vultr 现网发行是 `0.1.0-0732e9516828`，`multica-backend.service` 已运行并启用开机启动。云端已实际读回腾讯实例的 Mike 和项目。工作区协调规则已在 Mike 原有 Skill 上更新至 1.4.0。单笔信箱派发通过显式授权入口办理，独立恢复 timer 当日未安装。[单笔接单部署回执](#单笔接单部署回执) · [首次上线回执](#2026-11-20-首次生产上线回执)
+2026-12-01 北京时间 15:33，Vultr 现网发行是 `0.1.0-45253939224d`，`multica-backend.service` 运行中并启用开机启动。云端连接已读回腾讯实例的 Mike 和指定历史 Run。试点项目清单为空，独立恢复 timer 未安装。[Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执) · [首次上线回执](#2026-11-20-首次生产上线回执)
 
 在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
@@ -320,3 +320,16 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 - 新进程启动时使用主线提供的私有配置。自动恢复 timer 未安装。目标 Dot 的 OAuth 登录、工具发现与实际业务调用另行取证。
 
 同日后续，公子确认云端 MCP 已添加。目标 Dot 会话的首笔只读回执按第 5 屏核对。
+
+## 2026-12-01 Decision Service v2 网关换版回执
+
+| 北京时间 | Vultr 发行 | 已校验的备份 | 发布探测记录 |
+| --- | --- | --- | --- |
+| 15:22 | `0.1.0-0732e9516828` → `0.1.0-17a9aab3273b` | `/var/backups/multica-backend.lXaoLAHF` | `journalctl -u multica-backend-switch-17a9aab` |
+| 15:33 | `0.1.0-17a9aab3273b` → `0.1.0-45253939224d` | `/var/backups/multica-backend.14TwlsAV` | `journalctl -u multica-backend-switch-4525393` |
+
+两次换版均在停止主服务后归档配置与状态，抽取两套 SQLite 副本执行 `quick_check`，再原子切换 `current`。备份的 `previous-release` 保存各自回退发行，原发行目录仍可用。原基线 `0.1.0-0732e9516828` 已用独立目录的备份账本和受管配置读取实例与历史 Issue。派发账保留演练建卡预检拒绝的一笔 `accepted` 记录，该路径在原生创建前返回，演练卡随后由操作者 CLI 建立一次。
+
+现网源码提交为 `45253939224dbbe4184aa0623be88b18e90388f5`，发布清单 SHA-256 为 `07a3756713f84e5fb5b3b7f34a4c3203bfd7aea064c529ebb44f4407e0049624`。安装由 Vultr Python 3.14.4 按哈希校验，运行进程的工作目录已读回到该发行。回环健康检查、公开 OAuth 发现及未认证挑战、原云端连接读取 Mike 与同一历史终态 Run 均通过。腾讯 Multica 前后端镜像均为 `v0.13.0`。Decision Service 切至 `0.1.0-v2-d7ad36a0e680` 后，复跑网关探测通过，Decision Service 公网健康接口与审阅页均可达。
+
+首次换版后的原生只读检查发现评论正文时间戳精确到秒，原生分页游标保留微秒。修正候选通过 93 项网关测试及跨仓隔离贯穿。换版前后从 Vultr 用发布包和隔离账本对历史样本读回完整线程，3 页共 126 条评论。该样本仅供读取契约验证。生产项目清单为空，两项工具均拒绝未登记项目。[历史只读样本](http://10.207.56.3:3000/cloud-work/issues/01a22d1a-ac44-7d2d-987e-076d0970b401#comment-01a22f87-6978-79d6-a653-bf4f47b40f4b) · [隔离贯穿入口](../../docs/v2-handoff-contract.md)
