@@ -8,6 +8,13 @@
 
 同步腾讯 `cloud-work` 的原 `decision-service` Skill 时，按线上 `SOURCE.json` 核对上游原始文件，再运行[渲染脚本](../deployment/decision-loop/render-cloud-work-skill.py)插入[工作区路由段](../deployment/decision-loop/decision-service-routing-overlay.md)。`SOURCE.json` 的顶层提交和摘要指向上游正文，`platform_overlay` 写入该工作区覆盖的提交、路径和实际正文摘要。升级上游先对照并渲染，使用原 Skill ID 与最新 revision，逐字读回生效正文和来源文件。
 
+### 2026-12-02　旧发件入口退役回执
+
+- `cloud-work` 两套命名模板已移除 `started_2` 自动决策交接及复审中的转入指令。默认模板原无该交接，现行配置按旧状态查询为零条 Issue。三个原 Skill ID 分别读回 `workspace-coordination` revision 20、`multica-backend` revision 5、`decision-service` revision 5，现任凡人负责人、Mike、知识管理员的岗位指令已读回。17 个 Agent 的 Skill 与 MCP 分配逐项对账。
+- mac-work 与 win-work 原入口已读回同一恢复制品，源码为 `f7f041d3118f52795f8b3d0cd01efb25cb43955a`，制品 SHA-256 为 `82fa9dbae7221ec43d6467f1c88ed5c0d7b7c3c537a66b0e6a00050d130a6d68`。运行时用受管制品自带的 `recovery_main`。两个原账本均通过一致备份核验，原文件继续使用。mac-work 实际启动器通过完整隔离集成，win-work 实际启动器在临时 HOME 中核验新检查点退出 2、同号补齐首次采用与结果、重复读回唯一原件，并拒绝追加其他版本。
+- 原生 Autopilot、Quick Action 目录与宿主调度未发现并行执行 `decision_loop` 的入口。腾讯 `unblock` 当前两条旧通知均停用，原计时器、异步补报、云端审计和信箱继续按原职责办理。本次验的是原生配置与隔离回放，未用自然业务触发验收。
+- 回退前先核当前项目路由和旧操作原件。mac-work 与 win-work 分别保留旧启动器版本 `77d58ac`、`d3e061e` 以及各自 `releases/before-recovery-f7f041d3118f` 备份。需要改回运行版本时保留现账本及恢复限制。重新开启旧发件入口会恢复并行路径，须由有权人独立决定。
+
 适用对象是已经绑定项目和运行身份的 Multica 角色。公子授权本轮在本地实现和隔离验证。覆盖两个常用动作：负责人在当前 Run 比较可行路线，负责人在同一原卡报告已经观察到的结果。知识管理员通过自己的入口补案例。[ADR-008](decisions/008-decision-recall-and-outcomes.md) · [现行选路与失败交办](unblock-route-selection.md)
 
 ## 交付边界与任务责任
