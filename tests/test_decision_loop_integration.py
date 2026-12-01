@@ -155,8 +155,14 @@ class LocalContractTest(unittest.TestCase):
         env = {"PATH": os.defpath, "HOME": str(tmp), "MULTICA_SERVER_URL": multica_url,
                "MULTICA_CLI_PATH": str(cli), "MULTICA_TOKEN": "mat_fixture", "MULTICA_TASK_ID": run,
                "MULTICA_AGENT_ID": lead, "MULTICA_WORKSPACE_ID": ws, "DECISION_AGENT_TOKEN": token}
-        def invoke(operation, payload, *, checkpoint="phase-1", caller=lead, caller_run=run, credential=token, ok=True):
-            proc = subprocess.run([sys.executable, "-B", "-m", "decision_loop", operation, "--issue", issue,
+        recovery_package = tmp / "recovery-release"
+        subprocess.run(["sh", "deployment/decision-loop/build-recovery.sh", str(recovery_package)],
+                       cwd=fixture.parents[2], check=True, capture_output=True)
+
+        def invoke(operation, payload, *, checkpoint="phase-1", caller=lead, caller_run=run, credential=token,
+                   recovery_only=False, ok=True):
+            entry = [str(recovery_package / "decision-loop.pyz")] if recovery_only else ["-m", "decision_loop"]
+            proc = subprocess.run([sys.executable, "-B", *entry, operation, "--issue", issue,
                     "--checkpoint", checkpoint], input=json.dumps(payload), text=True, capture_output=True,
                     timeout=40, env={**env, "MULTICA_AGENT_ID": caller, "MULTICA_TASK_ID": caller_run, "DECISION_AGENT_TOKEN": credential},
                     cwd=fixture.parents[2])
@@ -181,12 +187,34 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(posted["receipt"]["knowledge"]["status"], "delivered", posted)
         comment = posted["receipt"]["comment_id"]
         target_run = posted["receipt"]["knowledge"]["run_id"]
-        recovered = invoke("report", report)
+        with sqlite3.connect(directory/"state.sqlite3") as db:
+            old_intents = db.execute("SELECT count(*) FROM decision_loop_intents").fetchone()[0]
+        old_comments = len(state()["comments"])
+        old_calls = len(calls)
+        for op, payload, checkpoint in (
+            ("choose", {"request": request}, "fresh"),
+            ("choose", {"request": dict(request, question_key="new-question")}, "phase-1"),
+            ("apply", dict(adoption, question_key="new-question"), "phase-1"),
+            ("report", dict(report, decision_id=None), "fresh"),
+        ):
+            refused = invoke(op, payload, checkpoint=checkpoint, recovery_only=True, ok=False)
+            self.assertIn("no frozen legacy intent", refused["reason"])
+        with sqlite3.connect(directory/"state.sqlite3") as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM decision_loop_intents").fetchone()[0], old_intents)
+        self.assertEqual(len(calls), old_calls)
+        self.assertEqual(len(state()["comments"]), old_comments)
+        wrong_version = invoke("report", dict(report, target_version="v2"), recovery_only=True, ok=False)
+        self.assertIn("already binds another action or version", wrong_version["reason"])
+        self.assertEqual(invoke("choose", {"request": request}, recovery_only=True)["decision_id"], first["decision_id"])
+        self.assertEqual(invoke("apply", adoption, credential="", recovery_only=True)["receipt"]["comment_id"],
+                         applied["receipt"]["comment_id"])
+        recovered = invoke("report", report, recovery_only=True)
         self.assertEqual(recovered["receipt"]["comment_id"], comment)
         self.assertEqual(recovered["feedback"]["status"], "confirmed", recovered)
         self.assertEqual({row["kind"] for row in recovered["feedback_recovery"]["receipts"]},
                          {"application", "result"})
-        one = invoke("flush", {"event_id": applied["feedback"]["event_id"], "revision": 1})
+        self.assertEqual(len(state()["comments"]), old_comments)
+        one = invoke("flush", {"event_id": applied["feedback"]["event_id"], "revision": 1}, recovery_only=True)
         self.assertEqual(one["status"], "confirmed", one)
         self.assertEqual(invoke("flush", {"revision": 1}, ok=False)["status"], "error")
         # Reconstruct a power loss after native post and before feedback was staged.
@@ -195,7 +223,7 @@ class LocalContractTest(unittest.TestCase):
             db.execute("DELETE FROM decision_loop_intents WHERE kind='decision-feedback' AND json_extract(payload,'$.kind')='result'")
             db.execute("UPDATE decision_loop_intents SET result=NULL WHERE kind='outcome-observation'")
         count = len(state()["comments"])
-        self.assertEqual(invoke("flush", {})["status"], "confirmed")
+        self.assertEqual(invoke("flush", {}, recovery_only=True)["status"], "confirmed")
         self.assertEqual(len(state()["comments"]), count)
         self.assertEqual(invoke("report", report)["receipt"]["comment_id"], comment)
         ledger = invoke("decision", {"decision_id": first["decision_id"]})
@@ -203,10 +231,20 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(events["application"]["payload"]["application_status"], "not_applied")
         self.assertEqual(events["result"]["payload"]["execution_status"], "completed")
         self.assertEqual(events["result"]["payload"]["quality_status"], "failed")
+        with sqlite3.connect(directory/"state.sqlite3") as db:
+            [raw_result] = db.execute("SELECT payload FROM decision_loop_intents WHERE kind='decision-feedback' "
+                                      "AND json_extract(payload,'$.kind')='result'").fetchone()
+        revision = json.loads(raw_result)
+        event_id = revision.pop("event_id")
+        revision.update(revision=2, supersedes_revision=1)
+        rejected = invoke("revise", {**revision, "kind": "correction", "payload": {"target_ref": "new"}},
+                          recovery_only=True, ok=False)
+        self.assertIn("no frozen legacy feedback event", rejected["reason"])
+        self.assertEqual(invoke("revise", revision, recovery_only=True)["event_id"], event_id)
         case = {"comment_id": comment, "case": {"intent_key": "observed-speed", "bank_id": "test-bank",
             "document_id": "original-speed-case", "mode": "create", "query": "speed limits",
             "addition": "Confirmed limit 86% with unchanged source. Keep result evidence."}}
-        saved = invoke("case", case, caller=curator, caller_run=target_run)
+        saved = invoke("case", case, caller=curator, caller_run=target_run, recovery_only=True)
         self.assertEqual(saved["status"], "confirmed", saved)
         self.assertEqual(saved["receipt"]["status"], "posted", saved)
         self.assertEqual(invoke("report", report)["receipt"]["knowledge"]["status"], "returned")
@@ -219,6 +257,18 @@ class LocalContractTest(unittest.TestCase):
         self.assertEqual(second["candidate_id"], "replace")
         self.assertEqual(second["record"]["retrieval"]["evidence"][0]["document_id"], "original-speed-case")
         self.assertEqual((len(calls), len(state()["ops"]), len(state()["runs"])), (2, 1, 2))
+        # A decision frozen before cutover can acquire its first adoption and
+        # result after cutover, but belongs to exactly one existing unit.
+        first_late = invoke("apply", adoption, checkpoint="phase-2", recovery_only=True)
+        self.assertEqual(first_late["receipt"]["status"], "posted")
+        late_result = dict(report, decision_id=second["decision_id"], outcome="success", quality_status="passed")
+        first_result = invoke("report", late_result, checkpoint="phase-2", recovery_only=True)
+        self.assertEqual(first_result["feedback"]["status"], "confirmed")
+        self.assertEqual(invoke("report", late_result, checkpoint="phase-2", recovery_only=True)["receipt"]["comment_id"],
+                         first_result["receipt"]["comment_id"])
+        orphan = invoke("report", late_result, checkpoint="fresh", recovery_only=True, ok=False)
+        self.assertIn("application receipt", orphan["reason"])
+        self.assertEqual(len(calls), 2)
         # A manual takeover during service unavailability cannot create a late new decision.
         absent = invoke("choose", {"request": request}, checkpoint="phase-3", credential="")
         self.assertEqual(absent["status"], "unavailable")

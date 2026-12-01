@@ -41,10 +41,18 @@ def execute(args, data):
         raise ValueError("stdin must contain one JSON object")
     rt = resolve(args.operation, args.issue, args.checkpoint)
     op = args.operation
+    recovery_only = args.recovery_only
+    if recovery_only and op in ("choose", "apply"):
+        question = data.get("request") if op == "choose" else data
+        if not isinstance(question, dict):
+            raise ValueError("choose requires a request with the original question_key")
+        key = label(question.get("question_key"), "question_key")
+        if not rt.checkpoint.entry("decision", key):
+            raise ValueError("no frozen legacy intent; start new work through the original project workflow")
     if op in ("case", "case-recall", "case-read"):
         return asyncio.run(with_knowledge_session(rt, op, data))
     if op == "report" and not data.get("decision_id"):
-        return report_result(rt, data)
+        return report_result(rt, data, existing_work_only=recovery_only)
     url = rt.settings.get("decision_service_url")
     mcp_url = rt.settings.get("decision_mcp_url")
     token = os.environ.get("DECISION_AGENT_TOKEN")
@@ -74,7 +82,7 @@ def execute(args, data):
     elif op == "report":
         # The native receipt and frozen event survive a disconnect. At this
         # business boundary, also reconcile an earlier unconfirmed adoption.
-        result = report_result(rt, data)
+        result = report_result(rt, data, existing_work_only=recovery_only)
         event = result.get("feedback", {})
         if service and result["receipt"]["status"] == "posted" and event.get("event_id"):
             recovery = flush_frozen_feedback(rt.checkpoint, port)
@@ -83,7 +91,7 @@ def execute(args, data):
     elif op == "revise":
         if data.get("kind") != "correction" and data.get("revision", 0) <= 1:
             raise ValueError("revise takes a correction or later observed revision")
-        return record_feedback(rt.checkpoint, data, port)
+        return record_feedback(rt.checkpoint, data, port, existing_event_only=recovery_only)
     elif op == "choose":
         return choose(rt, service, data["request"], fixed_candidate=data.get("fixed_candidate"))
     elif op == "decision":
@@ -109,6 +117,7 @@ def main(argv=None):
                                           "case-recall", "case-read", "case"])
     ap.add_argument("--issue", required=True, help="original Multica Issue UUID or identifier")
     ap.add_argument("--checkpoint", required=True, help="stable business checkpoint across Runs")
+    ap.add_argument("--recovery-only", action="store_true", help="reconcile frozen legacy work without starting a decision or native write")
     args = ap.parse_args(argv)
     try:
         label(args.checkpoint, "checkpoint")
@@ -123,6 +132,10 @@ def main(argv=None):
         return 2
     sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"))
     return 0
+
+
+def recovery_main():
+    raise SystemExit(main(["--recovery-only", *sys.argv[1:]]))
 
 
 if __name__ == "__main__":

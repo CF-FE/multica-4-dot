@@ -166,7 +166,7 @@ def _bind_result_execution(cp, intent):
         raise ValueError("this checkpoint already binds another action or version; use its own execution checkpoint")
 
 
-def report_result(runtime, data, port=None, *, reconcile_only=False):
+def report_result(runtime, data, port=None, *, reconcile_only=False, existing_work_only=False):
     cp = runtime.checkpoint
     report = dict(data)
     execution = report.pop("execution_status", "unknown")
@@ -181,6 +181,12 @@ def report_result(runtime, data, port=None, *, reconcile_only=False):
     observed_at = report.pop("observed_at", None)
     report = validate_report(report)
     decision_id = report["decision_id"]
+    intent = canonical([report["action_id"], report["target_version"]])
+    original = cp.entry(RESULT_RECEIPT, intent)
+    if existing_work_only and not original and not decision_id:
+        raise ValueError("no frozen legacy intent; start new work through the original project workflow")
+    if existing_work_only and not original and cp.entries(RESULT_RECEIPT):
+        raise ValueError("this checkpoint already binds another action or version; reconcile its original result receipt")
     if decision_id:
         applications = [x for x in cp.entries(ADOPTION)
                         if (x["receipt"] or {}).get("status") == "posted"
@@ -190,10 +196,8 @@ def report_result(runtime, data, port=None, *, reconcile_only=False):
     if observed_at is not None:
         if datetime.fromisoformat(observed_at.replace("Z", "+00:00")).utcoffset() is None:
             raise ValueError("observed_at must include timezone")
-    intent = canonical([report["action_id"], report["target_version"]])
     native_report = report
     if decision_id and report["outcome"] != "unknown":
-        original = cp.entry(RESULT_RECEIPT, intent)
         if original and original["input"]["decision_id"] is None:
             # The lead can explicitly link a late decision to a result that
             # already has an attributable original comment.
