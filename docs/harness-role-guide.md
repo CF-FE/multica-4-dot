@@ -28,7 +28,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 
 ## cloud-work 新增专业角色（2026-11-20）
 
-在工作区的「智能体」中按下表名称查找。四个岗位均允许工作区成员调用，并发各为 1。已逐一读回运行时、实际角色指令及工作区调用范围；Dot 专属账号对试点项目的四次指派预览均命中对应智能体。岗位正文固定自 [Herdr 角色库 1.0.3](https://github.com/CF-FE/herdr-4-codexcloud/blob/742ab342355b32b70e2bac5ab8cc64290d56e23b/docs/worker-library/roles/index.json)。项目负责人、业务验收与跨端回程按原任务办理。
+在工作区的「智能体」中按下表名称查找。四个岗位均允许工作区成员调用，并发各为 1。已逐一读回运行时、实际角色指令及工作区调用范围；Dot 专属账号对试点项目的四次指派预览均命中对应智能体。初建岗位正文来自 [Herdr 角色库 1.0.3](https://github.com/CF-FE/herdr-4-codexcloud/blob/742ab342355b32b70e2bac5ab8cc64290d56e23b/docs/worker-library/roles/index.json)。视觉设计师的现行指令模板见[本仓角色库](role-library.md#视觉设计师)。项目负责人、业务验收与跨端回程按原任务办理。
 
 | Multica 名称 | 角色 ID | 工作内容与验证单 |
 |---|---|---|
