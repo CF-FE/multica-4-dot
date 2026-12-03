@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 云端 Dot 下发委托、回收结果并提出跨项目建议。Multica 内由项目负责人交付和解阻，协调员落实对口，沿原 Issue 跟到验收。
 metadata:
-  version: "1.25.0"
+  version: "1.25.1"
 ---
 
 # Multica 与云端 Dot 协作规范
