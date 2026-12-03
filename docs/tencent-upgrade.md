@@ -303,6 +303,24 @@ done < "$backup_dir/old-image-refs.approved"
 
 ## 升级回执
 
+### 2026-12-03 升级回执
+
+北京时间 14:09，腾讯云 Multica 使用 `/opt/upgrade-multica.sh` 由 `v0.13.0` 切换到 `v0.14.0`。停服前在途 Run 为 0，`/opt/multica` 实读为官方 `v0.14.0` 提交 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69`。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.14.0)
+
+| 项目 | 实测结果 |
+|---|---|
+| 前后端镜像 | backend/frontend 实读均为 `v0.14.0`、`linux/amd64`。本机配置和各层摘要均与官方 GHCR 一致。 |
+| 备份与迁移 | 数据库、附件和部署配置通过校验，隔离恢复和迁移演练通过。生产迁移数 `779 → 786`，与演练一致。原 PostgreSQL 容器继续运行且健康。备份位于 `/var/backups/multica/v0.13.0-before-v0.14.0-20261203T060437Z.FslTSfLp`。 |
+| 应用入口 | 环回和 EasyTier 入口的 API readiness 与 Web 均通过。独立读回 API、数据库及迁移状态为 `ok`，Web HTTP 200。 |
+| 下游检查 | Vultr MCP `0.1.0-45253939224d` 从新版腾讯实例读通项目、Issue 和指定 Run。mac-work 的 CLI 与 Daemon 均读回 `0.14.0`，`cloud-work` 的三个运行时在线并有新心跳。其他宿主按各自维护窗口验收。 |
+| 平台 Skill | `cloud-work` 的 `multica-backend` 在原 Skill ID 同步到 revision `12`，版本 `0.14.0`。读回正文与 7 个引用，对照 6 个既有 Agent 挂载。 |
+
+### 2026-12-03 v0.14.0 源码准备回执
+
+腾讯云 `/opt/multica` 从 Git `v0.11.0` 检出到官方 `v0.14.0`，实读提交为 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69`。切换前的 Compose 与官方 `v0.13.0` 文件一致，原配置已备份。`.env` 和 EasyTier override 与备份逐字一致，目标 Compose 的服务、数据库、持久卷和端口检查通过。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.14.0)
+
+源码准备阶段，`v0.14.0` 前后端镜像已在本机，运行中前后端为 `v0.13.0`。前后端与 PG 容器 ID 和启动时间在源码切换前后相同，环回 API readiness 和 Web 均返回 HTTP 200。正式切换见[同日升级回执](#2026-12-03-升级回执)。
+
 ### 2026-11-26 升级回执
 
 北京时间 15:50，腾讯云 Multica 由 `v0.12.1` 升至 `v0.13.0`。官方 tag 经临时 SSH 转发拉取，提交为 `35b54a3742bb51bdf5ffa688655367ec98044862`。停服前在途队列已归零。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.13.0)
