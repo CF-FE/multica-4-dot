@@ -1,6 +1,16 @@
 # Multica v0.14.0 CLI 与权限变化
 
-官方 `v0.14.0` 于北京时间 2026-12-02 17:50 发布，tag 指向 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69`。下列变化按目标发行的源码及文档核对。腾讯云和 mac-work 的 v0.13.0 证据见 [历史部署基线](cli-v0.13.0.md#本轮验证)。[官方发布说明](https://github.com/multica-ai/multica/releases/tag/v0.14.0) · [固定版 CLI 文档](https://github.com/multica-ai/multica/blob/v0.14.0/CLI_AND_DAEMON.md)
+官方 `v0.14.0` 于北京时间 2026-12-02 17:50 发布，tag 指向 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69`。下列变化按目标发行的源码及文档核对。[官方发布说明](https://github.com/multica-ai/multica/releases/tag/v0.14.0) · [固定版 CLI 文档](https://github.com/multica-ai/multica/blob/v0.14.0/CLI_AND_DAEMON.md)
+
+## 按任务查命令
+
+用 `multica <命令组> --help` 和 `multica <命令组> <操作> --help` 核准语法。完整命令按上方固定版官方文档查阅。
+
+| 场景 | 入口 |
+| --- | --- |
+| 查任务与在途执行 | `issue get`、`issue runs --active`、`issue run-messages`。修改依赖前用 `issue list --blocked`、`issue get` 检查前序。 |
+| 核交接对象 | `project workflow get` 查步骤，`squad get` 查 `handoff_mode`，`squad briefs` 查对成员生效的说明。自动派发受未完前序限制，具名派发后仍须核目标 Run 和实际接手。 |
+| 查工作区知识库 | 仅在 Docs 任务中按需读[知识库指南](knowledge-base.md)。`doc --help` 列出搜索、目录、文档、历史与讨论操作。 |
 
 ## CLI 与操作回执
 

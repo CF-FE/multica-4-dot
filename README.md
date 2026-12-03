@@ -28,7 +28,7 @@
 | [本地 Multica CLI 升级](#本地-multica-cli-升级) | macOS 上的 Homebrew CLI 版本检查与升级 |
 | [腾讯云升级手册](docs/tencent-upgrade.md) | Compose 版本更新、数据库与附件备份、验收、旧镜像清理和迁移后的回退 |
 | [腾讯云 Multica Go 与 iPhone IKEv2 运维手册](docs/tencent-multica-go-ikev2.md) | iPhone 私网接入、从零重建、真机验收、证书轮换和回退 |
-| [后端操作 Skill](skills/multica-backend/SKILL.md) | [认证与调用](skills/multica-backend/references/access.md) · [v0.14.0 差异与验证](skills/multica-backend/references/cli-v0.14.0.md) · [v0.13.0 CLI 差异与验证](skills/multica-backend/references/cli-v0.13.0.md) · [v0.12.1 CLI 差异与实测](skills/multica-backend/references/cli-v0.12.1.md) · [v0.11.0 CLI 总表](skills/multica-backend/references/cli-v0.11.0.md) · [v0.10.0 历史参考](skills/multica-backend/references/cli-v0.10.0.md) · [v0.9.0 历史参考](skills/multica-backend/references/cli-v0.9.0.md) |
+| [后端操作 Skill](skills/multica-backend/SKILL.md) | [工作区知识库（按需加载）](skills/multica-backend/references/knowledge-base.md) · [认证与调用](skills/multica-backend/references/access.md) · [v0.14.0 CLI 参考](skills/multica-backend/references/cli-v0.14.0.md) |
 
 基础架构与后端接入保留 v0.1、v0.2 的历史提案。2026-11-20 已采纳的工作流、通知和跨端汇报决策见[实施核对](docs/workflow-reporting.md)。本库不存真实地址、任务内容、凭据或私有运行配置。
 

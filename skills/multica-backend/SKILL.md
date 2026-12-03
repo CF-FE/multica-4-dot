@@ -1,11 +1,17 @@
 ---
 name: multica-backend
-description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, or authorized wakeups and administration.
+description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
   version: "0.14.0"
 ---
 
 # Multica 后端接入
+
+## 工作区知识库（按需加载）
+
+仅在任务涉及 Multica Docs 检索、建库、归档或维护时读取[知识库指南](references/knowledge-base.md)。需要 CLI 命令或处置编辑冲突时再读操作参考，盘点多来源资料时再读迁移参考。普通 Issue、Run 和运行时任务沿下文办理。
+
+## 实例接入与任务操作
 
 先核对目标实例、CLI、Daemon、服务端版本和执行身份。腾讯云已升级到 [v0.14.0](references/cli-v0.14.0.md#2026-12-03-核对范围)，各宿主的 CLI 与 Daemon 分别读回。按实际版本和能力核对命令及回执。实例访问、管理变更、派发和终止执行分别沿本次授权办理。
 
@@ -26,4 +32,4 @@ metadata:
 
 从目标项目的有效工作流核对交付入口。已经约定只回原卡或原信箱、由发起者验收的任务，项目提供「回执交付」时使用该状态并指定执行者。正常提交独立复审的工作沿用普通执行路径。
 
-按需核对 [v0.14.0 CLI 与权限变化](references/cli-v0.14.0.md)、[v0.13.0 CLI 差异](references/cli-v0.13.0.md)、[v0.12.1 CLI 差异与实测](references/cli-v0.12.1.md)和 [v0.11.0 CLI 命令总表](references/cli-v0.11.0.md)。具体参数以目标二进制的 `--help` 为准，服务端能力以目标部署为准。早期版本见 [v0.10.0](references/cli-v0.10.0.md) 和 [v0.9.0](references/cli-v0.9.0.md)。
+查具体命令或权限时读 [v0.14.0 CLI 参考](references/cli-v0.14.0.md)，用目标 CLI 的 `--help` 核对参数，并按服务端实际回执确认能力。

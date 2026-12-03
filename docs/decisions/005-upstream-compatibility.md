@@ -12,7 +12,7 @@
 | --- | --- |
 | 上游最新正式版 | GitHub `releases/latest` 标记的正式发布。2026-11-20 观察为 [`v0.11.1`](https://github.com/multica-ai/multica/releases/tag/v0.11.1)，Release ID `451169000`，`2026-11-19T10:12:27Z` 发布。 |
 | 升级候选 | 公开、已发布、非预发布且按 `vMAJOR.MINOR.PATCH` 数字比较高于基线的 Releases。按版本列出全部具备评估资格的发布，每项附官方的基线至该版本变更链接。当前候选 `v0.11.1`，本轮核实了发布元数据与[标签指向的提交](https://github.com/multica-ai/multica/commit/e1fe10d6694848e35dd1aa00e08cd11d93e545ac)。 |
-| 已核实的 Multica 部署比较基线 | [`v0.11.0`](https://github.com/multica-ai/multica/releases/tag/v0.11.0)，Release ID `449794198`，[固定提交](https://github.com/multica-ai/multica/commit/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8)。既有证据覆盖腾讯云镜像、readiness、迁移计数、备份库隔离恢复和已认证 CLI runtime 列表。浏览器重新登录、WebSocket、Daemon 新任务与附件业务读写在该回执中待验。[部署回执](../tencent-upgrade.md#2026-11-19-升级回执) · [CLI 版本证据](../../skills/multica-backend/references/cli-v0.11.0.md) |
+| 已核实的 Multica 部署比较基线 | [`v0.11.0`](https://github.com/multica-ai/multica/releases/tag/v0.11.0)，Release ID `449794198`，[固定提交](https://github.com/multica-ai/multica/commit/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8)。既有证据覆盖腾讯云镜像、readiness、迁移计数、备份库隔离恢复和已认证 CLI runtime 列表。浏览器重新登录、WebSocket、Daemon 新任务与附件业务读写在该回执中待验。[部署回执](../tencent-upgrade.md#2026-11-19-升级回执) · [CLI 版本证据](https://github.com/CF-FE/multica-4-dot/blob/9ea5438bd78f79aeaf3dc6430ab145828a2fff28/skills/multica-backend/references/cli-v0.11.0.md) |
 | 候选版 MCP 实例读／写兼容性 | `UNKNOWN`。按启用能力分别进行隔离实例验证并记录结果。 |
 | 实际生产 | 以有权读取的实例观测和时间为准。工具当前生产字段显示 `UNKNOWN`，另呈现最近入库的腾讯云只读观测。2026-11-20 实测运行中的 Web、backend 容器镜像标签均为 `v0.11.0`。[核实记录](../multica-backend-tasks.md#当前发行差距) |
 | 未知或撤回 | 读取失败、分页不完整或版本身份不符时，对应事实标记 `UNKNOWN`，保留历史记录。已登记的候选若缺失、转预发布或同 tag 换了 Release ID，暂停评估并核对官方记录。确认撤回后，在版本记录的 `tracked` 条目加 `withdrawn_evidence` 链接，检查器将其排除，即使发布页仍可访问。两次检查间发布又撤下的版本可能漏记。 |
