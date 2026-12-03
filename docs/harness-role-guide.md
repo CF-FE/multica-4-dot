@@ -299,7 +299,7 @@ dsh-ssh --stdio
 
 1. **选职责与样本。** 先核对 Multica 工作区已有岗位，再依项目原任务定义角色职责、输入、允许的动作、交付物、回报位置和验收人。例如，软件实现工程师在指定仓库修正一个边界条件，交付差异和可重复的断言，由独立审查员在原卡复核。[Multica 岗位与交办规范](../skills/workspace-coordination/SKILL.md#谁负责什么)
 2. **选主机并核对权限。** 查当前 workspace、主机、provider、版本、已有角色及绑定。默认启用工具，使用工作区写入权限，按任务需要申请提权。分别确认调用者、可用工具、宿主可写路径以及凭据代表的身份，并记录提权由运行时自动应答还是由操作者确认。有硬隔离要求而该组合只有指令约束时，换用经验证的组合或先在隔离账户复验。
-3. **创建后读回。** 以下是 v0.10.0 的 CLI 示例。`WS` 和 `RT` 分别取目标 workspace 和已核对的 runtime ID，`NAME` 与 `INSTRUCTIONS` 取本角色的名称、职责与边界。`AGENT` 取创建结果的 ID。示例选私有、并发 1，共享范围与并发按角色需求单独设置。管理令牌由授权者经平台的私密环境变量入口配置。[CLI 命令参考](../skills/multica-backend/references/cli-v0.10.0.md) · [后端操作与身份](../skills/multica-backend/SKILL.md)
+3. **创建后读回。** 以下是 v0.10.0 的 CLI 示例。`WS` 和 `RT` 分别取目标 workspace 和已核对的 runtime ID，`NAME` 与 `INSTRUCTIONS` 取本角色的名称、职责与边界。`AGENT` 取创建结果的 ID。示例选私有、并发 1，共享范围与并发按角色需求单独设置。管理令牌由授权者经平台的私密环境变量入口配置。[CLI 命令参考](https://github.com/CF-FE/multica-4-dot/blob/9ea5438bd78f79aeaf3dc6430ab145828a2fff28/skills/multica-backend/references/cli-v0.10.0.md) · [后端操作与身份](../skills/multica-backend/SKILL.md)
 
    ```sh
    multica --workspace-id "$WS" runtime list --output json
