@@ -314,6 +314,7 @@ done < "$backup_dir/old-image-refs.approved"
 | 应用入口 | 环回和 EasyTier 入口的 API readiness 与 Web 均通过。独立读回 API、数据库及迁移状态为 `ok`，Web HTTP 200。 |
 | 下游检查 | Vultr MCP `0.1.0-45253939224d` 从新版腾讯实例读通项目、Issue 和指定 Run。mac-work 的 CLI 与 Daemon 均读回 `0.14.0`，`cloud-work` 的三个运行时在线并有新心跳。其他宿主按各自维护窗口验收。 |
 | 平台 Skill | `cloud-work` 的 `multica-backend` 在原 Skill ID 同步到 revision `12`，版本 `0.14.0`。读回正文与 7 个引用，对照 6 个既有 Agent 挂载。 |
+| 云端插件补核 | **Multica Backend Cloud** 当前发行 `1.0.1`，创建于 2026-11-25 北京时间 09:43。两份清单与 App 绑定读回，随包的 `multica-dot` 正文和对账引用逐字匹配仓库。本 Codex 会话的云端 App 从 `v0.14.0` 读通指定 Run，现有包继续适用。目标 G8 会话的发行、工具开关和实际调用待单独验收。 |
 
 ### 2026-12-03 v0.14.0 源码准备回执
 

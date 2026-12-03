@@ -17,7 +17,7 @@
 | [Multica 与云端 Dot 协作规范](skills/workspace-coordination/SKILL.md) | [云端 Dot 的提案职责](skills/workspace-coordination/SKILL.md#g8-如何提出值得采纳的建议)，以及各工作区的交办、接手、解阻和验收分工。 |
 | [项目解阻闭环](docs/project-unblock-loop.md) · [操作手册](docs/unblock-operations.md) · [ADR-006](docs/decisions/006-project-unblock-loop.md) | 原卡摘要、具名追证、单次核收、恢复与范围验收。 |
 | [决策召回与结果回收](docs/decision-recall-loop.md) · [ADR-008](docs/decisions/008-decision-recall-and-outcomes.md) | 项目负责人在原 Run 选路、在原卡报告结果，知识管理员复用项目案例。 |
-| [Multica 全链路升级清单](docs/multica-upgrade-checklist.md) | 每次升级按[通用执行清单](docs/multica-upgrade-checklist.md#通用执行清单)逐项勾选，覆盖镜像、源码、服务切换、CLI／Daemon、Skill、MCP 和版本对账。 |
+| [Multica 全链路升级清单](docs/multica-upgrade-checklist.md) | 每次升级按[通用执行清单](docs/multica-upgrade-checklist.md#通用执行清单)逐项勾选，覆盖镜像、源码、服务切换、CLI／Daemon、Skill、MCP、云端插件和版本对账。 |
 | [unblock 版本兼容规范](AGENTS.md#unblock-版本兼容) | **跟随宿主 CLI，按能力复验。** |
 | [工作流、通知与跨端汇报方案](docs/workflow-reporting.md) | Multica 原生编排、给公子和云端 Dot 的汇报、Mac 协调桥退役与试点判定。另见[腾讯云异常补报实测](docs/tencent-run-reporter.md)。 |
 | [角色创建与 Harness 选型指南](docs/harness-role-guide.md) | 找人可直达[工作区协调员 Mike](docs/harness-role-guide.md#工作区协调员-mike)。按岗位和主机选型可查[架构比较](docs/harness-role-guide.md#架构比较)、[速度与 Token](docs/harness-role-guide.md#速度与-token)及[资料索引](docs/harness-role-guide.md#资料索引)。 |

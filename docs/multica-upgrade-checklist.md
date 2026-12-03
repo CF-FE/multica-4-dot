@@ -1,6 +1,6 @@
 # Multica 全链路升级清单
 
-每轮先从官方 Releases 选定已获准的 tag，解析到完整提交，记录各组件当前实际版本、目标版本、升级范围和维护窗口。核对这个版本的发布说明、适用平台、Compose、数据库迁移、API 与授权变化。服务端前后端和本轮纳入的宿主以同一 Multica 版本为目标。Skill 和 Backend MCP 各自记录发布版本及验证过的 Multica 版本。[官方发布](https://github.com/multica-ai/multica/releases) · [项目升级规范](../AGENTS.md#multica-升级规范)
+每轮先从官方 Releases 选定已获准的 tag，解析到完整提交，记录各组件当前实际版本、目标版本、升级范围和维护窗口。核对这个版本的发布说明、适用平台、Compose、数据库迁移、API 与授权变化。服务端前后端和本轮纳入的宿主以同一 Multica 版本为目标。Skill、Backend MCP 和云端插件各自记录发行版本及验证范围。[官方发布](https://github.com/multica-ai/multica/releases) · [项目升级规范](../AGENTS.md#multica-升级规范)
 
 ## 通用执行清单
 
@@ -11,11 +11,12 @@
 3. [ ] **运行脚本切换服务。** 前后端镜像和 `/opt/multica` 源码都准备好后，确认维护时间和在途任务，在腾讯云运行 `sudo /opt/upgrade-multica.sh "$target_tag"`。脚本负责备份和演练迁移。切换后，检查容器实际版本、数据库、API 和网页。[腾讯云服务端](#1-腾讯云服务端)
 4. [ ] **逐台更新 CLI 和 Daemon。** 列全机器，等该机的任务结束，按原安装方式更新 CLI 并重启 Daemon。两者都要读到目标版本，并确认机器重新上线、能连回原工作区。[宿主 CLI 和 Daemon](#2-宿主-cli-和-daemon)
 5. [ ] **更新 `multica-backend`。** 把仓库的 Skill 同步到各工作区，核对内容和 Agent 挂载。跑 MCP 的现有测试，再用它从新版 Multica 读取项目、任务和 Run。如果新版接口或权限变化影响现有功能，先在隔离环境验证修复，再发布 MCP。[Skill](#3-multica-backend-skill) · [Vultr Backend MCP](#4-vultr-multica-backend-mcp)
-6. [ ] **按台账逐项核对。** 确认源码、运行中的镜像、CLI 和 Daemon 都到了目标版本，线上 Skill 跟仓库一致，MCP 已在新版服务端验过。离线或推迟的项目记下当前版本、负责人和补齐时间。[升级回执](#升级回执)
+6. [ ] **核对 Multica Backend Cloud 云端插件。** 读回云端发行、随包的 `multica-dot` Skill 和 App 绑定，在目标云端会话实际查询新版 Multica。包内容或绑定需要更新时，沿原插件发布新版。[云端插件](#5-multica-backend-cloud-云端插件)
+7. [ ] **按台账逐项核对。** 确认源码、运行中的镜像、CLI 和 Daemon 都到了目标版本，线上 Skill 跟仓库一致，MCP 和云端插件已在新版服务端验过。离线或推迟的项目记下当前版本、负责人和补齐时间。[升级回执](#升级回执)
 
 ## 先建版本台账
 
-用实际部署清单、目标工作区的运行时列表和已有宿主登记交叉核对。腾讯云 `/opt/multica` 的源码与运行中的镜像分别列。服务端 frontend、backend 和其他启用的 Multica 同版应用镜像分开列，例如启用文档协同时的 `collab`。每个宿主及 profile 都要列出 CLI 和运行中的 Daemon，离线宿主也入表。原生运行时按工作区核对绑定。仓库 Skill、各目标工作区的同名 Skill 和已部署 MCP 分开列。
+用实际部署清单、目标工作区的运行时列表和已有宿主登记交叉核对。腾讯云 `/opt/multica` 的源码与运行中的镜像分别列。服务端 frontend、backend 和其他启用的 Multica 同版应用镜像分开列，例如启用文档协同时的 `collab`。每个宿主及 profile 都要列出 CLI 和运行中的 Daemon，离线宿主也入表。原生运行时按工作区核对绑定。仓库 Skill、各目标工作区的同名 Skill、已部署 MCP 和云端插件分开列。
 
 | 对象 | 升级前实读 | 本轮目标 | 升级后实读 | 检查结果、证据和负责人 |
 |---|---|---|---|---|
@@ -25,8 +26,9 @@
 | 仓库 Skill | 版本、引用 | Skill 版本 | 版本、引用 | 上游差异和部署基线 |
 | 每个工作区的线上 Skill，各一行 | 原 ID、版本、revision | 与仓库 Skill 一致 | 原 ID、版本、revision | 正文、引用、Agent 挂载 |
 | 每个部署的 Backend MCP，各一行 | MCP 发行、已验服务端版本 | MCP 发行及本轮 Multica tag | 实际发行、已验服务端版本 | 契约测试及项目、Issue、Run 读回 |
+| Multica Backend Cloud 云端插件 | 当前发行、App 绑定、随包 Skill | 兼容目标 Multica 的插件发行 | 云端发行、已验服务端版本 | 包内容、工具发现及目标云端会话读回 |
 
-有在用的桌面或移动客户端，以及依赖 Multica 的 `unblock`、Run 补报器、云端 Dot 插件等，也对照本轮发布说明检查兼容性。受影响的依赖逐项入表并复验，沿用各自的发行方式和版本规则。
+有在用的桌面或移动客户端，以及依赖 Multica 的 `unblock`、Run 补报器等，也对照本轮发布说明检查兼容性。受影响的依赖逐项入表并复验，沿用各自的发行方式和版本规则。
 
 ## 哪些步骤需要人工参与
 
@@ -65,8 +67,13 @@
 - [ ] 对照目标版涉及的 REST 路由、响应字段和权限语义，跑仓库契约测试，并在目标 Multica 部署上通过已部署 MCP 读回项目、Issue 和指定 Run。
 - [ ] 如果兼容性核对通过，记录现有 MCP 发行与已验证的 Multica 版本即可。如果契约变化或需支持已获准的新能力，先在隔离环境验证受影响的写入、对账和回执，再按手册换版。切换后读回 MCP 发行、入口及项目、Issue 和 Run。[候选版隔离验证](multica-backend-candidate.md) · [MCP 升级与回退](../deployment/multica-backend/README.md#升级与回退)
 
+## 5. Multica Backend Cloud 云端插件
+
+- [ ] 读回云端当前发行、两份清单和 `.app.json` 绑定，对照仓库的 `multica-dot` Skill 及其引用。包内容与绑定仍适用时，记录现有发行和兼容证据。确需更新时，由有发布权限的人沿原插件和当前 release 创建新版，按装配步骤保留原连接及受众。[插件装配](../plugin/README.md#装配方式与实证)
+- [ ] 在目标云端 Dot 会话选中插件，核对实际发现的工具、调用身份和权限，再读取目标实例的项目、Issue 和指定 Run。记录该会话读回结果，写入和任务派发沿原授权单独验收。[Dot 验证](../plugin/README.md#装配方式与实证)
+
 ## 升级回执
 
 - [ ] 在原升级记录逐项记目标版本、实际版本、检查结果、时间和证据链接。CLI 与 Daemon 分宿主记录，仓库与平台 Skill 分开记录，MCP 记录自身发行或提交及已验证的服务端版本。
-- [ ] 收尾时用升级前的台账逐行对账。确认 `/opt/multica` 检出目标 tag 对应的提交，所有纳入本轮的 Multica 应用镜像、CLI 和运行中 Daemon 实读到同一目标版本，目标工作区的 Skill 与仓库一致，各部署的 MCP 已在目标服务端通过验证。
+- [ ] 收尾时用升级前的台账逐行对账。确认 `/opt/multica` 检出目标 tag 对应的提交，所有纳入本轮的 Multica 应用镜像、CLI 和运行中 Daemon 实读到同一目标版本，目标工作区的 Skill 与仓库一致，MCP 和云端插件分别在目标服务端通过验证。
 - [ ] 已延期、离线或待人工操作的项目保留在台账，写明当前版本组合、兼容证据、负责人和补齐安排。整轮完成以逐项验收为准，静态核对、隔离演练和现网验证分别记录。腾讯云服务端回执追加到[升级回执](tencent-upgrade.md#升级回执)。
