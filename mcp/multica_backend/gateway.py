@@ -17,7 +17,7 @@ from .mailbox import Mailbox, MailboxError
 from .multica_api import MulticaAPI, MulticaAPIError, _parse_origin
 from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
-from .native_operations import DOC_READ_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
+from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
 
 
 class GatewayError(ValueError):
@@ -294,8 +294,13 @@ class Gateway:
             return self._operations(instance, instance_id).docs_workspaces()
         workspace_id = str(UUID(args["workspace_id"]))
         args["workspace_id"] = workspace_id
-        if name in DOC_READ_TOOLS:
+        if name in DOC_NATIVE_TOOLS:
             instance = self._instance_for(principal, instance_id)
+            if not _TOOLS[name]["readOnly"]:
+                if name not in instance.enabled_writes:
+                    raise GatewayError("write_capability_disabled")
+                args["request_id"] = str(UUID(args["request_id"]))
+                self._bind_tool(principal, args["request_id"], name)
             return self._operations(instance, instance_id).call(principal, name, args)
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None

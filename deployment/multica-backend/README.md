@@ -13,12 +13,13 @@
 
 ## 现网速查
 
-2026-12-03，Vultr 现网发行是 `0.1.0-docs-816d9073ecf3`，`multica-backend.service` 运行中。云端已读回腾讯实例的指定历史 Run。线程试点项目清单为空，独立恢复 timer 未安装。[Docs 网关换版回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
+腾讯实例已启用 9 项 Docs 写操作，工作区权限由 Multica 原生校验。Vultr 的 `current` 指向实际运行发行，主线构建的 `SOURCE-REVISION` 记录完整提交。[Docs 维护工具回执](#2026-12-03-docs-维护工具回执) · [Docs 读取工具回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
 
 在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
 ```sh
 ssh vps-herdr 'systemctl show multica-backend.service -p ActiveState -p UnitFileState; readlink -f /opt/multica-backend/current'
+ssh vps-herdr 'test ! -f /opt/multica-backend/current/SOURCE-REVISION || cat /opt/multica-backend/current/SOURCE-REVISION'
 ssh vps-herdr 'systemctl show multica-backend-recover.timer -p LoadState -p ActiveState'
 ssh vps-herdr sudo /opt/multica-backend/enroll-pat --check
 ssh vps-herdr "sudo python3 -c 'import json; print(json.load(open(\"/etc/multica-backend/config.json\"))[\"instances\"][\"tencent\"][\"origin\"])'"
@@ -349,3 +350,17 @@ Vultr 从 `0.1.0-45253939224d` 切至 `0.1.0-docs-816d9073ecf3`。wheel SHA-256 
 候选发行用腾讯 `v0.14.0` 的专属账号读通 `list_docs_workspaces`、`search_docs` 和 `get_doc`。Docs 工作区来自原生成员资格，实读一个工作区；在非成员工作区查询返回 HTTP 404。原 Issue 访问和定向回件沿既有授权，线程项目清单为空。切换后，回环健康检查、回环和公网 MCP OAuth 发现均通过，原云端连接读回了同一历史终态 Run。
 
 Multica Backend Cloud 插件已发布 `1.0.2`，读回了随包 Skill、两份清单和原 App 绑定。Vultr 注册 26 个工具。公子确认云端刷新后新增工具已生效。本 Codex 会话复核时仍发现 21 个，目标 G8 新会话的工具发现与调用留待独立读回。
+
+## 2026-12-03 Docs 维护工具回执
+
+Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。wheel SHA-256 为 `d94d00a1d93c61f6f6dc90872e739d1bd5981ccd21006301394554e8739353be`，回退配置和状态归档在 `/var/backups/multica-backend.ohwmi6iZ`。103 项网关测试通过，候选独立安装和依赖检查通过。
+
+网关目录共 41 项，新增 6 个 Docs 读取工具和 9 个 Docs 写工具。腾讯实例的写工具通过实例授权，文档和工作区权限按 Multica 原生账号校验。隔离的 `v0.14.0` 后端和空白数据库实测了目录、文件夹维护、正文新建和编辑、冲突拒绝、移动和版本恢复、讨论回复与关联 Run 查询。同一创建请求重放后目录只出现一份文档，非成员工作区返回 `404`。现网回环健康检查、公网和回环 OAuth 发现、腾讯原生目录读取和历史 Run 回读均通过。
+
+[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b00009bf9b881919b8c25ca01e1b45d) 私有插件发布 `1.0.3`，发行 ID 为 `pluginrel_6b112281b55c8191b0d849d1a989d64b`，读回随包 Skill、两份发行清单与原 App 绑定。现有云端连接读回历史 Run。云端 Dot 刷新后的工具发现和生产写入验收单独记录。
+
+独立复核后发布修正版 `0.1.0-docs-write-dbad5c33b6fe`，wheel SHA-256 为 `dbad5c33b6feca6fb7b97bfdfc76dfcd348a1538a0c9830d64844429e4c6614a`，源码基线为 `97bba674bc6407862818179bb7d5b61637864513` 加本次工作区改动。回退备份在 `/var/backups/multica-backend.bxTJrO5B`。子评论回复保留原生路由的被回复 ID，并用讨论根校验回执。隔离端同号重放得到同一条回复，原生队列中只有一个关联 Run，状态为 `queued`。将账号降为访客后重放回执返回 `403`。版本和 Run 列表的原生查询上限已写入工具说明。103 项网关测试和部署后的健康、OAuth、目录与历史 Run 读回均通过。
+
+[独立复检](thread://01a233e9-152b-7840-9817-a3fc671acb94?hostId=local)读回修正版并复跑 103 项网关测试，确认子评论回执与历史查询范围两项关闭。复检会话仍发现 26 项工具。目标云端 Dot 待刷新后核对 41 项工具，并在首次获准的文档写入后读回同一页面的目录、修订号和正文。
+
+从 `main` 合入后重新构建时，将完整提交保存在发行目录的 `SOURCE-REVISION`，并将其纳入发行校验清单。按[现网速查](#现网速查)核对 Vultr 当前目录和实际提交。

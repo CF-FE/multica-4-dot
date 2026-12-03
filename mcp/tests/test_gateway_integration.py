@@ -190,9 +190,26 @@ class IntegratedGatewayTest(unittest.TestCase):
         with serve_loopback(app) as client:
             tools = request(client, "tools/list", bearer="fixture-read").json()["result"]["tools"]
         by_name = {tool["name"]: tool for tool in tools}
-        for name in ("list_docs_workspaces", "search_docs", "get_doc"):
+        for name in ("list_docs_workspaces", "search_docs", "get_doc", "list_docs", "list_doc_runs"):
             self.assertTrue(by_name[name]["annotations"]["readOnlyHint"])
         self.assertNotIn("reply_issue_thread", by_name)
+        self.assertNotIn("create_doc", by_name)
+
+    def test_docs_write_uses_native_workspace_scope_and_instance_write_grant(self):
+        request_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        args = {"instance_id": INSTANCE, "workspace_id": OTHER, "request_id": request_id, "title": "Fixture"}
+        gateway = Gateway({INSTANCE: replace(self.inst, enabled_writes=frozenset({"create_doc", "create_doc_folder"}))},
+                          self.path)
+        with patch("multica_backend.gateway.NativeOperations") as native:
+            self.assertEqual(self.gw.call(PRINCIPAL, "create_doc", args), {"error": {"code": "write_capability_disabled"}})
+            self.assertEqual(gateway.call("other", "create_doc", args), {"error": {"code": "scope_unavailable"}})
+            native.assert_not_called()
+            native.return_value.call.return_value = {"status": "confirmed"}
+            self.assertEqual(gateway.call(PRINCIPAL, "create_doc", {**args, "request_id": request_id.upper()}),
+                             {"status": "confirmed"})
+            native.return_value.call.assert_called_once_with(PRINCIPAL, "create_doc",
+                                                             {k: v for k, v in args.items() if k != "instance_id"})
+            self.assertEqual(gateway.call(PRINCIPAL, "create_doc_folder", args), {"error": {"code": "request_conflict"}})
 
     def test_streamable_http_dispatch_receipt_and_duplicate(self):
         app = build_app(self.gw, TOOL_CATALOG, LoopbackOAuth())

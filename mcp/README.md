@@ -30,6 +30,18 @@ python3 -B -m unittest discover -s tests -q
 
 版本更新时可运行[发行检查](../scripts/check_multica_release.py)，再按[只读契约检查器](../scripts/check_multica_contract.py)和[候选版演练](../docs/multica-backend-candidate.md)取证。启动、打包和恢复步骤见[部署手册](../deployment/multica-backend/README.md)。真实云端 OAuth、写入和原件签收须分别核对原生回执。
 
-## 查阅工作区 Docs
+## 维护工作区 Docs
 
-云端 Dot 用 OAuth `read` 和已接入实例的专属账号读取 Docs。`list_docs_workspaces` 按该账号的原生成员资格发现工作区。`search_docs` 与 `get_doc` 接受明确的工作区 UUID，并沿用 Multica 的原生工作区权限。`search_docs` 返回文档 ID、标题、文件夹和修订号。`get_doc` 读取已保存的正文，按 `next_offset` 续读并核对 `revision`。创建、移动及维护由获准的工作区 Agent 操作。[v0.14.0 原生 Docs 路由](https://github.com/multica-ai/multica/blob/v0.14.0/server/cmd/server/router.go)
+云端 Dot 通过已接入实例的专属账号使用 Docs。`list_docs_workspaces` 按该账号的原生成员资格发现工作区。文档操作传入明确的 `workspace_id`，由 Multica 校验原生工作区权限。读操作使用 OAuth `read`，写操作还需 `write` 和实例的对应写工具授权。
+
+| 操作 | MCP 工具 |
+| --- | --- |
+| 浏览目录、搜索和读正文 | `list_docs`、`search_docs`、`get_doc` |
+| 创建、编辑和移动文档 | `create_doc`、`update_doc`、`edit_doc`、`move_doc` |
+| 新建、重命名和移动文件夹 | `create_doc_folder`、`rename_doc_folder`、`move_doc_folder` |
+| 查看版本、读取快照和恢复 | `list_doc_versions`、`get_doc_version`、`restore_doc` |
+| 查看讨论、回复和查阅关联 Run | `list_doc_comments`、`get_doc_comment`、`reply_doc_comment`、`list_doc_runs` |
+
+读取正文时沿 `next_offset` 续读，并核对各页修订一致。版本列表最多返回最近 500 个版本。讨论 Run 列表返回所有未结束项和最近 200 个已结束项。回复回执的 `reply_to_id` 为被回复的评论，`parent_id` 为讨论根。
+
+整篇更新和版本恢复前，读取当前 `revision` 作为 `base_revision`。遇到冲突时重新读回并合并。指定同一 `request_id` 可以读回同一项写入的回执。结果为 `unknown` 时，先通过查询核实实际状态。永久删除、发起讨论以及修改讨论状态使用 Multica 网页。参见 [Multica v0.14.0 工作区知识库](https://github.com/multica-ai/multica/blob/v0.14.0/apps/docs/content/docs/workspace-docs.zh.mdx)和 [API 路由](https://github.com/multica-ai/multica/blob/v0.14.0/server/cmd/server/router.go)。
