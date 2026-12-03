@@ -13,7 +13,7 @@
 
 ## 现网速查
 
-2026-12-01 北京时间 15:33，Vultr 现网发行是 `0.1.0-45253939224d`，`multica-backend.service` 运行中并启用开机启动。云端连接已读回腾讯实例的 Mike 和指定历史 Run。试点项目清单为空，独立恢复 timer 未安装。[Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执) · [首次上线回执](#2026-11-20-首次生产上线回执)
+2026-12-03，Vultr 现网发行是 `0.1.0-docs-816d9073ecf3`，`multica-backend.service` 运行中。云端已读回腾讯实例的指定历史 Run。线程试点项目清单为空，独立恢复 timer 未安装。[Docs 网关换版回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
 
 在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
@@ -341,3 +341,11 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 具名接收人经该卡的一次性原生唤醒提交 `exercise-v1`、证据修订 `1`，原发送成员以静默回复核对并引用该提交。两份回件均直接隶属签收评论，原生修订均为 `1`。全卡共两条终态 Run，原归属、Mike 指派和 `backlog` 状态经读回确认。该样本用于演练；真实云端 Dot 定时身份和自然新问题仍待现场验收。[具名送审](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a23090-de17-7d83-ae77-f1ebfdbce108) · [原发送成员留档](http://10.207.56.3:3000/cloud-work/issues/01a23082-1557-7057-9e59-a701fcb5b93a#comment-01a23092-032a-7022-9e4c-d5277e818334)
 
 服务侧从公网 Web 读回 `completed / archive`。临时权限撤回后，再从生产 SQLite 读回登记修订 `5`、审计修订 `11`、一轮正式送审通过及同一原生留档评论。项目统计底表仅有一条 `exercise` 记录，活动配置的临时演练身份与网关生产线程授权均为零。
+
+## 2026-12-03 Docs 网关换版回执
+
+Vultr 从 `0.1.0-45253939224d` 切至 `0.1.0-docs-816d9073ecf3`。wheel SHA-256 为 `816d9073ecf3cd23c10f540aef33804799b54874e79de4fa18bbc66479c9292e`。100 项网关测试通过，独立环境安装及依赖检查通过。备份位于 `/var/backups/multica-backend.ZlQlcB0P`，包含上一发行指针、配置及状态，备份归档可读。
+
+候选发行用腾讯 `v0.14.0` 的专属账号读通 `list_docs_workspaces`、`search_docs` 和 `get_doc`。Docs 工作区来自原生成员资格，实读一个工作区；在非成员工作区查询返回 HTTP 404。原 Issue 访问和定向回件沿既有授权，线程项目清单为空。切换后，回环健康检查、回环和公网 MCP OAuth 发现均通过，原云端连接读回了同一历史终态 Run。
+
+Multica Backend Cloud 插件已发布 `1.0.2`，读回了随包 Skill、两份清单和原 App 绑定。Vultr 注册 26 个工具。公子确认云端刷新后新增工具已生效。本 Codex 会话复核时仍发现 21 个，目标 G8 新会话的工具发现与调用留待独立读回。

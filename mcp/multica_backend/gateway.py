@@ -17,7 +17,7 @@ from .mailbox import Mailbox, MailboxError
 from .multica_api import MulticaAPI, MulticaAPIError, _parse_origin
 from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
-from .native_operations import NativeOperations, NativeOperationError, OPERATION_TOOLS
+from .native_operations import DOC_READ_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
 
 
 class GatewayError(ValueError):
@@ -54,6 +54,8 @@ _DISPATCH["oneOf"] = [{"required": ["new_issue"]}, {"required": ["original_issue
 _RECEIPT = {**_SCOPE, **_REQUEST}
 TOOL_CATALOG = [
     _tool("list_instances", "List enrolled instances and workspaces accessible to this Dot identity.", _schema({})),
+    _tool("list_docs_workspaces", "Find the native workspaces visible to this instance's Docs account.",
+          _schema({"instance_id": _text()}, "instance_id")),
     _tool("get_project", "Read one native project within its verified workspace.", _schema(_SCOPE, *_SCOPE)),
     _tool("get_issue", "Read an Issue in its verified project.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
     _tool("list_issue_runs", "List the visible native Runs of one Issue.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
@@ -175,12 +177,23 @@ class Gateway:
             if row[0] != name:
                 raise GatewayError("request_conflict")
 
-    def _scope(self, principal, instance_id, workspace_id):
+    def _instance_for(self, principal, instance_id):
         instance = self.instances.get(instance_id)
-        workspace = instance.workspaces.get(workspace_id) if instance else None
-        if instance is None or principal not in instance.principals or workspace is None:
+        if instance is None or principal not in instance.principals:
+            raise GatewayError("scope_unavailable")
+        return instance
+
+    def _scope(self, principal, instance_id, workspace_id):
+        instance = self._instance_for(principal, instance_id)
+        workspace = instance.workspaces.get(workspace_id)
+        if workspace is None:
             raise GatewayError("scope_unavailable")
         return instance, workspace
+
+    def _operations(self, instance, instance_id, *, coordinator_ids=None):
+        http = NativeHTTP(origin=instance.origin, token=instance.token, allow_private_http=instance.allow_private_http)
+        return NativeOperations(http, instance_id=instance_id, expected_user_id=instance.expected_user_id,
+                                state_path=self.state_dir / "actions.sqlite3", coordinator_ids=coordinator_ids)
 
     @staticmethod
     def _reader(instance, workspace_id, project_id):
@@ -276,8 +289,14 @@ class Gateway:
                                   for key, inst in self.instances.items() if principal in inst.principals]}
         args = dict(arguments)
         instance_id = args.pop("instance_id")
+        if name == "list_docs_workspaces":
+            instance = self._instance_for(principal, instance_id)
+            return self._operations(instance, instance_id).docs_workspaces()
         workspace_id = str(UUID(args["workspace_id"]))
         args["workspace_id"] = workspace_id
+        if name in DOC_READ_TOOLS:
+            instance = self._instance_for(principal, instance_id)
+            return self._operations(instance, instance_id).call(principal, name, args)
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None
         if name in {"read_issue_thread", "reply_issue_thread"}:
@@ -332,10 +351,7 @@ class Gateway:
                 native = self._dispatch_adapter(instance, workspace, instance_id)
                 return self._intake_view(principal, request, receipt, link, native)
             return self._mailbox().receipt(job_id=link["job_id"], version=args["version"])
-        http = NativeHTTP(origin=instance.origin, token=instance.token, allow_private_http=instance.allow_private_http)
-        operations = NativeOperations(http, instance_id=instance_id, expected_user_id=instance.expected_user_id,
-                                      state_path=self.state_dir / "actions.sqlite3",
-                                      coordinator_ids={workspace_id: workspace.coordinator_id})
+        operations = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
         return operations.call(principal, name, args)
 
     def recover(self, authorized_writers):

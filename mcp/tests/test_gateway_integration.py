@@ -175,6 +175,25 @@ class IntegratedGatewayTest(unittest.TestCase):
         return (len(self.native.creates), len(self.native.issues), self.native.assignments,
                 len(self.native.runs), self.native.comment_posts, len(self.native.comments))
 
+    def test_docs_use_native_workspace_scope_without_changing_issue_scope(self):
+        args = {"instance_id": INSTANCE, "workspace_id": OTHER, "query": "fixture"}
+        with patch("multica_backend.gateway.NativeOperations") as native:
+            native.return_value.call.return_value = {"workspace_id": OTHER, "docs": []}
+            self.assertEqual(self.gw.call("other", "search_docs", args), {"error": {"code": "scope_unavailable"}})
+            native.assert_not_called()
+            self.assertEqual(self.gw.call(PRINCIPAL, "search_docs", args), {"workspace_id": OTHER, "docs": []})
+            native.return_value.call.assert_called_once_with(PRINCIPAL, "search_docs",
+                                                             {"workspace_id": OTHER, "query": "fixture"})
+        self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", {**SCOPE, "workspace_id": OTHER, "issue_id": ISSUE}),
+                         {"error": {"code": "scope_unavailable"}})
+        app = build_app(self.gw, TOOL_CATALOG, LoopbackOAuth())
+        with serve_loopback(app) as client:
+            tools = request(client, "tools/list", bearer="fixture-read").json()["result"]["tools"]
+        by_name = {tool["name"]: tool for tool in tools}
+        for name in ("list_docs_workspaces", "search_docs", "get_doc"):
+            self.assertTrue(by_name[name]["annotations"]["readOnlyHint"])
+        self.assertNotIn("reply_issue_thread", by_name)
+
     def test_streamable_http_dispatch_receipt_and_duplicate(self):
         app = build_app(self.gw, TOOL_CATALOG, LoopbackOAuth())
         with serve_loopback(app) as client:

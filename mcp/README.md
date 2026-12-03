@@ -29,3 +29,7 @@ python3 -B -m unittest discover -s tests -q
 ```
 
 版本更新时可运行[发行检查](../scripts/check_multica_release.py)，再按[只读契约检查器](../scripts/check_multica_contract.py)和[候选版演练](../docs/multica-backend-candidate.md)取证。启动、打包和恢复步骤见[部署手册](../deployment/multica-backend/README.md)。真实云端 OAuth、写入和原件签收须分别核对原生回执。
+
+## 查阅工作区 Docs
+
+云端 Dot 用 OAuth `read` 和已接入实例的专属账号读取 Docs。`list_docs_workspaces` 按该账号的原生成员资格发现工作区。`search_docs` 与 `get_doc` 接受明确的工作区 UUID，并沿用 Multica 的原生工作区权限。`search_docs` 返回文档 ID、标题、文件夹和修订号。`get_doc` 读取已保存的正文，按 `next_offset` 续读并核对 `revision`。创建、移动及维护由获准的工作区 Agent 操作。[v0.14.0 原生 Docs 路由](https://github.com/multica-ai/multica/blob/v0.14.0/server/cmd/server/router.go)

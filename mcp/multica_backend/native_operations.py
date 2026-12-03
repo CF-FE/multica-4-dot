@@ -1,4 +1,4 @@
-"""v0.11.0 native workspace, project, Issue and Run operations for an authorized gateway."""
+"""Native workspace, project, Issue, Run and Docs operations for the gateway."""
 
 from __future__ import annotations
 
@@ -26,6 +26,9 @@ _PAGINATION = {
     "limit": {"type": "integer", "minimum": 1, "maximum": 100},
     "offset": {"type": "integer", "minimum": 0, "maximum": 1_000_000},
 }
+_MAX_SEARCH_OFFSET = 1_000_000
+_MAX_DOC_CHARS = 2 << 20
+DOC_READ_TOOLS = frozenset(("search_docs", "get_doc"))
 _ACTIVE = {"queued", "dispatched", "running", "waiting_local_directory"}
 _TERMINAL = {"completed", "failed", "cancelled"}
 _PROJECT_FIELDS = {
@@ -50,6 +53,15 @@ def _tool(name, description, *, read_only=False, required=(), **fields):
 
 OPERATION_TOOLS = [
     _tool("get_workspace", "Read one configured Multica workspace.", read_only=True),
+    _tool("search_docs", "Search titles or saved text in an authorized Multica workspace. Returns document summaries.",
+          read_only=True, required=("query",), query={**_TEXT, "maxLength": 256},
+          limit={"type": "integer", "minimum": 1, "maximum": 50},
+          offset={"type": "integer", "minimum": 0, "maximum": _MAX_SEARCH_OFFSET}),
+    _tool("get_doc", "Read saved text for one workspace document. Continue at next_offset and check the revision.",
+          read_only=True, required=("doc_id",), doc_id=_UUID,
+          limit={"type": "integer", "minimum": 1, "maximum": 4000, "description": "Maximum characters, default 2000."},
+          offset={"type": "integer", "minimum": 0, "maximum": _MAX_DOC_CHARS,
+                  "description": "Character offset in the saved document."}),
     _tool("list_projects", "List a bounded page of visible projects in one workspace.", read_only=True, **_PAGINATION),
     _tool("list_issues", "List Issue summaries in one verified project, newest first. Continue at next_offset.",
           read_only=True, required=("project_id",), project_id=_UUID, **_PAGINATION,
@@ -200,6 +212,18 @@ class NativeOperations:
     def _get(self, path, workspace_id=None):
         return self._http.request("GET", path, workspace_id=workspace_id)
 
+    def _verify_identity(self):
+        me = _object(self._get("/api/me"))
+        if _uuid(me.get("id")) != self._expected_user_id:
+            raise NativeOperationError("identity_mismatch")
+
+    def docs_workspaces(self):
+        self._verify_identity()
+        rows = [_object(row) for row in _array(self._get("/api/workspaces"))]
+        workspaces = [{"workspace_id": _uuid(row.get("id")), "name": _text(row, "name"),
+                       "slug": _text(row, "slug")} for row in rows]
+        return {"instance_id": self._instance_id, "workspaces": workspaces}
+
     def _workspace(self, workspace_id):
         row = _object(self._get(f"/api/workspaces/{workspace_id}"))
         _scope(row, id=workspace_id)
@@ -240,6 +264,10 @@ class NativeOperations:
     def _read_action(self, action, workspace_id, args):
         if action == "get_workspace":
             return self._workspace(workspace_id)
+        if action == "search_docs":
+            return self._search_docs(workspace_id, args["query"], args.get("limit", 20), args.get("offset", 0))
+        if action == "get_doc":
+            return self._get_doc(workspace_id, args["doc_id"], args.get("limit", 2000), args.get("offset", 0))
         if action == "get_coordinator":
             coordinator_id = self._coordinators.get(workspace_id)
             if coordinator_id is None:
@@ -279,6 +307,27 @@ class NativeOperations:
         if page.get("has_more") is not (next_offset is not None):
             raise NativeOperationError("native_schema_drift")
         return {"workspace_id": workspace_id, "projects": projects, "total": total, "next_offset": next_offset}
+
+    def _search_docs(self, workspace_id, query, limit, offset):
+        params = urlencode({"q": query.strip(), "limit": limit, "offset": offset})
+        response = _object(self._get("/api/docs/search?" + params, workspace_id))
+        docs = [_doc_summary(row, workspace_id) for row in _array(response.get("docs"))]
+        if len(docs) > limit or len({doc["doc_id"] for doc in docs}) != len(docs):
+            raise NativeOperationError("native_schema_drift")
+        end = offset + len(docs)
+        next_offset = end if len(docs) == limit and end <= _MAX_SEARCH_OFFSET else None
+        return {"workspace_id": workspace_id, "docs": docs, "next_offset": next_offset}
+
+    def _get_doc(self, workspace_id, doc_id, limit, offset):
+        row = _object(self._get(f"/api/docs/{doc_id}", workspace_id))
+        _scope(row, id=doc_id, workspace_id=workspace_id)
+        content = row.get("content")
+        if not isinstance(content, str) or len(content) > _MAX_DOC_CHARS:
+            raise NativeOperationError("native_schema_drift")
+        end = offset + limit
+        return {**_doc_summary(row, workspace_id), "workspace_id": workspace_id,
+                "content": content[offset:end], "offset": offset,
+                "next_offset": end if end < len(content) else None}
 
     def _list_issues(self, workspace_id, project_id, limit, offset, status):
         self._project(workspace_id, project_id)
@@ -343,9 +392,7 @@ class NativeOperations:
         if tool is None:
             raise NativeOperationError("unknown_action")
         args = _arguments(tool["inputSchema"], arguments)
-        me = _object(self._get("/api/me"))
-        if _uuid(me.get("id")) != self._expected_user_id:
-            raise NativeOperationError("identity_mismatch")
+        self._verify_identity()
         ws = args["workspace_id"]
         if tool["readOnly"]:
             return {"instance_id": self._instance_id, **self._read_action(action, ws, args)}
@@ -713,6 +760,13 @@ def _thread_time(value):
             if parsed.tzinfo is not None:
                 return parsed
     raise NativeOperationError("native_schema_drift")
+
+
+def _doc_summary(value, workspace_id):
+    row = _object(value)
+    _scope(row, workspace_id=workspace_id)
+    return {"doc_id": _uuid(row.get("id")), "title": _text(row, "title"), "revision": _revision(row),
+            "folder_id": None if row.get("folder_id") is None else _uuid(row["folder_id"])}
 
 
 def _thread_comment(value, issue_id):

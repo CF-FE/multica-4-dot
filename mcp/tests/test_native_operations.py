@@ -92,7 +92,7 @@ def fixture(overrides=(), *, idempotency_keys=None):
             headers = {}
             if token != "Bearer " + AUTH:
                 status, reply = 401, {"error": HIDDEN}
-            elif not (path == "/api/me" or path.startswith("/api/workspaces/") or workspace == WS):
+            elif not (path in {"/api/me", "/api/workspaces"} or path.startswith("/api/workspaces/") or workspace == WS):
                 status, reply = 403, {"error": HIDDEN}
             else:
                 reply = routes.get((method, path), (404, {"error": HIDDEN}))
@@ -164,6 +164,37 @@ class NativeOperationsTests(unittest.TestCase):
             fields = tool["inputSchema"]["required"]
             self.assertIn("workspace_id", fields)
             self.assertEqual("request_id" in fields, not tool["readOnly"])
+
+    def test_docs_search_and_read_are_scoped_and_return_only_requested_content(self):
+        summary = {"id": OTHER, "workspace_id": WS, "folder_id": None,
+                   "title": "工作区说明", "revision": 7, "created_by_id": HIDDEN}
+        search = "/api/docs/search?" + urlencode({"q": "项目 说明", "limit": 1, "offset": 0})
+        path = f"/api/docs/{OTHER}"
+        routes = {("GET", search): {"docs": [{**summary, "match_source": "content", "matched_snippet": HIDDEN}]},
+                  ("GET", path): {**summary, "content": "甲乙丙丁"}}
+        with fixture(routes) as (adapter, calls, upstream):
+            api = adapter()
+            args = {"workspace_id": WS, "doc_id": OTHER, "offset": 1, "limit": 2}
+            result = api.call("dot", "search_docs", {"workspace_id": WS, "query": "项目 说明", "limit": 1})
+            self.assertEqual(result["docs"], [{"doc_id": OTHER, "folder_id": None, "title": "工作区说明", "revision": 7}])
+            self.assertEqual(result["next_offset"], 1)
+            doc = api.call("dot", "get_doc", args)
+            self.assertEqual((doc["content"], doc["revision"], doc["next_offset"]), ("乙丙", 7, 3))
+            self.assertNotIn(HIDDEN, repr((result, doc)))
+            self.assertFalse(writes(calls))
+            self.assertTrue(all(workspace == WS for _, route, workspace, _ in calls if route != "/api/me"))
+            upstream["GET", path] = {**summary, "workspace_id": PROJECT, "content": HIDDEN}
+            with self.assertRaisesRegex(NativeOperationError, "scope_mismatch"):
+                api.call("dot", "get_doc", args)
+
+    def test_docs_workspace_discovery_uses_the_bound_native_account(self):
+        rows = [{"id": OTHER, "name": "Another workspace", "slug": "another", "context": HIDDEN}]
+        with fixture({("GET", "/api/workspaces"): rows}) as (adapter, calls, _):
+            self.assertEqual(adapter().docs_workspaces(), {
+                "instance_id": "fixture",
+                "workspaces": [{"workspace_id": OTHER, "name": "Another workspace", "slug": "another"}],
+            })
+            self.assertEqual([call[1] for call in calls], ["/api/me", "/api/workspaces"])
 
     def test_lists_a_verified_project_page_and_projects_only_issue_summary_fields(self):
         row = issue_row(identifier="FX-14", title="Original task", status="qa_waiting", priority="high",
