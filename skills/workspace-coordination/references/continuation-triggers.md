@@ -19,19 +19,20 @@ multica issue runs "$ISSUE_ID" --output json
 
 回包未知时，沿原入口和原号查回执，并在原线程核对发件人、父评论、提及与原文。只有找到唯一对应评论才记为已投递。确需恢复时沿同一入口、身份、父评论、键及原文办理。仍无法确认时保留原号和待确认状态。CLI 与受管 MCP 的键及写回执各自独立，切换入口、换身份或换号会形成另一次写入意图。经原卡确认的新动作或新版本使用自己的新号。
 
-以 `trigger_comment_id` 或 `delivered_comment_ids` 和目标 Agent 读回触发，再用具名接手回件或匹配的实际动作确认接手。
+发件人按本次回件、目标版本和获准动作对账：
+
+1. 评论保存后，在目标 Agent 的 Run 中按 `trigger_comment_id`、`delivered_comment_ids` 或 `supplement_comment_ids` 查原评论。后两项可证明已有 Run 收到补充。排队、在途就跟原号，再以具名回复或可归属的实际动作核实接手。
+2. 普通小队回件可能已保存，但派生的队长 Run 被未完前序拦下。核原评论、目标 Run 及卡上未完阶段，有派发拒因就附原文。投递不明先对账。确认漏接后沿该回件原生 @ 项目负责人一次，写清可独立办理的余项和仍受依赖的步骤。负责人本人在办就直接续办。保留阶段顺序及生产放行条件。
+3. Run 结束时对照约定交付逐项找实物、测试或签认。仍缺交付，连同已有结果及下游在途原号按上一步交回负责人。若上游失败前已交下游，读回下游实际接手，不重跑上游；下游交件后另核谁收到该件并办理下一步。
 
 ## 接续事实缺失时唤醒协调员
 
-有明确复查点且需要兜底时，先比对原线程已启用唤醒，沿用同一动作的规则。目标是现任工作区协调员。指令附原回件、目标、原 Run、授权余项和复查条件，要求先查原账、接手记录、在途和有效窗口。同一动作在途、已完成或已有明确恢复安排时结束检查。仍有无人接的已授权余项，协调员沿原线程落实并跟到具名接手；业务签认沿原职责。
-
-已知同卡主 Run 时，可绑定该 Run 的失败、取消事件，约定时点由同一规则到期复查，覆盖静默结束或完成后缺回件。只有复查时间时用单次 `--kind at --at "$CHECK_AT"`。
+负责人回程仍待接手时，发件人约定最迟复查时刻，核原线程同一动作及期限的有效安排。已登记腾讯唯一提醒入口的检查点沿原入口；其余普通原卡缺到点复查时，为现任协调员登记一次定时唤醒。指令附原回件、负责人、目标、余项、原 Run 和期限。到点先核原账；同一动作已接、已交齐或已有具名有效等待安排就收回提醒。只有排队或在途时跟原 Run 核到接手。确认无人办理才沿原线程落实负责人；协调员履行跟进，生产放行和签认仍归原岗位。
 
 ```sh
 multica issue wakeup create "$ISSUE_ID" --parent "$HANDOFF_COMMENT_ID" \
-  --agent-id "$COORDINATOR_ID" --kind event --mode once \
-  --event task.failed,task.cancelled --task-id "$PRIMARY_RUN_ID" \
-  --expires-at "$CHECK_AT" --on-timeout wake --instruction-file "$CHECK_FILE" --output json
+  --agent-id "$COORDINATOR_ID" --kind at --mode once --at "$CHECK_AT" \
+  --instruction-file "$CHECK_FILE" --output json
 multica issue wakeup get "$ISSUE_ID" "$WAKEUP_ID" --output json
 multica issue wakeup runs "$ISSUE_ID" "$WAKEUP_ID" --output json
 ```
