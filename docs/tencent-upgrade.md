@@ -2,7 +2,7 @@
 
 适用于腾讯云 VPS `/opt/multica` 的已有实例。使用 Compose project `multica`，组合官方 `docker-compose.selfhost.yml` 与本机 `docker-compose.easytier.yml`。应用更新分别重建 `backend`、`frontend`，数据库沿用 `pgvector/pgvector:pg17` 和现有两个卷 `multica_pgdata`、`multica_backend_uploads`。本手册以 2026-11-19 的 v0.10.0 → v0.11.0 升级为例。未来升级先核对应版本的发布说明、Compose 和数据库迁移。 [官方 v0.11.0 Compose](https://github.com/multica-ai/multica/blob/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8/docker-compose.selfhost.yml) · [发布说明](https://github.com/multica-ai/multica/releases/tag/v0.11.0)
 
-日常升级按[项目升级规范](../AGENTS.md#multica-升级规范)准备目标 tag 和镜像，再在腾讯云运行 `sudo /opt/upgrade-multica.sh "$target_tag"`。脚本执行在途检查、备份、隔离迁移演练、应用切换和健康检查。现网版本以[最新升级回执](#升级回执)和容器读回为准。
+日常升级按[项目升级规范](../AGENTS.md#multica-升级规范)准备目标 tag 和镜像，用[全链路升级清单](multica-upgrade-checklist.md)登记服务端及下游更新项，再在腾讯云运行 `sudo /opt/upgrade-multica.sh "$target_tag"`。脚本执行在途检查、备份、隔离迁移演练、应用切换和健康检查。现网版本以[最新升级回执](#升级回执)和容器读回为准。
 
 ## 部署约定
 

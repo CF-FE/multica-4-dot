@@ -1,6 +1,6 @@
 # Multica 认证、查询与操作
 
-腾讯云当前部署为 v0.13.0。操作前核对目标 CLI 的 `multica version`、相关 `--help`、实际身份及服务端版本。下文的固定源码链接随各条规则保留其取证版本。[v0.13.0 CLI 差异与验证](cli-v0.13.0.md) · [v0.12.1 历史实测](cli-v0.12.1.md)
+腾讯云最近的服务端升级回执对应 v0.13.0。操作前核对目标 CLI 的 `multica version`、相关 `--help`、实际身份及服务端版本。下文的固定源码链接随各条规则保留其取证版本。[v0.14.0 CLI 与权限变化](cli-v0.14.0.md) · [v0.13.0 CLI 差异与验证](cli-v0.13.0.md) · [v0.12.1 历史实测](cli-v0.12.1.md)
 
 ## 选择调用身份
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | 操作者 | 在已授权的 CLI profile 中使用个人访问令牌（PAT，`mul_`）。PAT 代表真实账号并继承其访问权，操作受账号角色、对象权限及本次授权约束。浏览器会话使用其自身 Cookie 与 CSRF 流程，勿复制到脚本。 |
 | Multica 智能体 Run | Daemon 注入临时 `mat_` 令牌到 Run 的 `MULTICA_TOKEN`，绑定用户、workspace、智能体和 Run，有效期最长 24 小时并在结束时清理。服务端绑定身份，不能靠设置请求头改变归属。某些端点只接受操作者身份。 |
-| 运行接入 | `mcn_` 属 Multica Cloud Fleet，`mdt_` 属内部 Daemon 认证。自托管业务 CLI 使用前两种业务身份，不用内部凭据或其他服务的令牌。 |
+| 运行接入 | `mdt_` 属内部 Daemon 认证。上游 v0.14.0 移除了旧 Cloud Runtime 的 `mcn_` 认证。自托管业务 CLI 使用本表的操作者或 Run 身份。 |
 
 直接 REST 使用 `Authorization: Bearer`。workspace 级路由按需传 `X-Workspace-ID`，仍需对象权限。使用已核准的目标 origin（TLS 或经确认加密的受控私网），拒绝跨 origin 重定向。在本项目仓库内，获授权的操作者工具可从私有 `.env` 读取 `MUL_TOKEN`，仅请求进程持有。发布到其他环境时使用其获准的安全凭据入口。不要把秘密写到技能、命令参数、任务内容、日志或版本库。避免原样输出 `agent env get`、`config show` 或 `--debug`，其中可能有凭据或内部配置。[上游令牌说明](https://github.com/multica-ai/multica/blob/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8/apps/docs/content/docs/auth-tokens.zh.mdx) · [服务端认证逻辑](https://github.com/multica-ai/multica/blob/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8/server/internal/middleware/auth.go)
 
