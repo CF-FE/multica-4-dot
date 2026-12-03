@@ -6,15 +6,33 @@
 
 1. 先核 Decision Service 候选及项目接入和启用状态。已接入项目的 `read` 或 `audit` 可直接查询回执。已有项目登记或经办权限可查回执并在启用项目发起请示，现任负责人可沿项目目录解析的经办权限办理。核对 `open_approval_request` 和 `get_approval_request` 在对应连接的实际工具声明。用只具普通项目 `read` 的独立连接核读回执。
 2. 沿 Multica Backend 已有云端插件发行更新 [Dot Skill](../plugin/multica-backend/skills/multica-dot/SKILL.md) 及其包内参考。另在实际连接核 `read_issue_thread` 和 `reply_issue_thread`；写入受 OAuth、已登记项目及原生账号权限约束。原卡显示的作者是 Multica 连接映射的原生账号。保留两条连接的角色和权限证据。[插件装配](../plugin/README.md) · [具名回件](v2-handoff-contract.md)
-3. 由会话持有者在目标 Dot 的应用连接入口接入独立的 G8 Decision Service 连接。保留当前应用的既有连接和功能。用独立连接在目标会话读一条已获准隔离回执，请服务维护方从认证映射或该次调用核实它对应独立的 G8 `caller_scope`。身份核验通过后，由服务维护方给该独立主体开启试点项目的 `approval_attest`。刷新目标会话工具清单，检查独立连接的 `record_approval_reply` 声明和共享连接仍按原授权运行。答复回执里的 `attested_by` 应与刚核实的身份一致。
+3. 由会话持有者按下方[独立机密 OAuth 连接](#独立机密-oauth-连接)接入 G8。在目标私聊完成身份验收后，由服务维护方给该独立主体开启试点项目的 `approval_attest`。保留现有 Decision Service Cloud 共享连接及既有权限。
 4. 获准后由会话持有者在目标私聊的 Dot 自定义指令中追加下方正文，保存前记录原文与当前插件发行，保存后从同一入口读回生效指令，并从目标会话核对实际发现的工具。两条定时巡查继续按已登记正文、频率、回程和游标办理。它们采集原卡进展与回件。私聊来源见证与批准登记在目标私聊完成。[巡查核查](project-unblock-loop.md#云端-dot-更新与验证)
 5. 用新隔离请示验证「一次明确答复→核证回执→原卡具名签收」。核对 `attested_by`、实际答复成员和原请示一致。回执不明先查原号。项目消费还要检查撤销、冻结版本和原槽。退出试点先停新请示与新消费，保留请示回执读回，核清在途交接后恢复原有批准路径和上一版会话指令。
+
+## 独立机密 OAuth 连接
+
+G8 继续使用现有 GitHub 帐号。Decision Service 为这一条 ChatGPT 连接配置独立的下游机密 OAuth 客户端和 G8 `caller_scope`。服务校验客户端凭据、回调和获准的 GitHub 主体，再按独立身份授予试点权限。现有共享 App 及原 GitHub OAuth 登录继续服务原用途。
+
+1. **取得实际回调。** 配置持有者在 ChatGPT 网页打开「插件 → ＋ → 添加自定义 MCP 服务器」，使用部署方确认的 HTTPS MCP 入口，选择 OAuth，为新连接取可单独识别的名称，例如「Decision Service · G8 专用」。从这条新连接的 OAuth 配置或管理页复制界面显示的完整 Redirect URI 给服务维护方。若页面只有保存后才显示回调，则按第 2 步领取专用凭据以保存这条私有连接记录，取得回调后再做 GitHub 授权。服务维护方将这一条完整 URI 加入专用客户端的精确允许清单。ChatGPT 可能展示连接专属回调或稳定回调，实际界面值为准。这个 URI 是 ChatGPT 的下游回调，GitHub OAuth App 的上游回调继续沿用现有配置。[ChatGPT 添加入口](https://developers.openai.com/api/docs/guides/custom-mcp-server#how-to-use) · [回调规则](https://developers.openai.com/plugins/build/auth#redirect-url)
+2. **录入专用客户端。** 持有者从服务维护方提供的受控凭据交付渠道领取专用 Client ID 和 Client Secret。将它们填到新连接的 OAuth 固定客户端字段。如有客户端认证方式选项，使用服务维护方提供的方式。专用回调获准后，用原 GitHub 帐号完成授权。Client Secret 只进入受控交付渠道和 ChatGPT OAuth 凭据字段。变更记录保留连接名、Client ID、Redirect URI 和服务端核验结论。[OAuth 客户端配置](https://developers.openai.com/api/docs/guides/custom-mcp-server#how-to-use)
+3. **只在目标 G8 启用。** 专用插件以私有范围安装。在目标 G8 私聊输入 `@`，显式选中「Decision Service · G8 专用」办理请示和核证。若 G8 由 Workspace Agent 管理，在该 Agent 的工具配置中仅为 G8 加入专用插件。原共享插件及巡查计划沿原配置运行。工具可能重名，用连接名核对每次调用；是否具有核证权仍由 Decision Service 按已认证主体和项目判定。[在会话选择插件](https://developers.openai.com/api/docs/guides/custom-mcp-server#how-to-use) · [Workspace Agent 的工具设置](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+
+### 目标会话验收卡
+
+| 时点 | 操作与通过证据 |
+| --- | --- |
+| 开核证权前 | 从目标 G8 私聊选中专用连接，用新请求号登记一笔已获准的隔离请示。记下该连接名称、请求号和回包 `opened_by`。服务维护方对照此次连接的已认证 OAuth 客户端与 GitHub 主体，确认 `opened_by` 为该独立 G8 `caller_scope`；隔离请示仍为 `pending`。 |
+| 旧连接负例 | 用原共享连接核其原有只读操作可用。该项目的核证工具应按其授权隐藏或在受控负例中拒绝；用独立连接按原号核隔离请示仍为 `pending`。记录原连接名称、工具可见性或拒绝码及回执状态。 |
+| 身份核实并开权后 | 刷新专用插件的工具目录，在目标私聊选中该连接，核 `record_approval_reply` 的实际声明。用一次获准的隔离答复沿原请求号核证。项目读者用普通 `read` 查回 `attested_by` 为专用 G8，批准人是实际答复成员，原卡、范围及版本逐项相符。沿原线程核具名接手和项目回执。 |
+
+本卡的真实 OAuth 授权、目标会话回执及原卡接手由配置持有者和试点维护方取证。下面的环回探测用于复查业务契约。
 
 ## 供持有者安装的指令候选
 
 > 一次请示一件事，写清原卡、对象、动作、版本和额度。沿用项目负责人已登记的原请示号与冻结范围。我具备项目经办权且工具可用时，可先在 Decision Service 登记，拿到原请示号再私聊请示。获该项目具名核证授权后，只核证我实际看到的具名答复。「收到」确认收件。明确同意才批准，明确拒绝记拒绝。多项待批有歧义时在原私聊消歧。条件全部已在冻结范围内时按原范围办理，新增条件或缩小范围先明确对应版本与范围。
 >
-> 使用已核实的独立 G8 Decision Service 连接，沿原号填齐实际 MCP 声明要求的答复字段，填实际答复成员及可定位的来源引用。读回同一批准后，用 Multica Backend 沿原卡线程回给已授权的现任负责人，核实际接手。回包不明先查原号，重试沿用原输入、原答复及原额度。入口不可用时沿该项目已有的核验路径办理。项目执行端按冻结范围、撤销状态和原槽决定是否消费。
+> 私聊核证用已验证的「Decision Service · G8 专用」连接。沿原号填齐实际 MCP 声明要求的答复字段，填实际答复成员及可定位的来源引用。读回同一批准后，用 Multica Backend 沿原卡线程回给已授权的现任负责人，核实际接手。回包不明先查原号，重试沿用原输入、原答复及原额度。入口不可用时沿该项目已有的核验路径办理。项目执行端按冻结范围、撤销状态和原槽决定是否消费。
 
 ## 隔离验证
 
