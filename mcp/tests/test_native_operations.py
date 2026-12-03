@@ -113,7 +113,7 @@ def fixture(overrides=(), *, idempotency_keys=None):
             self.end_headers()
             self.wfile.write(payload)
 
-        do_GET = do_POST = do_PUT = serve_json
+        do_GET = do_POST = do_PUT = do_PATCH = serve_json
 
         def log_message(self, *args):
             pass
@@ -195,6 +195,71 @@ class NativeOperationsTests(unittest.TestCase):
                 "workspaces": [{"workspace_id": OTHER, "name": "Another workspace", "slug": "another"}],
             })
             self.assertEqual([call[1] for call in calls], ["/api/me", "/api/workspaces"])
+
+    def test_doc_writes_use_native_revision_and_do_not_repeat_unknown_effects(self):
+        doc_id = OTHER
+        path = f"/api/docs/{doc_id}"
+        summary = {"id": doc_id, "workspace_id": WS, "folder_id": None, "title": "说明", "revision": 7}
+        bodies = []
+
+        def update(body):
+            bodies.append(body)
+            if body["base_revision"] == 5:
+                return 409, {"error": HIDDEN}, {}
+            return {**summary, "content": body["content"], "revision": 8}
+
+        docs_probe = ("GET", "/api/docs/search?q=docs&limit=1")
+        with fixture({("POST", "/api/docs"): None, ("PATCH", path): update,
+                      docs_probe: {"docs": []}}) as (adapter, calls, upstream):
+            api = adapter()
+            create = {"workspace_id": WS, "request_id": REQUEST, "title": "说明", "content": ""}
+            self.assertEqual(api.call("dot", "create_doc", create)["status"], "unknown")
+            self.assertEqual(api.call("dot", "create_doc", create)["status"], "unknown")
+            self.assertEqual(sum(method == "POST" for method, _, _, _ in calls), 1)
+            edit = {"workspace_id": WS, "request_id": COMMENT, "doc_id": doc_id,
+                    "base_revision": 7, "content": "新正文"}
+            saved = api.call("dot", "update_doc", edit)
+            self.assertEqual((saved["status"], saved["receipt"]["revision"]), ("confirmed", 8))
+            self.assertNotIn("新正文", repr(saved))
+            self.assertEqual(api.call("dot", "update_doc", edit), saved)
+            stale = api.call("dot", "update_doc", {**edit, "request_id": RUN, "base_revision": 5})
+            self.assertEqual((stale["status"], stale["http_status"]), ("rejected", 409))
+            self.assertEqual(bodies, [{"base_revision": 7, "content": "新正文"},
+                                      {"base_revision": 5, "content": "新正文"}])
+            upstream[docs_probe] = 403, {"error": HIDDEN}
+            with self.assertRaises(NativeHTTPError) as denied:
+                api.call("dot", "update_doc", edit)
+            self.assertEqual(denied.exception.http_status, 403)
+            self.assertEqual(len(bodies), 2)
+
+    def test_doc_tree_versions_and_reply_keep_native_document_scope(self):
+        path = f"/api/docs/{OTHER}"
+        page = {"id": OTHER, "workspace_id": WS, "folder_id": AGENT, "title": "说明", "revision": 7}
+        folder = {"id": AGENT, "workspace_id": WS, "parent_id": None, "title": "项目"}
+        version = {"doc_id": OTHER, "number": 1, "title": "原版", "updated_at": "2026-12-03T00:00:00Z",
+                   "content": "甲乙丙"}
+        comment = {"id": COMMENT, "doc_id": OTHER, "parent_id": REQUEST, "author_id": USER,
+                   "author_type": "member", "content": "已确认", "anchor_quote": "", "resolved_at": None,
+                   "created_at": "2026-12-03T00:00:00Z"}
+        root_comment = {**comment, "id": REQUEST, "parent_id": None}
+        answered = {**comment, "id": REVIEWER, "parent_id": REQUEST, "author_id": AGENT, "author_type": "agent"}
+        paths = {("GET", "/api/docs"): {"folders": [folder], "docs": [page]},
+                 ("GET", path + "/versions/1"): version, ("POST", path + "/comments"): comment,
+                 ("GET", path + "/comments"): {"comments": [root_comment, answered]}}
+        scope = {"workspace_id": WS, "doc_id": OTHER}
+        with fixture(paths) as (adapter, calls, upstream):
+            api = adapter()
+            root = api.call("dot", "list_docs", {"workspace_id": WS})
+            self.assertEqual((root["folders"][0]["folder_id"], root["docs"]), (AGENT, []))
+            self.assertEqual(api.call("dot", "list_docs", {"workspace_id": WS, "parent_id": AGENT})["docs"][0]["doc_id"], OTHER)
+            self.assertEqual(api.call("dot", "get_doc_version", {**scope, "version": 1, "limit": 2})["content"], "甲乙")
+            receipt = api.call("dot", "reply_doc_comment", {**scope, "request_id": RUN,
+                                                             "parent_id": REVIEWER, "content": "已确认"})
+            self.assertEqual(receipt["receipt"], {"comment_id": COMMENT, "parent_id": REQUEST, "reply_to_id": REVIEWER})
+            self.assertEqual(writes(calls)[0][3], {"content": "已确认", "parent_id": REVIEWER})
+            upstream["GET", path + "/versions/1"] = {**version, "doc_id": ISSUE, "content": HIDDEN}
+            with self.assertRaisesRegex(NativeOperationError, "scope_mismatch"):
+                api.call("dot", "get_doc_version", {**scope, "version": 1})
 
     def test_lists_a_verified_project_page_and_projects_only_issue_summary_fields(self):
         row = issue_row(identifier="FX-14", title="Original task", status="qa_waiting", priority="high",

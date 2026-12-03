@@ -28,7 +28,20 @@ _PAGINATION = {
 }
 _MAX_SEARCH_OFFSET = 1_000_000
 _MAX_DOC_CHARS = 2 << 20
-DOC_READ_TOOLS = frozenset(("search_docs", "get_doc"))
+_DOC_BODY = {"type": "string", "minLength": 0, "maxLength": _MAX_DOC_CHARS}
+_DOC_TITLE = {**_TEXT, "maxLength": 300}
+_DOC_FOLDER_TITLE = {**_TEXT, "maxLength": 200}
+_DOC_MESSAGE = {**_TEXT, "maxLength": 500}
+_DOC_VERSION = {"type": "integer", "minimum": 1, "maximum": 2**31 - 1}
+_DOC_CONTENT_PAGE = {
+    "limit": {"type": "integer", "minimum": 1, "maximum": 4000, "description": "Maximum characters, default 2000."},
+    "offset": {"type": "integer", "minimum": 0, "maximum": _MAX_DOC_CHARS, "description": "Character offset."},
+}
+_DOC_PAGED_COLLECTIONS = {
+    "list_doc_versions": ("versions", "versions"),
+    "list_doc_comments": ("comments", "comments"),
+    "list_doc_runs": ("task-runs", "tasks"),
+}
 _ACTIVE = {"queued", "dispatched", "running", "waiting_local_directory"}
 _TERMINAL = {"completed", "failed", "cancelled"}
 _PROJECT_FIELDS = {
@@ -51,17 +64,53 @@ def _tool(name, description, *, read_only=False, required=(), **fields):
     }}
 
 
-OPERATION_TOOLS = [
-    _tool("get_workspace", "Read one configured Multica workspace.", read_only=True),
+_DOC_TOOLS = [
     _tool("search_docs", "Search titles or saved text in an authorized Multica workspace. Returns document summaries.",
           read_only=True, required=("query",), query={**_TEXT, "maxLength": 256},
           limit={"type": "integer", "minimum": 1, "maximum": 50},
           offset={"type": "integer", "minimum": 0, "maximum": _MAX_SEARCH_OFFSET}),
     _tool("get_doc", "Read saved text for one workspace document. Continue at next_offset and check the revision.",
-          read_only=True, required=("doc_id",), doc_id=_UUID,
-          limit={"type": "integer", "minimum": 1, "maximum": 4000, "description": "Maximum characters, default 2000."},
-          offset={"type": "integer", "minimum": 0, "maximum": _MAX_DOC_CHARS,
-                  "description": "Character offset in the saved document."}),
+          read_only=True, required=("doc_id",), doc_id=_UUID, **_DOC_CONTENT_PAGE),
+    _tool("list_docs", "List direct child folders and documents. Omit parent_id for the workspace root.",
+          read_only=True, parent_id=_NULLABLE_UUID, **_PAGINATION),
+    _tool("list_doc_versions", "List up to the latest 500 versions of a workspace document, newest first.",
+          read_only=True, required=("doc_id",), doc_id=_UUID, **_PAGINATION),
+    _tool("get_doc_version", "Read the saved text of one document version. Continue at next_offset.",
+          read_only=True, required=("doc_id", "version"), doc_id=_UUID, version=_DOC_VERSION, **_DOC_CONTENT_PAGE),
+    _tool("list_doc_comments", "List document discussions, including resolved threads, with short excerpts.",
+          read_only=True, required=("doc_id",), doc_id=_UUID, **_PAGINATION),
+    _tool("get_doc_comment", "Read one existing discussion comment on a document. Continue at next_offset.",
+          read_only=True, required=("doc_id", "comment_id"), doc_id=_UUID, comment_id=_UUID, **_DOC_CONTENT_PAGE),
+    _tool("list_doc_runs", "List linked discussion Runs: all unfinished and up to 200 recent finished Runs.",
+          read_only=True, required=("doc_id",), doc_id=_UUID, **_PAGINATION),
+    _tool("create_doc", "Create one document. Omit folder_id or pass null for the workspace root.",
+          required=("title",), title=_DOC_TITLE, content=_DOC_BODY, folder_id=_NULLABLE_UUID, message=_DOC_MESSAGE),
+    _tool("update_doc", "Change a document title or replace its body using the revision from get_doc.",
+          required=("doc_id", "base_revision"), doc_id=_UUID, base_revision=_REVISION, title=_DOC_TITLE,
+          content=_DOC_BODY, message=_DOC_MESSAGE),
+    _tool("edit_doc", "Replace one exact text match in a document. Pass empty new_text to remove the quoted text.",
+          required=("doc_id", "old_text", "new_text"), doc_id=_UUID,
+          old_text={**_DOC_BODY, "minLength": 1}, new_text=_DOC_BODY, replace_all=_BOOLEAN, message=_DOC_MESSAGE),
+    _tool("move_doc", "Move a document to a folder, or pass null for the workspace root.",
+          required=("doc_id", "folder_id"), doc_id=_UUID, folder_id=_NULLABLE_UUID),
+    _tool("create_doc_folder", "Create a folder at the workspace root or under a parent folder.",
+          required=("title",), title=_DOC_FOLDER_TITLE, parent_id=_NULLABLE_UUID),
+    _tool("rename_doc_folder", "Rename an existing workspace Docs folder.",
+          required=("folder_id", "title"), folder_id=_UUID, title=_DOC_FOLDER_TITLE),
+    _tool("move_doc_folder", "Move an existing Docs folder under a new parent, or pass null for the root.",
+          required=("folder_id", "parent_id"), folder_id=_UUID, parent_id=_NULLABLE_UUID),
+    _tool("restore_doc", "Restore a historic title and body using the current revision from get_doc.",
+          required=("doc_id", "version", "base_revision"), doc_id=_UUID, version=_DOC_VERSION,
+          base_revision=_REVISION, message=_DOC_MESSAGE),
+    _tool("reply_doc_comment", "Reply in an existing document discussion. This can notify people or trigger an Agent Run.",
+          required=("doc_id", "parent_id", "content"), doc_id=_UUID, parent_id=_UUID,
+          content={**_TEXT, "maxLength": 20000}),
+]
+DOC_NATIVE_TOOLS = frozenset(tool["name"] for tool in _DOC_TOOLS)
+
+OPERATION_TOOLS = [
+    _tool("get_workspace", "Read one configured Multica workspace.", read_only=True),
+    *_DOC_TOOLS,
     _tool("list_projects", "List a bounded page of visible projects in one workspace.", read_only=True, **_PAGINATION),
     _tool("list_issues", "List Issue summaries in one verified project, newest first. Continue at next_offset.",
           read_only=True, required=("project_id",), project_id=_UUID, **_PAGINATION,
@@ -177,7 +226,9 @@ def _arguments(schema, arguments):
         elif field["type"] == "boolean":
             if type(value) is not bool:
                 raise NativeOperationError("invalid_arguments")
-        elif not isinstance(value, str) or not value.strip() or "\0" in value:
+        elif (not isinstance(value, str) or "\0" in value
+              or (field.get("minLength", 1) and not value.strip())
+              or ("maxLength" in field and len(value) > field["maxLength"])):
             raise NativeOperationError("invalid_arguments")
         normalized[name] = value.strip() if name == "title" else value
     return normalized
@@ -264,10 +315,8 @@ class NativeOperations:
     def _read_action(self, action, workspace_id, args):
         if action == "get_workspace":
             return self._workspace(workspace_id)
-        if action == "search_docs":
-            return self._search_docs(workspace_id, args["query"], args.get("limit", 20), args.get("offset", 0))
-        if action == "get_doc":
-            return self._get_doc(workspace_id, args["doc_id"], args.get("limit", 2000), args.get("offset", 0))
+        if action in DOC_NATIVE_TOOLS:
+            return self._read_docs(action, workspace_id, args)
         if action == "get_coordinator":
             coordinator_id = self._coordinators.get(workspace_id)
             if coordinator_id is None:
@@ -318,16 +367,58 @@ class NativeOperations:
         next_offset = end if len(docs) == limit and end <= _MAX_SEARCH_OFFSET else None
         return {"workspace_id": workspace_id, "docs": docs, "next_offset": next_offset}
 
-    def _get_doc(self, workspace_id, doc_id, limit, offset):
-        row = _object(self._get(f"/api/docs/{doc_id}", workspace_id))
-        _scope(row, id=doc_id, workspace_id=workspace_id)
-        content = row.get("content")
-        if not isinstance(content, str) or len(content) > _MAX_DOC_CHARS:
-            raise NativeOperationError("native_schema_drift")
-        end = offset + limit
-        return {**_doc_summary(row, workspace_id), "workspace_id": workspace_id,
-                "content": content[offset:end], "offset": offset,
-                "next_offset": end if end < len(content) else None}
+    def _read_docs(self, action, workspace_id, args):
+        offset = args.get("offset", 0)
+        workspace = {"workspace_id": workspace_id}
+        if action == "search_docs":
+            return self._search_docs(workspace_id, args["query"], args.get("limit", 20), offset)
+        if action == "list_docs":
+            tree = _object(self._get("/api/docs", workspace_id))
+            parent = args.get("parent_id")
+            folders = [_doc_folder(row, workspace_id) for row in _array(tree.get("folders"))]
+            if parent is not None and parent not in {folder["folder_id"] for folder in folders}:
+                raise NativeOperationError("doc_folder_unavailable")
+            docs = [_doc_summary(row, workspace_id) for row in _array(tree.get("docs"))]
+            children = [row for row in folders if row["parent_id"] == parent]
+            children.extend(row for row in docs if row["folder_id"] == parent)
+            page, next_offset = _doc_page(children, offset, args.get("limit", 20))
+            return {**workspace, "parent_id": parent, "folders": [r for r in page if "doc_id" not in r],
+                    "docs": [r for r in page if "doc_id" in r], "next_offset": next_offset}
+
+        doc_id = args["doc_id"]
+        path = f"/api/docs/{doc_id}"
+        scope = {**workspace, "doc_id": doc_id}
+        if action == "get_doc":
+            row = _object(self._get(path, workspace_id))
+            _scope(row, id=doc_id, workspace_id=workspace_id)
+            return {**scope, **_doc_summary(row, workspace_id), **_doc_content(row, offset, args.get("limit", 2000))}
+        if action == "get_doc_version":
+            version = args["version"]
+            row = _object(self._get(f"{path}/versions/{version}", workspace_id))
+            summary = _doc_version(row, doc_id)
+            if summary["version"] != version:
+                raise NativeOperationError("scope_mismatch")
+            return {**scope, **summary, **_doc_content(row, offset, args.get("limit", 2000))}
+        if action == "get_doc_comment":
+            comments = _object(self._get(f"{path}/comments", workspace_id))
+            comment_id = args["comment_id"]
+            matching = [row for row in map(_object, _array(comments.get("comments")))
+                        if _uuid(row.get("id")) == comment_id]
+            if len(matching) != 1:
+                raise NativeOperationError("doc_comment_unavailable")
+            row = matching[0]
+            return {**scope, **_doc_comment(row, doc_id), **_doc_content(row, offset, args.get("limit", 2000))}
+
+        suffix, key = _DOC_PAGED_COLLECTIONS[action]
+        result = _object(self._get(f"{path}/{suffix}", workspace_id))
+        page, next_offset = _doc_page(_array(result.get(key)), offset, args.get("limit", 20))
+        if action == "list_doc_versions":
+            rows = [_doc_version(value, doc_id) for value in page]
+        elif action == "list_doc_comments":
+            rows = [_doc_comment(value, doc_id) for value in page]
+        else:
+            rows = [_doc_run(value) for value in page]
+        return {**scope, ("runs" if key == "tasks" else key): rows, "next_offset": next_offset}
 
     def _list_issues(self, workspace_id, project_id, limit, offset, status):
         self._project(workspace_id, project_id)
@@ -422,6 +513,8 @@ class NativeOperations:
                 raise NativeOperationError("request_conflict") from None
         if "run_id" in args:
             receipt_scope["run_id"] = args["run_id"]
+        if "doc_id" in args:
+            receipt_scope["doc_id"] = args["doc_id"]
 
         def report(result):
             return {"request_id": request_id, "action": action, "instance_id": self._instance_id,
@@ -435,6 +528,10 @@ class NativeOperations:
             if previous is not None:
                 if action == "create_project" and previous["status"] == "confirmed":
                     self._project(ws, previous["receipt"]["project_id"])
+                if action in DOC_NATIVE_TOOLS:
+                    # A workspace guest can still see the workspace summary. Recheck the Docs gate
+                    # before returning the stored receipt, in case membership changed since writing.
+                    self._get("/api/docs/search?q=docs&limit=1", ws)
                 return report(previous)
         except ActionConflict:
             raise NativeOperationError("request_conflict") from None
@@ -444,7 +541,8 @@ class NativeOperations:
             receipt = verify(reply)
             result = {"status": "confirmed", "receipt": receipt}
         except NativeHTTPError as exc:
-            result = {"status": "unknown", "reason": exc.code}
+            rejected = action in DOC_NATIVE_TOOLS and exc.http_status in {400, 401, 403, 404, 409, 422}
+            result = {"status": "rejected" if rejected else "unknown", "reason": exc.code}
             if exc.http_status is not None:
                 result["http_status"] = exc.http_status
         except NativeOperationError as exc:
@@ -603,6 +701,8 @@ class NativeOperations:
 
     def _prepare(self, action, args, project, issue, principal, request_id):
         ws, project_id = args["workspace_id"], args.get("project_id")
+        if action in DOC_NATIVE_TOOLS:
+            return self._prepare_doc(action, args)
         if action in {"create_project", "update_project"}:
             creating = action == "create_project"
             body = {key: args[key] for key in ("title", "priority", "due_date") if key in args}
@@ -721,6 +821,84 @@ class NativeOperations:
             return "POST", f"{issue_path}/tasks/{run_id}/cancel", {}, verify
         return "POST", f"/api/tasks/{run_id}/rerun", {"fresh": args["fresh"]}, verify
 
+    def _prepare_doc(self, action, args):
+        workspace_id = args["workspace_id"]
+        doc_id = args.get("doc_id")
+        doc_path = f"/api/docs/{doc_id}" if doc_id is not None else "/api/docs"
+        body = _present(args, "message")
+        try:
+            if any(len(args[field].encode()) > _MAX_DOC_CHARS for field in ("content", "old_text", "new_text")
+                   if field in args):
+                raise NativeOperationError("doc_content_too_large")
+        except UnicodeEncodeError:
+            raise NativeOperationError("invalid_arguments") from None
+
+        if action in {"create_doc_folder", "rename_doc_folder", "move_doc_folder"}:
+            folder = args.get("folder_id")
+            folder_path = f"/api/doc-folders/{folder}" if folder is not None else "/api/doc-folders"
+            body = _present(args, "title", "parent_id")
+            if action == "create_doc_folder":
+                body.setdefault("parent_id", None)
+
+            def verify_folder(row):
+                if folder is not None:
+                    _scope(row, id=folder)
+                receipt = _doc_folder(row, workspace_id)
+                _verify_fields(receipt, body)
+                return receipt
+
+            if action == "move_doc_folder":
+                return "POST", folder_path + "/move", body, verify_folder
+            return ("POST" if folder is None else "PATCH"), folder_path, body, verify_folder
+
+        if action == "reply_doc_comment":
+            reply_to = args["parent_id"]
+            parent = self._read_docs("get_doc_comment", workspace_id,
+                                     {"doc_id": doc_id, "comment_id": reply_to, "limit": 1})
+            root_id = parent["parent_id"] or reply_to
+            body = {"parent_id": reply_to, "content": args["content"].strip()}
+
+            def verify_comment(row):
+                _scope(row, doc_id=doc_id, parent_id=root_id, author_id=self._expected_user_id)
+                _verify_fields(row, {"content": body["content"], "author_type": "member"})
+                return {"comment_id": _uuid(row.get("id")), "parent_id": root_id, "reply_to_id": reply_to}
+
+            return "POST", doc_path + "/comments", body, verify_comment
+
+        expected = {}
+        if action == "create_doc":
+            body.update(title=args["title"], content=args.get("content", ""), folder_id=args.get("folder_id"))
+            expected = _present(body, "title", "folder_id")
+        elif action == "update_doc":
+            changes = _present(args, "title", "content")
+            if not changes:
+                raise NativeOperationError("empty_update")
+            body.update(base_revision=args["base_revision"], **changes)
+            expected = _present(changes, "title")
+        elif action == "edit_doc":
+            body["edits"] = [{**_present(args, "old_text", "new_text"), "replace_all": args.get("replace_all", False)}]
+        elif action == "move_doc":
+            body = expected = {"folder_id": args["folder_id"]}
+        elif action == "restore_doc":
+            body.update(base_revision=args["base_revision"], action="restore", action_ref=args["version"])
+        else:
+            raise NativeOperationError("unknown_action")
+
+        def verify_doc(row):
+            if doc_id is not None:
+                _scope(row, id=doc_id)
+            receipt = _doc_summary(row, workspace_id)
+            _verify_fields(receipt, expected)
+            if "base_revision" in body and receipt["revision"] < body["base_revision"]:
+                raise NativeOperationError("doc_revision_unverified")
+            return receipt
+
+        if action == "edit_doc":
+            return "POST", doc_path + "/edits", body, verify_doc
+        if action == "move_doc":
+            return "POST", doc_path + "/move", body, verify_doc
+        return ("POST" if doc_id is None else "PATCH"), doc_path, body, verify_doc
+
     def _issue_update(self, ws, project_id, issue_id, issue, args, body, expected=None):
         revision = _revision(issue)
         if args.get("expected_revision", revision) != revision:
@@ -767,6 +945,58 @@ def _doc_summary(value, workspace_id):
     _scope(row, workspace_id=workspace_id)
     return {"doc_id": _uuid(row.get("id")), "title": _text(row, "title"), "revision": _revision(row),
             "folder_id": None if row.get("folder_id") is None else _uuid(row["folder_id"])}
+
+
+def _present(values, *keys):
+    return {key: values[key] for key in keys if key in values}
+
+
+def _doc_page(rows, offset, limit):
+    end = offset + limit
+    return rows[offset:end], end if end < len(rows) and end <= _MAX_SEARCH_OFFSET else None
+
+
+def _doc_content(row, offset, limit):
+    content = row.get("content")
+    if not isinstance(content, str) or len(content) > _MAX_DOC_CHARS:
+        raise NativeOperationError("native_schema_drift")
+    end = offset + limit
+    return {"content": content[offset:end], "offset": offset, "next_offset": end if end < len(content) else None}
+
+
+def _doc_folder(value, workspace_id):
+    row = _object(value)
+    _scope(row, workspace_id=workspace_id)
+    return {"folder_id": _uuid(row.get("id")), "title": _text(row, "title"),
+            "parent_id": None if row.get("parent_id") is None else _uuid(row["parent_id"])}
+
+
+def _doc_version(value, doc_id):
+    row = _object(value)
+    _scope(row, doc_id=doc_id)
+    number = row.get("number")
+    if type(number) is not int or number < 1:
+        raise NativeOperationError("native_schema_drift")
+    return {"version": number, "title": _text(row, "title"), "updated_at": _text(row, "updated_at"),
+            **_present(row, "author_type", "author_id", "action", "action_ref", "message")}
+
+
+def _doc_comment(value, doc_id):
+    row = _object(value)
+    _scope(row, doc_id=doc_id)
+    content = _text(row, "content")
+    return {"comment_id": _uuid(row.get("id")),
+            "parent_id": None if row.get("parent_id") is None else _uuid(row["parent_id"]),
+            "author_id": _uuid(row.get("author_id")), "author_type": _text(row, "author_type"),
+            "preview": content[:500], "has_more_content": len(content) > 500,
+            **_present(row, "anchor_quote", "resolved_at", "created_at")}
+
+
+def _doc_run(value):
+    row = _object(value)
+    return {"run_id": _uuid(row.get("id")), "thread_id": _uuid(row.get("doc_thread_id")),
+            "status": _text(row, "status"), "created_at": _text(row, "created_at"),
+            **_present(row, "completed_at")}
 
 
 def _thread_comment(value, issue_id):
