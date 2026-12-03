@@ -1,6 +1,6 @@
 # 私聊核证与原卡回程
 
-在 Decision Service 中沿现有项目授权查回执或发起请示。项目 `read` 或 `audit` 可按原号查询。项目登记或经办权限可查询，在启用项目也可发起请示，现任负责人按项目目录实时解析的权限办理。目标私聊显式选择 G8 的专用 Decision Service 连接。它使用单独的机密 OAuth 客户端和现有 GitHub 帐号。对一笔新隔离请示核 `opened_by` 为专用 G8，身份通过后由服务维护方按试点项目开启具名核证权。核证回执的 `attested_by` 要与同一专用身份相符。既有共享连接继续按原权限办理。若同一 G8 也具备项目经办权，可直接登记，已有负责人完成登记时则接续原号。
+在 Decision Service 中沿现有项目授权查回执或发起请示。项目 `read` 或 `audit` 可按原号查询。项目登记或经办权限可查询，在启用项目也可发起请示，现任负责人按项目目录实时解析的权限办理。目标私聊显式选择 G8 的专用 Decision Service 连接。它使用单独的机密 OAuth 客户端和现有 GitHub 帐号。首次接入时用 `{}` 调用只读 `get_approval_connection`，核预期 `caller_scope`、`connection_type` 为 `confidential_oauth`、`project_id` 为试点项目。开权前 `permissions` 应无 `approval_attest`，服务维护方核实身份后再开启。部署验收只读，从首笔获准的真实自然任务开始写业务记录。核证回执的 `attested_by` 要与同一专用身份相符。既有共享连接继续按原权限办理。若同一 G8 也具备项目经办权，可直接登记，已有负责人完成登记时则接续原号。
 
 1. **登记并请示。** 在 Multica Backend 核对实例、工作区、项目、原 Issue、直接父评论和接续人。一次请示一件事。沿原请示的跟进记录保留稳定的 `request_id` 和冻结入参。先用 Decision Service 的 `open_approval_request` 登记 `project_id`、`request_id`、原卡 `issue_ref` 和冻结 `scope`。范围写清对象、动作、版本与额度。读回 pending 后在原私聊展示该请示号及同一范围。工具名、类型和必填项以目标会话发现的 `inputSchema` 为准。
 2. **理解原答复。** 「收到」仅作收件。明确同意且对象唯一，或附带条件已全部写入冻结范围，才记 `approved`。明确拒绝记 `declined`。多笔同在而指向含糊时在原私聊消歧。新增条件或缩小范围先明确对应版本及适用范围，再走相符的请示，原冻结范围维持原样。
