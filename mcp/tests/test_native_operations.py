@@ -75,7 +75,7 @@ def fixture_routes():
 
 
 @contextmanager
-def fixture(overrides=(), *, idempotency_keys=None):
+def fixture(overrides=(), *, idempotency_keys=None, workspace_id=WS):
     routes = {**fixture_routes(), **dict(overrides)}
     calls = []
 
@@ -92,7 +92,7 @@ def fixture(overrides=(), *, idempotency_keys=None):
             headers = {}
             if token != "Bearer " + AUTH:
                 status, reply = 401, {"error": HIDDEN}
-            elif not (path in {"/api/me", "/api/workspaces"} or path.startswith("/api/workspaces/") or workspace == WS):
+            elif not (path in {"/api/me", "/api/workspaces"} or path.startswith("/api/workspaces/") or workspace == workspace_id):
                 status, reply = 403, {"error": HIDDEN}
             else:
                 reply = routes.get((method, path), (404, {"error": HIDDEN}))
@@ -125,7 +125,7 @@ def fixture(overrides=(), *, idempotency_keys=None):
         def adapter(**config):
             return NativeOperations(NativeHTTP(origin=f"http://127.0.0.1:{server.server_port}", token=AUTH), **{
                 "instance_id": "fixture", "expected_user_id": USER, "state_path": Path(tmp) / "ledger.sqlite3",
-                "coordinator_ids": {WS: AGENT}, **config,
+                "coordinator_ids": {workspace_id: AGENT}, **config,
             })
 
         try:
