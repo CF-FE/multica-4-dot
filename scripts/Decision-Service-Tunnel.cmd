@@ -53,17 +53,19 @@ public static class DecisionTunnel
             logger.IsBackground = true;
             logger.Start();
             bool retry = false;
-            var info = new ProcessStartInfo(ssh, "-F \"" + config + "\" -nNT -q -E NUL"
+            var info = new ProcessStartInfo(ssh, "-F \"" + config + "\" -nNT -q"
                 + " -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=8"
                 + " -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
                 + " -L 127.0.0.1:" + Port + ":127.0.0.1:8768 decision-private");
             info.UseShellExecute = false;
+            info.RedirectStandardError = true;
             for (;;)
             {
                 if (!Listening())
                 {
                     using (var child = Process.Start(info))
                     {
+                        child.BeginErrorReadLine(); // Discard SSH diagnostics without waiting on the pipe.
                         bool ready = false;
                         var startup = Stopwatch.StartNew();
                         try
