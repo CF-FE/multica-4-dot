@@ -37,4 +37,20 @@ multica issue wakeup get "$ISSUE_ID" "$WAKEUP_ID" --output json
 multica issue wakeup runs "$ISSUE_ID" "$WAKEUP_ID" --output json
 ```
 
-一条规则由一名登记者创建，创建回包未知时按原触发 Run、目标、父评论和期限查列表。已有的规则或已产生的 Run 继续对账。到期前核实业务已接续且后续已有有效安排时，停用该兜底并读回关联 Run。原生评论事件按 Issue 和作者匹配，无法筛选父线程或正文，跨卡释放用原排程回程交接。
+一条规则由一名登记者创建，创建回包未知时按原触发 Run、目标、父评论和期限查列表。已有的规则或已产生的 Run 继续对账。到期前按旧提醒的具体动作核实接续。回件另约定时复查时，先落实新动作的安排，再撤旧提醒并读回关联 Run。原生评论事件按 Issue 和作者匹配，无法筛选父线程或正文，跨卡释放用原排程回程交接。
+
+## 回件和定时复查提示
+
+经办人仅在明确选择以下动作时调用随本 Skill 分发的 [check_continuation.py](../scripts/check_continuation.py)。脚本输出办理提示，沿当前身份使用原生 CLI。普通汇报、已具名接手的同一动作，以及无到期承诺的外部等待，沿原回程办理。
+
+- **交他人处置。** 在提交普通回复前，将同一份 UTF-8 正文和预期接续人的 Agent ID 交给提示入口。缺人或正文未原生提及该人时，补齐后沿原评论发送一次；已有同动作接手回执时直接引用。发送后按上文核真实接手。
+- **到时复查。** 在结束 Run 或撤旧提醒前，核对覆盖新动作的原生一次性定时唤醒。用原线程锚定评论、负责复查的 Agent、带时区的时刻及指令里标识具体动作的短语查询。若正撤旧提醒，传入旧唤醒 ID 以排除它。提示未匹配时先核已有安排（含等义指令、原登记入口及已经触发的 Run），确认缺失才补建一次并重新读回。无法读取时保留待核，不重复建单。
+
+从已加载 Skill 目录执行，Windows 使用宿主已有 Python 并按本机 shell 传参。运行内沿用注入的 `MULTICA_CLI_PATH` 和身份。本机操作者可给 `recheck` 传 `--workspace-id` 指定已授权工作区。
+
+```sh
+python3 scripts/check_continuation.py handoff --recipient "$AGENT_ID" --content-file "$REPLY_FILE"
+python3 scripts/check_continuation.py recheck --issue "$ISSUE_ID" --parent "$CHECK_COMMENT_ID" --owner "$CHECK_AGENT_ID" --at "$CHECK_AT" --action "$CHECK_ACTION"
+```
+
+下一次自然回件按原评论、Run 和唤醒记录核三项：有可执行余项能查到具名接手，已承诺定时复查能读回覆盖该动作的安排，同一动作只派一次。新证据或批准到件后由原主责续办。
