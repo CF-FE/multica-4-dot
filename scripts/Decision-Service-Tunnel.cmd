@@ -1,39 +1,105 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 title Decision Service - win-work private tunnel
-set "SSH=%ProgramFiles%\Git\usr\bin\ssh.exe"
-set "CONFIG=%USERPROFILE%\.ssh\decision-tunnel.conf"
-echo Decision Service MCP: http://127.0.0.1:18768/mcp
-echo Health check:         http://127.0.0.1:18768/health
-echo Keep this window open. Close it to stop the tunnel and retries.
-echo SSH connection and forwarding logs are printed below.
-if not exist "%SSH%" goto :missing
-if not exist "%CONFIG%" goto :missing
+set "TUNNEL_SCRIPT=%~f0"
+set "TUNNEL_SSH=%ProgramFiles%\Git\usr\bin\ssh.exe"
+set "TUNNEL_CONFIG=%USERPROFILE%\.ssh\decision-tunnel.conf"
+if not exist "%TUNNEL_SSH%" exit /b 2
+if not exist "%TUNNEL_CONFIG%" exit /b 2
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$source=[IO.File]::ReadAllText($env:TUNNEL_SCRIPT); $source=$source.Substring($source.IndexOf([char]10+'using System;')+1); Add-Type -TypeDefinition $source; exit [DecisionTunnel]::Run($env:TUNNEL_SSH,$env:TUNNEL_CONFIG)"
+exit /b %errorlevel%
 
-:connect
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 18768) { exit 1 }"
-if errorlevel 1 goto :busy
-echo.
-echo [%date% %time%] Connecting to the configured private Decision Service host ...
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command ^
-  "function EventLine([string]$msg) { [Console]::WriteLine(('[{0:HH:mm:ss}] {1}' -f (Get-Date), $msg)) }" ^
-  "$info = New-Object Diagnostics.ProcessStartInfo; $info.FileName = $env:SSH; $info.UseShellExecute = $false; $info.RedirectStandardError = $true;" ^
-  "$info.Arguments = '-F ' + [char]34 + $env:CONFIG + [char]34 + ' -NT -o LogLevel=ERROR -o LogVerbose=*:*channel_post_port_listener*:*,*:*channel_setup_fwd_listener_tcpip*:* -o ExitOnForwardFailure=yes -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L 127.0.0.1:18768:127.0.0.1:8768 decision-private';" ^
-  "$child = [Diagnostics.Process]::Start($info); try { while ($null -ne ($line = $child.StandardError.ReadLine())) {" ^
-  "  if ($line -like '*Local forwarding listening on *') { EventLine 'Connected. Local MCP port is ready.' }" ^
-  "  elseif ($line -like '*Connection to port * forwarding to * requested.') { EventLine 'New TCP connection forwarded.' }" ^
-  "  elseif ($line -match '^(ssh:|bind |channel [0-9]+: open failed:)|permission denied|host key verification failed|remote host identification has changed|connection (refused|reset|closed|timed out)|not responding|broken pipe|bad configuration|cannot listen|could not request local forwarding|no such identity' ) { EventLine $line }" ^
-  "}; $child.WaitForExit(); exit $child.ExitCode } finally { if (!$child.HasExited) { $child.Kill() }; $child.Dispose() }"
-echo [%date% %time%] SSH session ended. Reconnecting in 5 seconds.
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 5"
-goto :connect
+using System;
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Threading;
 
-:busy
-echo [%date% %time%] Could not reserve port 18768. Check for an existing tunnel window or listener.
-pause
-exit /b 1
+public static class DecisionTunnel
+{
+    const int Port = 18768;
+    static readonly AutoResetEvent logReady = new AutoResetEvent(false);
+    static string latestReconnect;
 
-:missing
-echo [%date% %time%] Missing Git for Windows OpenSSH or the local SSH profile: %CONFIG%
-pause
-exit /b 1
+    // A selected or blocked console may delay a message, never SSH supervision.
+    static void PrintReconnects()
+    {
+        for (;;)
+        {
+            logReady.WaitOne();
+            string line = Interlocked.Exchange(ref latestReconnect, null);
+            if (line != null)
+            {
+                try { Console.WriteLine(line); }
+                catch (System.IO.IOException) { return; }
+            }
+        }
+    }
+
+    static bool Listening()
+    {
+        foreach (var ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
+            if (ep.Port == Port && ep.Address.Equals(IPAddress.Loopback)) return true;
+        return false;
+    }
+
+    public static int Run(string ssh, string config)
+    {
+        bool owner;
+        using (var single = new Mutex(true, @"Local\DecisionServiceTunnel-" + Port, out owner))
+        {
+            if (!owner || Listening()) return 3;
+            var logger = new Thread(PrintReconnects);
+            logger.IsBackground = true;
+            logger.Start();
+            bool retry = false;
+            var info = new ProcessStartInfo(ssh, "-F \"" + config + "\" -nNT -q"
+                + " -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=8"
+                + " -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+                + " -L 127.0.0.1:" + Port + ":127.0.0.1:8768 decision-private");
+            info.UseShellExecute = false;
+            info.RedirectStandardError = true;
+            for (;;)
+            {
+                if (!Listening())
+                {
+                    using (var child = Process.Start(info))
+                    {
+                        child.BeginErrorReadLine(); // Discard SSH diagnostics without waiting on the pipe.
+                        bool ready = false;
+                        var startup = Stopwatch.StartNew();
+                        try
+                        {
+                            // Wait on the process handle, never on EOF from a log pipe.
+                            while (!child.WaitForExit(500))
+                            {
+                                if (Listening())
+                                {
+                                    if (!ready && retry)
+                                    {
+                                        Interlocked.Exchange(ref latestReconnect,
+                                            DateTime.Now.ToString("[yyyy-MM-dd HH:mm:ss]") + " Reconnected.");
+                                        logReady.Set();
+                                    }
+                                    ready = true;
+                                }
+                                else if (ready || startup.Elapsed.TotalSeconds >= 20) break;
+                            }
+                        }
+                        finally
+                        {
+                            if (!child.HasExited)
+                            {
+                                try { child.Kill(); }
+                                catch (InvalidOperationException) { if (!child.HasExited) throw; }
+                                child.WaitForExit(5000);
+                            }
+                        }
+                    }
+                }
+                retry = true;
+                Thread.Sleep(5000);
+            }
+        }
+    }
+}
