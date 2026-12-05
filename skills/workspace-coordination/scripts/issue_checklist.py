@@ -18,6 +18,22 @@ COLUMNS = ("ID", "交付项", "状态", "主责", "前置", "下一步或恢复�
 STATES = ("待办", "待接", "在办", "等待", "完成", "后补")
 EVIDENCE_STATES = {"在办", "完成", "后补"}
 ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+
+
+def visible_lines(lines):
+    """Yield source lines outside Markdown fences with their original offsets."""
+    fence = ""
+    for index, original in enumerate(lines):
+        line = original.rstrip("\r\n")
+        match = FENCE.fullmatch(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+        elif match and (match[1].startswith("~") or "`" not in match[2]):
+            fence = match[1]
+        else:
+            yield index, line
 
 
 def read_cells(line):
@@ -36,8 +52,9 @@ def value(cell):
 
 def parse(description):
     lines = description.splitlines(keepends=True)
-    starts = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == START]
-    ends = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == END]
+    markers = list(visible_lines(lines))
+    starts = [i for i, line in markers if line == START]
+    ends = [i for i, line in markers if line == END]
     if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
         raise ValueError("原卡应有一份完整且唯一的推进清单")
     start, end = starts[0], ends[0]

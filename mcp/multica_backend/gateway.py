@@ -45,7 +45,7 @@ def _tool(name, description, schema, *, read=True):
     return {"name": name, "description": description, "readOnly": read, "inputSchema": schema}
 
 
-_NEW = {"title": _text(512), "status": _text(128), "description": _text(32768)}
+_NEW = {"title": _text(512), "status": _text(128), "description": {"type": "string", "maxLength": 32768}}
 _MAIL = _schema({"job_id": _text(), "payload_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
                 "job_id", "payload_hash")
 _DISPATCH = _schema({**_SCOPE, **_REQUEST, "new_issue": _schema(_NEW, "title", "status"),
@@ -62,7 +62,8 @@ TOOL_CATALOG = [
           _schema({**_SCOPE, "issue_id": _ID, "include_checklist": {"type": "boolean"}}, *_SCOPE, "issue_id")),
     _tool("list_issue_runs", "List the visible native Runs of one Issue.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
     _tool("get_run", "Read a specific Run of a verified Issue.", _schema({**_SCOPE, "issue_id": _ID, "run_id": _ID}, *_SCOPE, "issue_id", "run_id")),
-    _tool("dispatch_issue", "Create and assign a project Issue, or link an existing Issue without starting it. Reuse the original request ID on retry.", _DISPATCH, read=False),
+    _tool("dispatch_issue", "Create and assign a project Issue with a one-item checklist when none is supplied, "
+          "or link an existing Issue without starting it. Reuse the original request ID on retry.", _DISPATCH, read=False),
     _tool("get_dispatch", "Look up the authenticated caller's dispatch receipt.", _schema(_RECEIPT, *_RECEIPT)),
     _tool("get_dispatch_acceptance", "Read the coordinator's native acceptance and independent Run startup evidence for the original Mailbox dispatch.",
           _schema({**_RECEIPT, "job_id": _text()}, *_RECEIPT, "job_id")),

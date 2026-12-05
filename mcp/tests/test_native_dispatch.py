@@ -14,6 +14,7 @@ import unittest
 from uuid import UUID
 
 from multica_backend.delivery import DeliveryLedger, DispatchCommand, HistoricalIssueUnverified, NewIssue, UnverifiedIssue
+from multica_backend.issue_checklist import END, START, evaluate, parse
 from multica_backend.native_dispatch import MulticaDispatch
 from multica_backend.native_http import NativeHTTP, NativeHTTPError
 
@@ -143,7 +144,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
                     return self.reply(500, {"error": "test did not release the send"})
             if state.deny_create:
                 return self.reply(403, {"error": TOKEN})
-            row = state.add_issue(ISSUE, body["properties"])
+            row = state.add_issue(ISSUE, body["properties"], description=body["description"])
             row.update(assignee_id=body["assignee_id"], assignee_type=body["assignee_type"], status=body["status"])
             if state.drop_create_reply:
                 with closing(self.connection) as conn:
@@ -224,17 +225,62 @@ class NativeDispatchTest(unittest.TestCase):
         self.assertEqual((result.state, result.issue.issue_id), ("confirmed", ISSUE))
         self.assertEqual(self.deliver(), result)
         self.assertEqual(len(self.fixture.creates), 1)
-        self.assertEqual(self.fixture.creates[0], {
-            "title": COMMAND.new_issue.title, "description": "", "status": "todo",
+        payload = dict(self.fixture.creates[0])
+        description = payload.pop("description")
+        self.assertEqual(payload, {
+            "title": COMMAND.new_issue.title, "status": "todo",
             "project_id": PROJECT, "assignee_type": "agent", "assignee_id": COORDINATOR,
             "properties": {PROPERTY: result.correlation},
         })
+        self.assertEqual(self.fixture.issues[ISSUE]["description"], description)
+        _, owner, review, items = parse(description)
+        self.assertIn(COORDINATOR, owner)
+        self.assertEqual(list(items), ["delivery"])
+        self.assertEqual(items["delivery"]["title"], COMMAND.new_issue.title)
+        view = evaluate(owner, review, items)
+        self.assertEqual(view["ready_item_ids"], [])
+        self.assertFalse(view["review_ready"])
         self.assertEqual(self.fixture.previews, [
             {"is_create": True, "status": "todo", "project_id": PROJECT,
              "assignee_type": "agent", "assignee_id": COORDINATOR}
         ])
         self.assertEqual(self.fixture.calls[-1], ("GET", f"/api/issues/{ISSUE}"))
         self.assertTrue(all("task-runs" not in path for _, path in self.fixture.calls))
+
+    def test_create_preserves_existing_structured_or_manual_checklist(self):
+        structured = "\n".join((
+            START, "### 推进清单", "交付主责：甲", "",
+            "| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| custom | 自定义项 | 待办 | - | - | 回件 | - |", END,
+        ))
+        existing = (
+            "### TodoList\n1. 交付原件", "## 待办清单\n1. 留存回执",
+            START, END, "开头\n\n## 交付清单\n- 交核验件\n\n",
+            "开头\r\n1. [x] 核对输入\r\n2. [ ] 交结果\r\n",
+            "开头\n\n" + structured + "\n\n原正文\n",
+            "\n".join(structured.splitlines()[4:-1]),
+        )
+        for sequence, description in enumerate(existing):
+            with self.subTest(description=description):
+                self.fixture.issues.clear()
+                command = replace(COMMAND, new_issue=replace(COMMAND.new_issue, description=description))
+                self.assertEqual(self.deliver(command, f"keep-{sequence}").state, "confirmed")
+                self.assertEqual(self.fixture.issues[ISSUE]["description"], description)
+
+    def test_create_keeps_exact_body_with_fenced_examples_and_flattens_title(self):
+        description = f"  参阅清单说明\r\n\r\n````md\r\n{START}\r\n### 推进清单\r\n```\r\n- [ ] 示例\r\n{END}\r\n"
+        new_issue = NewIssue("复核|候选\n[第 1 版]", "todo", description)
+        self.assertEqual(self.deliver(replace(COMMAND, new_issue=new_issue)).state, "confirmed")
+        stored = self.fixture.issues[ISSUE]["description"]
+        self.assertTrue(stored.endswith("\n\n" + description))
+        _, _, _, items = parse(stored)
+        self.assertEqual(items["delivery"]["title"], r"复核｜候选 \[第 1 版\]")
+
+    def test_hyphen_title_is_a_delivery_label(self):
+        self.deliver(replace(COMMAND, new_issue=NewIssue("-", "todo")))
+        _, _, _, items = parse(self.fixture.issues[ISSUE]["description"])
+        self.assertEqual(items["delivery"]["title"], r"\-")
 
     def test_inflight_retry_cannot_repeat_native_post(self):
         self.fixture.create_started = threading.Event()
