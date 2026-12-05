@@ -9,6 +9,12 @@
 | [服务入口](multica_backend/server.py) · [Gateway](multica_backend/gateway.py) | OAuth、Streamable HTTP 工具发现、实例目录、项目/Run 读取、稳定请求与操作结果 |
 | [业务操作](multica_backend/native_operations.py) · [信箱适配](multica_backend/mailbox.py) | 工作区及负责人、项目、Issue、静默备注、定向引导、复审、取消/重跑与原 job 结果的关联 |
 
+## 读取原卡推进清单
+
+`get_issue` 默认只返回卡号、工作区、项目和卡状态。需要判断下一项工作时，沿用原实例、工作区、项目和 Issue ID，传入 `include_checklist: true`。网关从同一次原卡读取中提取清单，使用与工作区协调 Skill 相同的依赖和就绪规则。
+
+`checklist.status` 为 `present` 时，`ready_item_ids` 列出前置已完成的待办项。各项列明实际主责、状态、未满足的前置、下一步或恢复条件以及依据。具名接手和 Run 另由原线程及 `list_issue_runs` 核实。清单缺失返回 `missing`，格式或依赖有误返回 `invalid`；这两种情况都保留原卡摘要，便于向负责人核实。
+
 ## 单笔信箱接单
 
 `get_dispatch_acceptance` 是按原请求的只读查询，接受 `instance_id`、`workspace_id`、`project_id`、`request_id` 和 `job_id`。它回显冻结的 job、摘要、协调员与原卡，返回原生接单备注和 Run 启动证据。新卡的 Run 以服务端记录的备注 `source_task_id` 定位，并单独核验原生 `started_at`。缺少绑定的 Run 只作候选，历史卡沿原操作回执对账。缺少可验证接单回执时返回 `unconfirmed` 及原因，有可靠线索时附历史卡 ID。`get_dispatch` 继续查询派发账本，`get_dispatch_result` 继续查询结果及已读 ACK。协调员写备注及 G8 对账见 [工作区协调员 Skill](../skills/workspace-coordination/SKILL.md#g8-经信箱交给工作区协调员)。

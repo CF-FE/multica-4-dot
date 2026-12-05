@@ -10,6 +10,8 @@ import re
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from .issue_checklist import END, START, evaluate, parse
+
 
 CONTRACT_BASELINE = "v0.11.0"
 CONTRACT_SOURCE_COMMIT = "cb190810a659c1a61c4a86d9f6ecfc9df4b086d8"
@@ -227,6 +229,28 @@ class MulticaAPI:
         return Project(self._project_id, self._workspace_id)
 
     def get_issue(self, issue_id: str) -> Issue:
+        issue, _ = self._verified_issue(issue_id)
+        return issue
+
+    def get_issue_with_checklist(self, issue_id: str) -> tuple[Issue, dict]:
+        issue, native_issue = self._verified_issue(issue_id)
+        description = native_issue.get("description")
+        if description is None:
+            return issue, {"status": "missing"}
+        if not isinstance(description, str):
+            return issue, {"status": "invalid"}
+        try:
+            _, owner, review, items = parse(description)
+            view = evaluate(owner, review, items)
+        except ValueError:
+            has_marker = any(line.rstrip("\r\n") in (START, END)
+                             for line in description.splitlines(keepends=True))
+            return issue, {"status": "invalid" if has_marker else "missing"}
+        for item in view["items"]:
+            del item["item_sha256"]
+        return issue, {"status": "present", **view}
+
+    def _verified_issue(self, issue_id: str) -> tuple[Issue, dict]:
         issue_id = _uuid(issue_id, "configuration", "issue_id")
         project = self.get_project()
         issue = self._read("issue", dict, issue_id=issue_id)
@@ -235,7 +259,7 @@ class MulticaAPI:
         if "project_id" in issue and issue["project_id"] is None:
             raise MulticaAPIError("issue", "scope_mismatch", field="project_id")
         _match_id(issue, "project_id", project.id, "issue")
-        return Issue(issue_id, project.workspace_id, project.id, _status(issue, "issue"))
+        return Issue(issue_id, project.workspace_id, project.id, _status(issue, "issue")), issue
 
     def list_issue_runs(self, issue_id: str) -> list[Run]:
         """Read bounded-by-size visible timeline history for this Issue at v0.11.0."""

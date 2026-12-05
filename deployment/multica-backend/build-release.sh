@@ -24,7 +24,9 @@ unset UV_INDEX UV_INDEX_URL UV_DEFAULT_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS
 # Freeze the source snapshot so an edit during tests cannot change the wheel.
 mkdir -p "$temp/source/mcp" "$temp/source/scripts" "$temp/release"
 cp "$repository/mcp/pyproject.toml" "$temp/source/mcp/"
-cp -R "$repository/mcp/multica_backend" "$repository/mcp/tests" "$temp/source/mcp/"
+# Dereference the shared checklist parser into the frozen, standalone wheel source.
+cp -RL "$repository/mcp/multica_backend" "$temp/source/mcp/"
+cp -R "$repository/mcp/tests" "$temp/source/mcp/"
 cp "$repository/scripts/check_multica_contract.py" "$temp/source/scripts/"
 if [[ -f $repository/mcp/uv.lock ]]; then
     cp "$repository/mcp/uv.lock" "$temp/source/mcp/"

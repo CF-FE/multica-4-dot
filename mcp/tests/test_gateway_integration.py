@@ -37,6 +37,17 @@ RUN = str(UUID(int=900))
 CREATED = "2026-11-20T10:00:00Z"
 STARTED = "2026-11-20T10:01:00Z"
 AGENT_TOKEN = "fixture-agent-run-token"
+CHECKLIST = """<!-- coordination-checklist -->
+### 推进清单
+交付主责：负责人甲
+整卡送审：候选 v2｜审核员丁
+
+| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| source | 核原件 | 完成 | - | - | - | 原回执 |
+| audit | 独审 | 待办 | 审核员乙 | source | 复核同版候选 | - |
+| close | 回收 | 待办 | - | audit | 交回负责人 | - |
+<!-- /coordination-checklist -->"""
 
 
 class IntakeFixture(Fixture):
@@ -174,6 +185,63 @@ class IntegratedGatewayTest(unittest.TestCase):
     def counts(self):
         return (len(self.native.creates), len(self.native.issues), self.native.assignments,
                 len(self.native.runs), self.native.comment_posts, len(self.native.comments))
+
+    def test_issue_checklist_is_opt_in_and_project_scoped(self):
+        args = {**SCOPE, "issue_id": ISSUE}
+        expected = {"id": ISSUE, "workspace_id": WORKSPACE, "project_id": PROJECT, "status": "todo"}
+        row = self.native.add_issue(ISSUE, {}, status="todo", description=f"Unrelated preface\n{CHECKLIST}\nSecret footer")
+        self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", args), expected)
+        self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", {**args, "include_checklist": False}), expected)
+        for invalid in ("true", 1, None, []):
+            with self.subTest(include_checklist=invalid):
+                self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", {**args, "include_checklist": invalid}),
+                                 {"error": {"code": "invalid_arguments"}})
+
+        args["include_checklist"] = True
+        gateway = Gateway({INSTANCE: replace(self.inst, principals=frozenset({"github:1001"}))}, self.path)
+        app = build_app(gateway, TOOL_CATALOG, LoopbackOAuth())
+        with serve_loopback(app) as client:
+            response = request(client, "tools/call", {"name": "get_issue", "arguments": args}, bearer="fixture-read")
+            result = response.json()["result"]["structuredContent"]
+        checklist = result.pop("checklist")
+        self.assertEqual(result, expected)
+        self.assertEqual(checklist, {
+            "status": "present", "owner": "负责人甲", "ready_item_ids": ["audit"],
+            "delivery_items_ready": False, "review": {"candidate": "候选 v2", "reviewer": "审核员丁"},
+            "review_ready": False,
+            "items": [
+                {"id": "source", "title": "核原件", "status": "完成", "owner": "负责人甲", "depends_on": [],
+                 "next": "", "evidence": "原回执", "unmet_dependencies": []},
+                {"id": "audit", "title": "独审", "status": "待办", "owner": "审核员乙", "depends_on": ["source"],
+                 "next": "复核同版候选", "evidence": "", "unmet_dependencies": []},
+                {"id": "close", "title": "回收", "status": "待办", "owner": "负责人甲", "depends_on": ["audit"],
+                 "next": "交回负责人", "evidence": "", "unmet_dependencies": ["audit"]},
+            ],
+        })
+        self.assertEqual(self.gw.call("other", "get_issue", args), {"error": {"code": "scope_unavailable"}})
+        row["project_id"] = OTHER
+        self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", args),
+                         {"error": {"code": "scope_mismatch", "field": "project_id", "source": "multica"}})
+        self.assertTrue(all(method == "GET" for method, _ in self.native.calls))
+
+    def test_issue_checklist_distinguishes_missing_invalid_and_no_ready_items(self):
+        args = {**SCOPE, "issue_id": ISSUE, "include_checklist": True}
+        row = self.native.add_issue(ISSUE, {}, status="todo")
+        self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", args)["checklist"], {"status": "missing"})
+        for description, status in (
+            (None, "missing"), ("no checklist", "missing"), ({"not": "Markdown"}, "invalid"),
+            ("<!-- /coordination-checklist -->", "invalid"),
+            (CHECKLIST.replace("source | 复核", "unlisted | 复核"), "invalid"),
+            (CHECKLIST + "\n" + CHECKLIST, "invalid"),
+        ):
+            with self.subTest(description=description):
+                row["description"] = description
+                self.assertEqual(self.gw.call(PRINCIPAL, "get_issue", args)["checklist"], {"status": status})
+        row["description"] = CHECKLIST.replace("独审 | 待办", "独审 | 等待")
+        checklist = self.gw.call(PRINCIPAL, "get_issue", args)["checklist"]
+        self.assertEqual(checklist["status"], "present")
+        self.assertEqual(checklist["ready_item_ids"], [])
+        self.assertFalse(checklist["review_ready"])
 
     def test_docs_use_native_workspace_scope_without_changing_issue_scope(self):
         args = {"instance_id": INSTANCE, "workspace_id": OTHER, "query": "fixture"}

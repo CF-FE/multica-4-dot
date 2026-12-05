@@ -57,7 +57,9 @@ TOOL_CATALOG = [
     _tool("list_docs_workspaces", "Find the native workspaces visible to this instance's Docs account.",
           _schema({"instance_id": _text()}, "instance_id")),
     _tool("get_project", "Read one native project within its verified workspace.", _schema(_SCOPE, *_SCOPE)),
-    _tool("get_issue", "Read an Issue in its verified project.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
+    _tool("get_issue", "Read an Issue in its verified project. Set include_checklist=true to read its "
+          "structured coordination checklist and readiness. Checklist status is present, missing, or invalid.",
+          _schema({**_SCOPE, "issue_id": _ID, "include_checklist": {"type": "boolean"}}, *_SCOPE, "issue_id")),
     _tool("list_issue_runs", "List the visible native Runs of one Issue.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
     _tool("get_run", "Read a specific Run of a verified Issue.", _schema({**_SCOPE, "issue_id": _ID, "run_id": _ID}, *_SCOPE, "issue_id", "run_id")),
     _tool("dispatch_issue", "Create and assign a project Issue, or link an existing Issue without starting it. Reuse the original request ID on retry.", _DISPATCH, read=False),
@@ -321,6 +323,9 @@ class Gateway:
                 return asdict(reader.get_project())
             if name == "get_run":
                 return asdict(reader.get_run(args["issue_id"], args["run_id"]))
+            if args.get("include_checklist"):
+                issue, checklist = reader.get_issue_with_checklist(args["issue_id"])
+                return {**asdict(issue), "checklist": checklist}
             return asdict(reader.get_issue(args["issue_id"]))
         if name == "dispatch_issue":
             job = args.get("mailbox", {})
