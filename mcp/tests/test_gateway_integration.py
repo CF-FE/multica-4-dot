@@ -288,9 +288,13 @@ class IntegratedGatewayTest(unittest.TestCase):
                 return response.json()["result"]["structuredContent"]
 
             self.assertEqual(call("get_project", SCOPE)["workspace_id"], WORKSPACE)
-            receipt = call("dispatch_issue", NEW)
+            receipt = call("dispatch_issue", {**NEW, "new_issue": {**NEW["new_issue"], "description": ""}})
             self.assertEqual(receipt["state"], "confirmed", receipt)
             self.assertEqual(receipt, call("dispatch_issue", NEW))
+            checklist = call("get_issue", {**SCOPE, "issue_id": ISSUE, "include_checklist": True})["checklist"]
+            self.assertEqual(checklist["status"], "present")
+            self.assertEqual([(item["title"], item["status"]) for item in checklist["items"]],
+                             [(NEW["new_issue"]["title"], "待接")])
             self.assertEqual(receipt, call("get_dispatch", {**SCOPE, "request_id": REQ}))
             self.assertEqual(call("get_dispatch_result", {**SCOPE, "request_id": REQ, "version": 1})["read_ack_status"],
                              "recorded")

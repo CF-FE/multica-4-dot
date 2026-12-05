@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from .delivery import DispatchCommand, HistoricalIssueUnverified, IssueReference, UnverifiedIssue
+from .issue_checklist import COLUMNS, END, START, visible_lines
 from .multica_api import _match_id, _uuid
 from .native_http import NativeHTTP, NativeHTTPError
 from .native_intake import read_intake_run, read_receipt
@@ -18,6 +19,11 @@ _PAGE_SIZE = 25
 _MAX_PAGES = 4
 _CORRELATION = re.compile(r"mcp-dispatch-v1:[0-9a-f]{64}")
 _LEGACY_MAILBOX_METADATA = "task_mailbox_job_id"
+_MARKDOWN_CHECKLIST = re.compile(
+    r" {0,3}(?:#{1,6}[ \t]+(?:(?:推进|交付|任务|待办)?清单|checklist|to-?do(?:[ \t]*list)?)"
+    r"(?=[ \t：:#]|$)|(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[[ xX]\](?=[ \t]|$))", re.IGNORECASE
+)
+_CHECKLIST_TABLE = re.compile(r" {0,3}\|[ \t]*" + r"[ \t]*\|[ \t]*".join(map(re.escape, COLUMNS)) + r"[ \t]*\|[ \t]*")
 
 
 def _object(value: Any, check: str) -> dict:
@@ -43,6 +49,27 @@ def _require_active(obj: dict, check: str) -> None:
         raise NativeHTTPError(check, "schema_drift", field="archived_at")
     if obj["archived_at"] is not None:
         raise NativeHTTPError(check, "archived")
+
+
+def _initial_description(description: str, title: str, coordinator_id: str) -> str:
+    for _, line in visible_lines(description.splitlines()):
+        marker = line.lstrip(" ")
+        if ((len(line) - len(marker) <= 3 and marker.rstrip(" \t") in (START, END))
+                or _MARKDOWN_CHECKLIST.match(line) or _CHECKLIST_TABLE.fullmatch(line)):
+            return description
+    label = " ".join(title.split()).replace("|", "｜")
+    label = re.sub(r"[\\`*_\[\]<>!~&]", lambda match: "\\" + match[0], label)
+    if label == "-":  # A bare hyphen denotes an empty cell in the checklist format.
+        label = r"\-"
+    checklist = "\n".join((
+        START, "### 推进清单", f"交付主责：暂由已指派协调员接单（Agent {coordinator_id}）", "",
+        "| " + " | ".join(COLUMNS) + " |",
+        "| " + " | ".join(["---"] * len(COLUMNS)) + " |",
+        f"| delivery | {label} | 待接 | - | - | 核对原委托和授权，落实实际交付主责，办理并回证 | - |",
+        END,
+    ))
+    # Keep the initial checklist visible even when the caller's description ends in an open fence.
+    return checklist + "\n\n" + description if description else checklist
 
 
 class MulticaDispatch:
@@ -386,7 +413,8 @@ class MulticaDispatch:
         fields = self._assignee(command)
         self._check_correlation(correlation)
         markers = {self._property_id(): correlation, **self._mailbox_marker(command, writable=True)}
-        payload = {**fields, "title": command.new_issue.title, "description": command.new_issue.description,
+        description = _initial_description(command.new_issue.description, command.new_issue.title, command.coordinator_id)
+        payload = {**fields, "title": command.new_issue.title, "description": description,
                    "properties": markers}
         created = _object(self._http.request(
             "POST", "/api/issues", workspace_id=command.workspace_id, body=payload,

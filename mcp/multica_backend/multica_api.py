@@ -10,7 +10,7 @@ import re
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from .issue_checklist import END, START, evaluate, parse
+from .issue_checklist import END, START, evaluate, parse, visible_lines
 
 
 CONTRACT_BASELINE = "v0.11.0"
@@ -243,8 +243,7 @@ class MulticaAPI:
             _, owner, review, items = parse(description)
             view = evaluate(owner, review, items)
         except ValueError:
-            has_marker = any(line.rstrip("\r\n") in (START, END)
-                             for line in description.splitlines(keepends=True))
+            has_marker = any(line in (START, END) for _, line in visible_lines(description.splitlines()))
             return issue, {"status": "invalid" if has_marker else "missing"}
         for item in view["items"]:
             del item["item_sha256"]
