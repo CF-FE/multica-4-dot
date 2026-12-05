@@ -1,0 +1,1 @@
+../../skills/workspace-coordination/scripts/issue_checklist.py
