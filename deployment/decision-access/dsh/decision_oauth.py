@@ -24,7 +24,7 @@ from key_value.aio.stores.filetree.store import (
 )
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 
-RESOURCE = "https://unbalance-presoak-pledge.ngrok-free.dev/decision-service/mcp"
+RESOURCE = "https://mcp.aojiang.online/decision-service/mcp"
 CALLBACK_PORT = 49328
 STORAGE = Path.home() / ".dsh" / "multica-oauth" / "decision-service"
 
