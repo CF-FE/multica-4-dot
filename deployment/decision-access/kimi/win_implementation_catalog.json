@@ -1,0 +1,557 @@
+[
+  {
+    "name": "evaluate_decision",
+    "description": "Evaluate a finite question with the Decision Service v1 request fields.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "maximum": 1,
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "workflow_next_action",
+                "role_model_selection"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
+        },
+        "kind": {
+          "enum": [
+            "choice",
+            "predicate",
+            "score"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        },
+        "context": {
+          "additionalProperties": {},
+          "title": "Context",
+          "type": "object"
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "candidate_id": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "title": "Candidate Id",
+                    "type": "string"
+                  },
+                  "description": {
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "parameters": {
+                    "additionalProperties": {},
+                    "title": "Parameters",
+                    "type": "object"
+                  },
+                  "metadata": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Metadata"
+                  }
+                },
+                "required": [
+                  "candidate_id",
+                  "description",
+                  "parameters"
+                ],
+                "title": "Candidate",
+                "type": "object"
+              },
+              "maxItems": 255,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choices"
+        },
+        "levels": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "title": "Label",
+                    "type": "string"
+                  },
+                  "description": {
+                    "title": "Description",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label",
+                  "description"
+                ],
+                "title": "Level",
+                "type": "object"
+              },
+              "maxItems": 10,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Levels"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Project Id"
+        },
+        "subject_ref": {
+          "anyOf": [
+            {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject Ref"
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot"
+        },
+        "bank_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bank Ids"
+        },
+        "recall": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "skip"
+          ],
+          "title": "Recall",
+          "type": "string"
+        },
+        "expects_application": {
+          "default": false,
+          "title": "Expects Application",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "question",
+        "context"
+      ],
+      "additionalProperties": false,
+      "title": "Evaluate"
+    }
+  },
+  {
+    "name": "get_decision",
+    "description": "Read a stored decision and its feedback by decision_id or request_id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Id"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        }
+      },
+      "additionalProperties": false,
+      "title": "DecisionLookup",
+      "oneOf": [
+        {
+          "required": [
+            "decision_id"
+          ]
+        },
+        {
+          "required": [
+            "request_id"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "record_decision_feedback",
+    "description": "Record a v1 application, result or correction for a stored decision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "maximum": 1,
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "event_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854776000,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "supersedes_revision": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854776000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes Revision"
+        },
+        "kind": {
+          "enum": [
+            "application",
+            "result",
+            "correction"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "decision_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "subject_ref": {
+          "additionalProperties": {},
+          "title": "Subject Ref",
+          "type": "object"
+        },
+        "observed_at": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "execution_ref": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "title": "Source",
+                  "type": "string"
+                },
+                "ids": {
+                  "minProperties": 1,
+                  "patternProperties": {
+                    "\\S": {
+                      "minLength": 1,
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "propertyNames": {
+                    "minLength": 1
+                  },
+                  "title": "Ids",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source",
+                "ids"
+              ],
+              "title": "ExecutionRef",
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "execution_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_started",
+                "running",
+                "ended",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution State"
+        },
+        "coverage_observation": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "scope_ref": {
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "title": "Scope Ref",
+                  "type": "string"
+                },
+                "observed_at": {
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "title": "Observed At",
+                  "type": "string"
+                },
+                "scope_complete": {
+                  "title": "Scope Complete",
+                  "type": "boolean"
+                },
+                "units": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit_id": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "title": "Unit Id",
+                        "type": "string"
+                      },
+                      "state": {
+                        "enum": [
+                          "pending",
+                          "ended",
+                          "unknown"
+                        ],
+                        "title": "State",
+                        "type": "string"
+                      },
+                      "expects_result": {
+                        "title": "Expects Result",
+                        "type": "boolean"
+                      },
+                      "execution_ref": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "source": {
+                                "minLength": 1,
+                                "pattern": "\\S",
+                                "title": "Source",
+                                "type": "string"
+                              },
+                              "ids": {
+                                "minProperties": 1,
+                                "patternProperties": {
+                                  "\\S": {
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  }
+                                },
+                                "propertyNames": {
+                                  "minLength": 1
+                                },
+                                "title": "Ids",
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "ids"
+                            ],
+                            "title": "ExecutionRef",
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "unit_id",
+                      "state",
+                      "expects_result"
+                    ],
+                    "title": "Unit",
+                    "type": "object"
+                  },
+                  "title": "Units",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "scope_ref",
+                "observed_at",
+                "scope_complete",
+                "units"
+              ],
+              "title": "Observation",
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payload": {
+          "additionalProperties": {},
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema_version",
+        "project_id",
+        "event_id",
+        "revision",
+        "kind",
+        "decision_ids",
+        "subject_ref",
+        "observed_at",
+        "payload"
+      ],
+      "additionalProperties": false,
+      "title": "Feedback"
+    }
+  }
+]
