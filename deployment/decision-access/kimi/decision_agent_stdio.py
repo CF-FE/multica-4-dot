@@ -9,7 +9,7 @@ from fastmcp.server import create_proxy
 from fastmcp.server.middleware import Middleware
 
 
-SERVICE_URL = "https://unbalance-presoak-pledge.ngrok-free.dev/decision-service/mcp"
+SERVICE_URL = "https://mcp.aojiang.online/decision-service/mcp"
 FEEDBACK = "record_decision_feedback"
 MAX_REVISION = 2**63 - 1
 

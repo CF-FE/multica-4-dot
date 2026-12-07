@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 SERVER_NAME = "decision-service"
-SERVER_URL = "https://unbalance-presoak-pledge.ngrok-free.dev/decision-service/mcp"
+SERVER_URL = "https://mcp.aojiang.online/decision-service/mcp"
 SERVICE_TOOLS = {"evaluate_decision", "get_decision", "record_decision_feedback"}
 HERMES_ROOT = Path(os.environ["LOCALAPPDATA"]) / "hermes"
 OAUTH_HOME = HERMES_ROOT / "profiles" / "multica-decision-service"
