@@ -28,6 +28,22 @@ python3 scripts/issue_checklist.py update --issue "$ISSUE_ID" --item draft \
 
 `inspect` 返回前置齐备的待办项 `ready_item_ids` 和整卡送审准备 `review_ready`。主责结合授权、原件和在途 Run 办理。更新时用该项的 `item_sha256`，写后读回结果。遇并发改动先重读原卡、核实仍需变更，再合并本项。实际交接按下节绑定原评论和 Run。
 
+## 从已核原件预览接续
+
+从运行时本次加载的 [workspace-coordination Skill 目录](../SKILL.md)执行，win-work 的 Python 可用 `D:/Hindsight/app/.venv/Scripts/python.exe`；先核路径与版本，历史导出模式沿常规脚本入口导入同目录的适配器。把截止时点已核的原件按一项一项写入 UTF-8 JSON 临时文件。
+
+```sh
+python3 -B scripts/preview_continuation.py "$SNAPSHOT_FILE"
+```
+
+- 根对象提供 `schema_version: 1`、带时区的 `cutoff`、`scope`（`instance_id`、`workspace_id`、`project_id`、`issue_id`）及 `items`。每项以 `id` 标识，`target` 包含 `handoff_id`、`owner`、`purpose`、`request`、`expected_result`，原委托限版时才附 `version`。
+- `origin`、`authorization` 和 `readback` 各证据行都附 `observed_at`、原件引用数组 `refs` 及 `binding`（当时查到的 `scope`、`target`）。`origin.state` 为 `native`、`cached` 或 `unknown`，`authorization.state` 为 `current`、`unknown`、`revoked` 或 `changed`。缓存只能找回历史义务，当前权限另核。
+- `required_sources` 列出证明该步状态所需的来源名。每条 `readback` 写对应的 `source`、查询覆盖的 `complete` 布尔值和状态。权威确认入账用 `confirmed`，只见收件用 `received`，已有 Run／Job 用 `in_flight`，并保留 `original_ref`。仅权威入口、同一原号、范围已读全且明确未受理时用 `not_accepted`，读取不全或状态未知用 `unknown`，证据冲突用 `conflict`。收到回件后仅按原卡约定填 `completion`，用 `action: "handoff"` 与原验收人 `owner` 交验，需核独立余项时用 `action: "scan_remaining"` 和 `remaining`、`reservations` 数组。
+
+同批预览以原委托、当前授权和实际下游证据为准。没有原件可核时保留待核。输出给出 `action`、`owner`、`reason`、`evidence_refs`，必要时带原号或复查条件。脚本只读本地快照，原角色沿原入口执行及回件。[预览实现与历史导出选项](../scripts/preview_continuation.py)
+
+当步证据需要独立模型解释且已有发送与预算授权时，开发或质量在原卡具名委托已有 Vultr 权限的维护者，注明问题、获准摘录与编号、截止点、预算和收件人。维护者先沿原请求核在途及回执，新调用在原卡记下尝试和输入摘要后使用固定裸调入口，沿原线程回输入摘要、引用、实际模型、尝试数与用量。结果未知时先核账，已有回执直接领取。正式决定和签认沿项目原入口。
+
 ## 交回件时触发下一步
 
 工程回件可用、验收通过或共享资源实际归还后，原阶段主责按原卡核授权余项、接续人和继续条件。先读原线程、在途 Run 和已启用唤醒。执行人已在当前 Run 办理时直接续办。确需派发时，按原卡、来源回件、目标版本和动作登记一名派发主责及一个写入口。多人发现同一动作时，其他发现者只读对账并将发现交给已登记的主责。

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 0 ]; then
+    echo "Usage: run < case.json" >&2
+    exit 2
+fi
+
+release=$(dirname -- "$(readlink -f -- "$0")")
+# The transient unit gets the same provider credential as Decision Service.
+exec /usr/bin/systemd-run --wait --pipe --quiet --collect --service-type=exec \
+    --property=User=decision-service --property=Group=decision-service \
+    --property=LoadCredential=openai-api-key:/etc/decision-service/openai.key \
+    --property=RuntimeMaxSec=40 --property=UMask=0077 \
+    --property=NoNewPrivileges=true --property=PrivateTmp=true \
+    --property=ProtectSystem=strict --property=ProtectHome=true \
+    '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' \
+    /bin/sh -ec '
+        unset DECISION_SERVICE_OPENAI_API_KEY
+        DECISION_SERVICE_OPENAI_API_KEY_FILE="${CREDENTIALS_DIRECTORY:?}/openai-api-key"
+        export DECISION_SERVICE_OPENAI_API_KEY_FILE
+        exec /usr/bin/python3 -IB "$1" - \
+            --endpoint https://api.openai.com/v1/chat/completions \
+            --model gpt-6.2-sol --reasoning-effort medium \
+            --timeout-seconds 30 --max-output-tokens 1024 --max-request-bytes 16384 \
+            --remaining-requests 1
+    ' raw-judge "$release/raw-judge.pyz"

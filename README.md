@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [ADR-009 多 Agent 协作](docs/decisions/009-native-continuation-and-shadow-checkpoint.md) · [接续预览部署](deployment/continuation-preview/README.md) | 原生接续、两队派工与独立检查点的取舍、验收和回退。配套方案和演练材料在本地 `docs/v2/`。 |
 | [项目交付与解阻方案图解](docs/share-doc/README.md) | 一张总图看架构与交付全程，一张详图看遇阻后由谁续办，附隔离验收证据。 |
 | [小队专精建设指引](docs/squad-specialization.md) | 建队指令模板、两队取舍实例、首单验证与原卡回填。 |
 | [开发小队工程复用索引](docs/development-reuse.md) | 按问题找组件、最短示例、已验证的项目和适用边界。 |

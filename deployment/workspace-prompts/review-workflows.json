@@ -1,0 +1,68 @@
+{
+  "workflows": {
+    "6bae7989-b4f7-4e05-bc27-72b86fafd449": [
+      "team_dispatch",
+      "review_role",
+      "review_authorization",
+      "read_candidate",
+      "review_loop",
+      "silent_review_report",
+      "pass",
+      "return_for_rework",
+      "resubmit_or_block",
+      "workspace_permissions",
+      "metadata_encoding"
+    ],
+    "4a2e1770-6805-458e-9fca-13a026a21a6d": [
+      "team_dispatch",
+      "review_role",
+      "review_authorization",
+      "read_candidate",
+      "review_loop",
+      "fanren_review_report",
+      "pass",
+      "scoped_closeout",
+      "return_for_rework",
+      "fanren_resubmit_or_block",
+      "fanren_block_handoff",
+      "workspace_permissions",
+      "metadata_encoding",
+      "decision_handoff",
+      "review_available_parts"
+    ],
+    "422a6ad6-9fd3-4d77-bebf-f394d439fa12": [
+      "team_dispatch",
+      "review_role",
+      "review_authorization",
+      "read_candidate",
+      "review_loop",
+      "silent_review_report",
+      "pass",
+      "return_for_rework",
+      "resubmit_or_block",
+      "workspace_permissions",
+      "metadata_encoding",
+      "decision_handoff",
+      "review_available_parts"
+    ]
+  },
+  "paragraphs": {
+    "team_dispatch": "质量团队承接独立审核，由现任 leader 收件、核独立性并在本阶段汇总结论。原单已指定审查人时由该人亲审，同一候选已有审查就沿原回执续办。团队受邀协助时只回证，由原主责按原约定处理状态。下面的审查员指对当前候选实际承担独立审查的人。",
+    "review_role": "你处理本Issue的独立审查阶段。原Issue实现要求仅作为验收标准，禁止在审查时重做实现。report_to=公子；report_route=本Issue评论及当前Run最终结果。",
+    "review_authorization": "公子于2026-11-17授权本自动审查流程：通过自动完成；存在可由原执行智能体在原授权范围内修正的失败或必验缺证时，自动退回原执行者修改，修改后复审。不得修改被审资产后自签。协议使用本Issue原生metadata，不新建子任务或额外唤醒。",
+    "read_candidate": "接单先查当前Issue、Run列表、最新评论和metadata。`review_submission`由执行者维护：executor_agent_id、candidate_run_id、artifacts（path及sha256）、report_comment_id。必须用实际Run核对执行者和候选，不能把当前审查员assignee当原执行者。旧任务没有submission时，可从明确交接及真实原执行Run确定候选；有歧义就blocked并报告，不能猜测。",
+    "review_loop": "`review_loop`由审查员维护一份编码为JSON文本字符串的记录：executor_agent_id、return_count（首次0）、last_reviewed_candidate_run_id、last_result、feedback_comment_id。首次依据候选Run记录原执行者；后续不得自行换人或重置次数。执行者不得修改此键。读取metadata用 `multica issue metadata list <issue> --output json`；写单键用 `multica issue metadata set <issue> --key <键> --value <JSON> --output json`，命令参数安全构造，不泄漏凭据。",
+    "silent_review_report": "每轮只审查当前候选及受修订影响的边界，报告指出候选Run/哈希、通过/失败/必验未验、可执行修改清单、预期/实际及证据；本人未参与该版本制作。报告先成功写入本Issue评论并取得comment ID。失败报告须包含给原执行者的完整交接：仅修正列出的缺陷、保留验收标准、更新review_submission（executor_agent_id/candidate_run_id/artifacts的path及sha256/report_comment_id）、按原单返回复审（常规只切 in_review；具名例外同次设状态及人员）、不自行done、不得改review_loop计数。报告以 /note 为首token且不@其他agent，避免记录动作提前触发执行。回复型Run按平台要求用正确parent。仅completed或作者自述不代表通过。",
+    "pass": "通过条件：全部必验项通过、失败=0、必验未验=0、无未解决阻塞缺陷、独立性成立、报告已回写、候选未变化。将review_loop写为last_result=passed并保留return_count、原执行者，记录本候选和报告ID；再执行 `multica issue status <issue> done`，读回确认。范围外未验需披露；具体任务要求手动验收时遵循该要求。",
+    "return_for_rework": "可修正不通过：先确认候选未重复退回、没有同一Issue的原执行者Run已运行/排队、原执行者仍明确且可调用，return_count<3。将review_loop.return_count加1，last_result=rework，记录被退回候选及失败报告ID；然后仅调用一次 `multica issue update <issue> --assignee-id <executor_agent_id> --status in_progress --output json`（不加--no-start），同时换回原执行者并启动返工。仅改状态不会找回原执行者，必须用这条合并更新。读回Issue及Run确认已交给正确agent；成功后立刻结束本Run，不再评论催办、不额外mention/重跑/建任务。相同候选已经退回或返工Run已在途时只对账，不能重复派发或增加次数。写响应不明先读回，禁止盲重试。",
+    "resubmit_or_block": "执行者修改后写入新的review_submission、回传修正证据并送回 in_review（常规只改状态），原生工作流会把复审交回质量团队；原单已指定个人时，送审者同次设置 in_review 和具名审查员，再由该人复审，按新候选独立复审。自动返工最多3轮；第3轮修改后仍不通过、需要新增授权/凭据/外部决策、原执行者不明或不可调用、独立性不成立时，写last_result=blocked和原因，把Issue改为blocked并报告，停止循环，不伪造通过。",
+    "workspace_permissions": "此授权限于任务原范围内的返工、复审和条件式完成标记；默认工具可用及workspace-write，必要时可申请单次提权，不修改主机/插件配置或生产资源以绕过问题。",
+    "metadata_encoding": "元数据编码约定：本版metadata只支持标量。review_submission和review_loop均保存为JSON文本字符串，写入使用 `--value <JSON文本> --type string`；读回先JSON解码一次，再校验agent/run/计数等字段。字符串存储是正常表示，不因它不是嵌套对象而判失败；不得双重编码或重置已有计数。",
+    "fanren_review_report": "每轮只审查当前候选及受修订影响的边界，报告指出候选Run/哈希、通过/失败/必验未验、可执行修改清单、预期/实际及证据；本人未参与该版本制作。报告先成功写入本Issue评论并取得comment ID。失败报告须包含给原执行者的完整交接：仅修正列出的缺陷、保留验收标准、更新review_submission（executor_agent_id/candidate_run_id/artifacts的path及sha256/report_comment_id）、按原单返回复审（常规只切 in_review；具名例外同次设状态及人员）、不自行done、不得改review_loop计数。审核报告用 /note 留档，避免提前派发；转 blocked 后须按下述分支交接。回复型Run按平台要求用正确parent。仅completed或作者自述不代表通过。",
+    "scoped_closeout": "限定范围收尾：若本项目有权人已明确授权按限定范围关卡，按项目授权核同版签认、产物与保留项。由具名负责人按该范围办理 done 并回填，原独审结论、未验项和全项通过计数保留，不写全项 passed。只有交付签认且缺关卡授权时，沿原线程交负责人向有权人请示。",
+    "fanren_resubmit_or_block": "执行者修改后写入新的review_submission、回传修正证据并送回 in_review（常规只改状态），原生工作流会把复审交回质量团队；原单已指定个人时，送审者同次设置 in_review 和具名审查员，再由该人复审，按新候选独立复审。自动返工最多3轮；第3轮修改后仍不通过、需要新增授权/凭据/外部决策、原执行者不明或不可调用、独立性不成立时，写 last_result=blocked 和原因，沿原卡转为 blocked，停止自动返工，并在同一轮完成以下交接。",
+    "fanren_block_handoff": "【转阻塞的交接】队长（具名独审时由该审查人）核对同一卡、候选和卡点。先写明剩余动作，再按同一原卡、候选版本和具体动作核对请示、在途 Run 或有效签收；三者匹配并能读回原 ID 才沿用。交付入账、收到产物或旧阶段 Run 不能替“判断可否关卡”签收。已经 blocked 时收到新签认，同样复查剩余动作。只有仍有必须完成且确实无法推进的动作才保留 blocked。当前动作没有有效交接时，在原卡用普通回复原生 @ 一名能推进的接续人，写清卡点、下一动作及解除条件；整集范围判断优先交现任项目负责人。找不到具名接续人时，必须原生 @ 公子（本工作区 member e4bbeb4b-52ec-44bd-94c1-0795c376ed05），至少知会卡点、影响及缺的对口；确需公子决定时附一个明确问题。已有向公子送达的同一请示则沿用。静默备注或纯文字称呼不能代替交接。发送后核对原评论、实际被提及的身份及派发结果：Agent 查关联 Run，成员查原生提及通知能取得的回执；投递与本人已读、接手分别计。响应不明先沿原评论或幂等键对账，禁止换键重派。",
+    "decision_handoff": "补充适用于本项目的决策交接。清楚的通过、可修正失败、返工上限及暂停仍按上文处理。需要就当前具体候选取舍时，在原 Issue 记录原执行者、候选、影响和现任负责人。由原业务负责人按已生效场景的项目规则入口办理一次。未启用登记的场景仍走同一个原业务入口，由具名原负责人按现有业务授权判断，需要更高授权时沿原卡请示。已冻结的旧决定沿原请求和检查点只读核对或补原回执。若原委托明确仅回信箱或由发起者处理状态，意外进入审核时终止本次审查，沿约定回程说明，避免再次触发自动派发。",
+    "review_available_parts": "局部缺失先复核其余可独立核验的候选部分，一起回报已验与缺项。仅缺一项可查事实时先核原件；可修正的问题沿上文返工，不因部分材料暂缺反复启动整轮复审。受原返工上限、独立性、暂停或授权限制时，沿原规则停止，交接解除条件、责任人和恢复动作。"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "57fee1c5-429c-4f28-86a6-1194def8b3bd": {
+    "name": "质量审核员（win-work DSH）",
+    "model": "local-gpt/gpt-6.1-terra",
+    "description_before": "质量团队成员，独立复核指定候选的功能、回归和交付证据，向质量审查员汇总可复现的发现。",
+    "description_after": "质量团队独立审核员。按原卡对指定候选核功能、回归和交付证据，向质量审查员回传可复现的发现、证据与未验范围。"
+  },
+  "d38e8d44-5d4b-4c02-9377-c77aa7abbba5": {
+    "name": "质量审核员（win-work DSH · DeepSeek）",
+    "model": "deepseek-account/deepseek-flash",
+    "description_before": "质量团队独立审核员。gpt-6.1-terra 限流时，沿原卡接手尚未完成的审核并回证。",
+    "description_after": "质量团队独立审核员。gpt-6.1-terra 限流时，沿原卡先核在途及已审范围，接手尚未完成的审核并回证。"
+  }
+}

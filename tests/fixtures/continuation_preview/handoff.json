@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "scope": {
+    "instance_id": "example-instance",
+    "workspace_id": "example-workspace",
+    "project_id": "example-project",
+    "issue_id": "example-issue"
+  },
+  "cutoff": "2026-12-08T00:00:02Z",
+  "items": [
+    {
+      "id": "adoption-receipt",
+      "target": {
+        "handoff_id": "example-handoff",
+        "owner": "example-operator",
+        "purpose": "return-approved-adoption-receipt",
+        "request": "example-request",
+        "expected_result": "adoption-receipt",
+        "version": "v2"
+      },
+      "origin": {
+        "state": "native",
+        "observed_at": "2026-12-08T00:00:00Z",
+        "refs": ["multica:comment:example-origin"],
+        "binding": {
+          "scope": {
+            "instance_id": "example-instance",
+            "workspace_id": "example-workspace",
+            "project_id": "example-project",
+            "issue_id": "example-issue"
+          },
+          "target": {
+            "handoff_id": "example-handoff",
+            "owner": "example-operator",
+            "purpose": "return-approved-adoption-receipt",
+            "request": "example-request",
+            "expected_result": "adoption-receipt",
+            "version": "v2"
+          }
+        }
+      },
+      "authorization": {
+        "state": "current",
+        "observed_at": "2026-12-08T00:00:00Z",
+        "refs": ["multica:comment:example-approval"],
+        "binding": {
+          "scope": {
+            "instance_id": "example-instance",
+            "workspace_id": "example-workspace",
+            "project_id": "example-project",
+            "issue_id": "example-issue"
+          },
+          "target": {
+            "handoff_id": "example-handoff",
+            "owner": "example-operator",
+            "purpose": "return-approved-adoption-receipt",
+            "request": "example-request",
+            "expected_result": "adoption-receipt",
+            "version": "v2"
+          }
+        }
+      },
+      "required_sources": ["execution-ledger"],
+      "readback": [
+        {
+          "source": "execution-ledger",
+          "state": "not_accepted",
+          "complete": true,
+          "observed_at": "2026-12-08T00:00:02Z",
+          "refs": ["ledger:example-request:readback"],
+          "binding": {
+            "scope": {
+              "instance_id": "example-instance",
+              "workspace_id": "example-workspace",
+              "project_id": "example-project",
+              "issue_id": "example-issue"
+            },
+            "target": {
+              "handoff_id": "example-handoff",
+              "owner": "example-operator",
+              "purpose": "return-approved-adoption-receipt",
+              "request": "example-request",
+              "expected_result": "adoption-receipt",
+              "version": "v2"
+            }
+          }
+        }
+      ],
+      "completion": {
+        "action": "handoff",
+        "owner": "example-reviewer"
+      }
+    }
+  ]
+}
