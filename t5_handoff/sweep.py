@@ -46,9 +46,14 @@ def _check(row, root, registry, source_for, inbox, connect, routing, incomplete,
     mode = last_mode or "unmanaged"
     facts, stage, reason = None, prior, None
     attempted_report = False
+    registered = None
 
-    def scoped(*args):
-        call = connect(*args)
+    def scoped(source, job_id, effective):
+        # The transport compares the unmodified registration to the live file.
+        # Cursor and pilot selection are local to this sweep, never write grants.
+        require(effective["mode"] == registered["mode"] and effective["mode"] in ("managed", "drain"),
+                "cutover_changed")
+        call = connect(source, job_id, registered)
 
         def operation(service, tool, arguments):
             nonlocal attempted_report
@@ -73,12 +78,15 @@ def _check(row, root, registry, source_for, inbox, connect, routing, incomplete,
             facts, stage = reconcile(reader, key, expected, old, snapshot=snap)
             require(stage == "matched", "historical_conflict")
         else:
-            policy = registry.get(project)
+            registered = policy = (registry.lookup(project, key, job['payload'].get('request_id')) if hasattr(registry, "lookup")
+                                   else registry.get(project))
             require(policy is not None, "unmanaged_project")
             mode = policy["mode"]
             # Pilot exceptions never enroll the entire project. Previously
             # drained jobs keep their own gate even when a new pilot starts.
             pilots = policy.get("pilot_jobs")
+            if mode == "observe" and pilots and pilots.get(key) == expected:
+                mode = "drain"
             if "standard" in policy:
                 # The event cursor is from Mailbox, never supplied by the sender.
                 # A previous pilot remains read-only even in an enrolled project.
@@ -98,6 +106,11 @@ def _check(row, root, registry, source_for, inbox, connect, routing, incomplete,
             if read_only or (incomplete and mode == "managed"):
                 policy = dict(policy, mode="observe")
             reader = MeasuredReader(source_for(project), timings)
+            if "delegation_id" in policy:
+                require(job["payload"]["action"] == "business.approval-relay"
+                        and job["payload"]["request_id"].startswith("t5-standard-")
+                        and job["payload"]["endpoint"] == "accepted", "outside_workspace_relay")
+                reader.source.workspace_grant = registered
             facts = handle(root, routing, reader, snap, policy, scoped)
             stage = facts.pop("stage")
         require(all(facts.get(k) == v for k, v in old.items() if k != "version")
@@ -107,6 +120,11 @@ def _check(row, root, registry, source_for, inbox, connect, routing, incomplete,
     except Exception as exc:
         reason = str(exc) if isinstance(exc, Unverified) else type(exc).__name__
         facts, stage = None, prior
+    if registered and "delegation_id" in registered and hasattr(registry, "release"):
+        try:
+            registry.release(project, key)
+        except Exception:
+            reason = "workspace_gate_cleanup"
     if trace:
         trace(dict(job_tag=hashlib.sha256(key.encode()).hexdigest()[:12],
                    elapsed_ms=round((time.monotonic()-started)*1000), steps_ms=timings,
@@ -144,6 +162,8 @@ def sweep(root, registry, source_for, inbox, connect, routing, *, now=None, budg
                     db.execute("UPDATE jobs SET result_cursor=? WHERE id=?", (cursor,key))
             require(cursor == page["next_cursor"] and cursor < 2**31, "cursor")
             db.execute(f"PRAGMA user_version={cursor}")
+        if hasattr(registry, "refresh"):
+            registry.refresh(cursor, not page["has_more"])
         due = db.execute("""SELECT id,hash,facts,stage,project,mode,quick,submission_cursor FROM jobs WHERE due<=?
                             ORDER BY CASE WHEN stage='matched' AND error IS NULL THEN 1 ELSE 0 END,
                             checked,due,id""", (now,)).fetchall()

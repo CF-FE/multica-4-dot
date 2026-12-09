@@ -107,6 +107,8 @@ def read_approval(project_id, request_id, *, instance_id="tencent", config_path=
             project, _ = _native_get(client, f"/api/projects/{project_id}")
             if (project.get("id"), project.get("workspace_id")) != (project_id, policy.workspace_id):
                 raise ApprovalReadError("approval_project_changed")
+            if project.get("archived_at") or project.get("archived") or project.get("status") == "archived":
+                raise ApprovalReadError("project_archived")
             lead_type, lead_id = project.get("lead_type"), project.get("lead_id")
             if lead_type not in ("agent", "member") or not isinstance(lead_id, str):
                 raise ApprovalReadError("approval_lead_unverified")

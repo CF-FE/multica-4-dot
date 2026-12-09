@@ -88,9 +88,12 @@ def resolve(source, job, policy):
     return a
 
 
-def plan(job, a, existing):
+def _quiet_receipt(route):
     from .intake import STANDARD_ACTION
+    return route["action"] == STANDARD_ACTION and route.get("endpoint", "accepted") == "accepted"
 
+
+def plan(job, a, existing):
     p = job["payload"]
     h = str(uuid5(NAMESPACE_URL, _json(["t5", a["project_id"], a["request_id"]])))
     evidence = {k: a[k] for k in ("project_id", "request_id", "scope", "issue_ref", "decision",
@@ -99,9 +102,13 @@ def plan(job, a, existing):
     if a["decision"] == "declined":
         content += "\n请示已拒绝，只反馈决定，不执行。"
     elif p.get("endpoint", "accepted") != "delivered":
-        if p["action"] == STANDARD_ACTION:
-            content += "\n本次只核对决定并具名签收。后续业务另沿原项目权限和入口办理，不在本次执行。"
-        content += "\n请直接回复本评论，首行填写实际下一步。\naudit-handoff-accepted " + _json(dict(
+        if _quiet_receipt(p):
+            content += ("\n本次只核对决定并具名签收。后续业务另沿原项目权限和入口办理，不在本次执行。"
+                        "\n直接回复本评论一次，只发下方一行，保留开头的 /note 和空格，替换实际下一步。"
+                        "静默签收不派工。后续按原流程办理时，仅在已授权、确需换手且无在途时另用普通回复点名接续人。\n/note ")
+        else:
+            content += "\n请直接回复本评论，首行填写实际下一步。\n"
+        content += "audit-handoff-accepted " + _json(dict(
             handoff_id=h, action=p["action"], version=p["version"], next_step="请填写实际下一步"))
     target = {key: p["target"][key] for key in ROUTE_FIELDS}
     if existing:
@@ -124,7 +131,12 @@ def acceptance(content):
     prefix = "audit-handoff-accepted "
     lines = content.splitlines()
     require(content.count("audit-handoff-accepted") == 1, "ambiguous_receipt")
-    line, = [part for part in lines if part.startswith(prefix)]
+    if content.startswith("/note "):
+        require(len(lines) == 1, "unexpected_receipt_format")
+        lines[0] = lines[0].removeprefix("/note ")
+    markers = [part for part in lines if part.startswith(prefix)]
+    require(len(markers) == 1, "unexpected_receipt_format")
+    line = markers[0]
 
     def unique(pairs):
         require(len(dict(pairs)) == len(pairs), "duplicate_receipt_fields")
@@ -153,6 +165,8 @@ def signed(a, delivery, binding, source, rule):
     if not replies:
         return None
     signature, = replies
+    require(not signature["content"].startswith("/note ") or _quiet_receipt(binding),
+            "unexpected_receipt_format")
     ack = acceptance(signature["content"])
     require(ack["handoff_id"] == binding["request_id"] and ack["action"] == binding["action"]
             and ack["version"] == binding["version"] and isinstance(ack["next_step"], str)
@@ -263,7 +277,19 @@ def handle(root, directory, source, snapshot, policy, connect):
             with db:
                 db.execute("INSERT INTO writes VALUES(?,?,?,NULL)", (key, _json([project,a["request_id"]]), intent))
         if not delivery:
-            require(not row, "check_original_claim")
+            if row:
+                # An intent alone never proves that the gateway did not receive it.
+                # A separately verified pre-transport rejection can be released
+                # exactly once, for this same immutable intent and binding only.
+                require(not row[1] and mode == current["mode"] == "managed" and
+                        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='verified_unsent'").fetchone()
+                        and not source.claimed(args), "check_original_claim")
+                with db:
+                    consumed = db.execute("""UPDATE verified_unsent SET consumed_at=CURRENT_TIMESTAMP
+                        WHERE job_id=? AND intent_sha256=? AND binding_sha256=? AND consumed_at IS NULL
+                        AND reason='pre_transport_cutover_changed' AND evidence<>''""",
+                        (key, hashlib.sha256(intent.encode()).hexdigest(), digest(current)))
+                    require(consumed.rowcount == 1, "check_original_claim")
             response = call("multica-backend", "reply_issue_thread", args)
             require(response.get("status") == "confirmed" and response["receipt"]["author_id"] == source.author
                     and response["receipt"]["parent_id"] == a["parent_id"], "delivery_unverified")

@@ -18,7 +18,7 @@ from t5_handoff.host import register_standard, submit_request
 
 class StandardRegistration(IsolatedAsyncioTestCase):
     async def test_lost_registration_and_job_ack_read_original(self):
-        from test_t5_intake_standard import StandardIntakeTests, PARENT, LEAD
+        from test_t5_intake_standard import StandardIntakeTests, PARENT, LEAD, PROJECT, WORKSPACE
         fixture = StandardIntakeTests()
         fixture.setUp()
         calls = []
@@ -26,6 +26,9 @@ class StandardRegistration(IsolatedAsyncioTestCase):
 
         async def invoke(name, args):
             calls.append(name)
+            if name == "get_t5_enrollment":
+                self.assertEqual(args, dict(project_id=PROJECT, workspace_id=WORKSPACE, instance_id="tencent"))
+                return dict(fixture.enrollment, source="explicit")
             if name in ("open_approval_request", "submit_job"):
                 self.assertEqual(args, params[name])
                 raise PollError("mcp_call_unconfirmed")
@@ -34,10 +37,144 @@ class StandardRegistration(IsolatedAsyncioTestCase):
             self.assertEqual(name, "get_job")
             return params["submit_job"]
 
-        job = await register_standard(invoke, invoke, enrollment=fixture.enrollment, project=fixture.project,
-                                      issue=fixture.issue, thread=fixture.thread, parent_id=PARENT)
+        job = await register_standard(invoke, invoke, project=fixture.project, issue=fixture.issue,
+                                      thread=fixture.thread, parent_id=PARENT)
         self.assertEqual(job, params["submit_job"])
-        self.assertEqual(calls, ["open_approval_request","get_approval_request","submit_job","get_job"])
+        self.assertEqual(calls, ["get_t5_enrollment", "open_approval_request", "get_approval_request",
+                                 "get_t5_enrollment", "submit_job", "get_job"])
+
+    async def test_registration_never_writes_with_denied_unknown_or_offline_enrollment(self):
+        from test_t5_intake_standard import StandardIntakeTests, PARENT, OTHER
+        fixture = StandardIntakeTests()
+        fixture.setUp()
+
+        async def uncalled(*_):
+            self.fail("enrollment denial must not write")
+
+        for result in (PollError("forbidden_scope"), PollError("mcp_call_unconfirmed"), {},
+                       fixture.enrollment, dict(fixture.enrollment, source="denied"),
+                       dict(fixture.enrollment, source="workspace", project_id=OTHER)):
+            calls = []
+
+            async def decision(name, _args):
+                calls.append(name)
+                if isinstance(result, PollError):
+                    raise result
+                return result
+
+            with self.subTest(result=result), self.assertRaises(PollError):
+                await register_standard(decision, uncalled, project=fixture.project, issue=fixture.issue,
+                                        thread=fixture.thread, parent_id=PARENT)
+            self.assertEqual(calls, ["get_t5_enrollment"])
+
+        job = fixture.bind()["submit_job"]
+        with self.assertRaisesRegex(PollError, "standard_live_entry_required"):
+            await submit_request(uncalled, job["job_id"], job["payload"])
+
+    async def test_revocation_after_approval_registration_leaves_the_original_job_unsent(self):
+        from test_t5_intake_standard import StandardIntakeTests, PARENT
+        fixture = StandardIntakeTests()
+        fixture.setUp()
+        params = fixture.bind()
+        calls = []
+
+        async def decision(name, _args):
+            calls.append(name)
+            if name == "get_t5_enrollment":
+                if len(calls) > 1:
+                    raise PollError("forbidden_scope")
+                return dict(fixture.enrollment, source="workspace")
+            if name == "open_approval_request":
+                return {}
+            self.assertEqual(name, "get_approval_request")
+            return dict(params["open_approval_request"], status="pending",
+                        opened_by=params["submit_job"]["payload"]["sender"])
+
+        async def mailbox(*_):
+            self.fail("revocation must prohibit new mailbox submission")
+
+        with self.assertRaisesRegex(PollError, "forbidden_scope"):
+            await register_standard(decision, mailbox, project=fixture.project, issue=fixture.issue,
+                                    thread=fixture.thread, parent_id=PARENT)
+        self.assertEqual(calls, ["get_t5_enrollment", "open_approval_request", "get_approval_request",
+                                 "get_t5_enrollment"])
+
+    async def test_workspace_registration_rereads_origin_and_authority_in_both_write_phases(self):
+        from test_t5_intake_standard import StandardIntakeTests, ISSUE, PARENT, WORKSPACE
+        fixture = StandardIntakeTests()
+        fixture.setUp()
+        fixture.thread["comments"][1]["created_at"] = "2026-12-09T04:00:02Z"
+        params = fixture.bind()
+        enrollment = dict(fixture.enrollment, source="workspace", delegation_id="workspace-generation-7",
+                          eligible_after="2026-12-09T04:00:00Z")
+        inputs = dict(project=fixture.project, issue=fixture.issue,
+                      thread={**fixture.thread, "comments": []}, parent_id=PARENT)
+
+        for scenario, expected in (
+            ("active", None), ("old-parent", "standard_before_eligibility"),
+            ("unknown-origin", "standard_origin_unavailable"),
+            ("wrong-issue", "standard_origin_changed"),
+            ("new-generation", "standard_enrollment_changed"),
+            ("scope-revoked", "forbidden_scope"), ("thread-changed", "standard_original_scope"),
+            ("old-registration", "standard_before_eligibility"),
+        ):
+            calls = []
+            origin_reads = []
+
+            async def origin(**scope):
+                self.assertEqual(scope, dict(workspace_id=WORKSPACE, issue_id=ISSUE, parent_id=PARENT,
+                                             instance_id="tencent"))
+                origin_reads.append(scope)
+                if scenario == "unknown-origin":
+                    raise OSError("fixture")
+                thread = {**fixture.thread, "comments": [row.copy() for row in fixture.thread["comments"]]}
+                if scenario == "old-parent":
+                    thread["comments"][1]["created_at"] = enrollment["eligible_after"]
+                if scenario == "thread-changed" and len(origin_reads) > 1:
+                    thread["comments"][1]["content"] = "changed"
+                issue = dict(fixture.issue)
+                if scenario == "wrong-issue":
+                    issue["id"] = "00000000-0000-0000-0000-000000000025"
+                return fixture.project, issue, thread
+
+            async def call(name, args):
+                calls.append(name)
+                if name == "get_t5_enrollment":
+                    if calls.count(name) == 2 and scenario == "new-generation":
+                        return dict(enrollment, delegation_id="workspace-generation-8")
+                    if calls.count(name) == 2 and scenario == "scope-revoked":
+                        raise PollError("forbidden_scope")
+                    return enrollment
+                if name == "open_approval_request":
+                    self.assertEqual(args, params[name])
+                    return {}
+                if name == "get_approval_request":
+                    if scenario == "old-parent":
+                        raise PollError("not_found")
+                    return dict(params["open_approval_request"], status="pending",
+                                opened_by=params["submit_job"]["payload"]["sender"],
+                                delegation_id=enrollment["delegation_id"], eligible_after=enrollment["eligible_after"],
+                                opened_at=enrollment["eligible_after"] if scenario == "old-registration"
+                                else "2026-12-09T04:00:03Z")
+                if name == "submit_job":
+                    self.assertEqual(args, params[name])
+                    return {}
+                self.assertEqual(name, "get_job")
+                return params["submit_job"]
+
+            with self.subTest(scenario=scenario):
+                if expected is None:
+                    self.assertEqual(await register_standard(call, call, **inputs, read_origin=origin),
+                                     params["submit_job"])
+                    self.assertEqual(calls, ["get_t5_enrollment", "open_approval_request", "get_approval_request",
+                                             "get_t5_enrollment", "get_approval_request", "submit_job", "get_job"])
+                    self.assertEqual(len(origin_reads), 2)
+                else:
+                    with self.assertRaisesRegex(PollError, expected):
+                        await register_standard(call, call, **inputs, read_origin=origin)
+                    self.assertNotIn("submit_job", calls)
+                    if scenario in {"old-parent", "unknown-origin", "wrong-issue"}:
+                        self.assertNotIn("open_approval_request", calls)
 
 
 class HostIntegration(IsolatedAsyncioTestCase):
@@ -112,7 +249,8 @@ class HostIntegration(IsolatedAsyncioTestCase):
         approver = GRANT["approver_id"]
         policy = SimpleNamespace(configured_pilots=(), pilot_request=None, workspace_id=workspace, approver_ids=[approver], write_enabled=True,
                                  workspace_slug="w", web_origin="https://example.invalid")
-        settings = SimpleNamespace(approval_projects={project: policy}, timeout_seconds=1,
+        settings = SimpleNamespace(approval_projects={project: policy}, timeout_seconds=1, callers={},
+                                   github_oauth=None,
                                    workspace_registration_projects=lambda caller: {},
                                    workspace_audit_actor=lambda caller: False,
                                    workspace_override_actor=lambda caller: False,

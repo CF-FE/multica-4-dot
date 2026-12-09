@@ -38,4 +38,4 @@ if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project")
     args=parser.parse_args()
-    drain(Path("/var/lib/t5-handoff"),Path("/var/lib/t5-routing"),Path("/etc/t5-handoff/projects.json"),args.project)
+    drain(Path("/var/lib/t5-handoff"),Path("/var/lib/t5-routing"),Path("/var/lib/t5-handoff/cutovers.json"),args.project)

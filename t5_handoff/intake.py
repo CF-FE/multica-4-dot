@@ -1,5 +1,6 @@
 """Build the parent marker, registration and mailbox arguments. No external writes."""
 import argparse
+from datetime import datetime
 import json
 import re
 import sys
@@ -12,6 +13,77 @@ from .observe import Unverified, digest, require
 STANDARD_ACTION = "business.approval-relay"
 STANDARD_REQUEST_PREFIX = "t5-standard-"
 _SCOPE_FIELDS = (("subject", "对象"), ("business_action", "拟请示的业务动作"), ("boundary", "边界"))
+
+
+async def read_standard_enrollment(decisions, *, project_id, workspace_id, instance_id):
+    """Ask the registrar's Decision Service connection for this exact project."""
+    require(_uuid(project_id) and _uuid(workspace_id) and instance_id == "tencent", "standard_directory")
+    scope = dict(project_id=project_id, workspace_id=workspace_id, instance_id=instance_id)
+    allowed = await decisions("get_t5_enrollment", scope)
+    required = set(scope) | {"recipient", "approvers", "issue_base_url", "actions", "source"}
+    require(isinstance(allowed, dict) and required.issubset(allowed)
+            and allowed.keys() <= required | {"registrars", "delegation_id", "eligible_after"}
+            and all(allowed[name] == value for name, value in scope.items())
+            and allowed["source"] in ("explicit", "workspace")
+            and allowed["recipient"] == "cloud-dot"
+            and isinstance(allowed["approvers"], list) and bool(allowed["approvers"])
+            and all(_uuid(value) for value in allowed["approvers"])
+            and isinstance(allowed.get("registrars", []), list)
+            and all(isinstance(value, str) and value.strip() == value and value
+                    for value in allowed.get("registrars", [])),
+            "standard_enrollment_unverified")
+    workspace_delegation(allowed)
+    actions = allowed["actions"]
+    require(isinstance(actions, dict) and isinstance(actions.get(STANDARD_ACTION), dict)
+            and actions[STANDARD_ACTION].get("endpoint", "accepted") == "accepted",
+            "standard_action_denied")
+    _issue_base(allowed["issue_base_url"])
+    return allowed
+
+
+def workspace_delegation(enrollment):
+    """Separate the new authority epoch from the legacy explicit and workspace projections."""
+    if not ({"delegation_id", "eligible_after"} & enrollment.keys()):
+        return None
+    key = enrollment.get("delegation_id")
+    instant = _aware_time(enrollment.get("eligible_after"))
+    require(enrollment.get("source") == "workspace" and isinstance(key, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", key) and instant is not None,
+            "standard_enrollment_unverified")
+    return key, instant
+
+
+def _aware_time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return instant if instant.utcoffset() is not None else None
+
+
+def require_after_eligibility(value, delegation):
+    if delegation is not None:
+        instant = _aware_time(value)
+        require(instant is not None, "standard_origin_time_unverified")
+        require(instant > delegation[1], "standard_before_eligibility")
+
+
+def _issue_base(base):
+    require(isinstance(base, str), "standard_issue_base")
+    try:
+        parsed = urlsplit(base)
+        valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
+                 and parsed.password is None and not parsed.fragment and not parsed.query
+                 and (parsed.port is None or parsed.port > 0)
+                 and re.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9_-]*/issues", parsed.path)
+                 and base == f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+                 and base.isprintable() and not any(ch.isspace() for ch in base))
+    except ValueError:
+        valid = False
+    require(valid, "standard_issue_base")
+    return base
 
 
 def _standard_scope(request):
@@ -137,6 +209,9 @@ def prepare_standard(request, enrollment, project, issue, *, thread=None, parent
             and enrollment.get("instance_id") == "tencent" and enrollment.get("recipient") == "cloud-dot"
             and isinstance(rule, dict) and rule.get("endpoint", "accepted") == "accepted",
             "standard_enrollment")
+    delegation = workspace_delegation(enrollment)
+    if delegation is not None:
+        require(project.get("archived_at") is None, "inactive_project")
     draft = _standard_draft(request, workspace_id, project_id, issue_id) if request is not None else None
     if thread is None and parent_id is None:
         require(draft is not None, "standard_request")
@@ -157,6 +232,7 @@ def prepare_standard(request, enrollment, project, issue, *, thread=None, parent
     require(thread.get("thread_id") in (root["id"], parent_id)
             and all(row.get("type") == "comment" and "deleted_at" in row and row["deleted_at"] is None
                     for row in (root, parent)), "standard_thread")
+    require_after_eligibility(parent.get("created_at"), delegation)
     anchor = parent_id
     seen = set()
     while anchor != root["id"]:
@@ -176,19 +252,7 @@ def prepare_standard(request, enrollment, project, issue, *, thread=None, parent
         require(parent.get("author_type") == "member" and author in approvers, "standard_registrar")
     prepared = read_standard_marker(parent.get("content"), project_id)
     require(draft is None or prepared == draft, "standard_original_scope")
-    base = enrollment.get("issue_base_url")
-    require(isinstance(base, str), "standard_issue_base")
-    try:
-        parsed = urlsplit(base)
-        valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
-                 and parsed.password is None and not parsed.fragment and not parsed.query
-                 and (parsed.port is None or parsed.port > 0)
-                 and re.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9_-]*/issues", parsed.path)
-                 and base == f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
-                 and base.isprintable() and not any(ch.isspace() for ch in base))
-    except ValueError:
-        valid = False
-    require(valid, "standard_issue_base")
+    base = _issue_base(enrollment.get("issue_base_url"))
     prepared.update(sender=sender, issue_ref=f"{base}/{issue_id}#comment-{parent_id}",
                     target=dict(instance_id="tencent", workspace_id=workspace_id, project_id=project_id,
                                 issue_id=issue_id, thread_id=root["id"], parent_id=parent_id,
@@ -196,17 +260,62 @@ def prepare_standard(request, enrollment, project, issue, *, thread=None, parent
     return prepare(prepared)
 
 
+def verify_standard_registration(arguments, receipt, delegation):
+    """Match an independently read receipt and recover its original eligibility boundary."""
+    original = arguments["open_approval_request"]
+    job = arguments["submit_job"]
+    require(isinstance(receipt, dict) and receipt.get("status") in ("pending", "approved", "declined")
+            and receipt.get("opened_by") == job["payload"]["sender"]
+            and all(receipt.get(key) == value for key, value in original.items()), "approval_registration_mismatch")
+    if delegation is None:
+        return None
+    frozen = workspace_delegation(dict(source="workspace", delegation_id=receipt.get("delegation_id"),
+                                       eligible_after=receipt.get("eligible_after")))
+    require(frozen[0] == delegation[0] and frozen[1] <= delegation[1], "standard_enrollment_changed")
+    require_after_eligibility(receipt.get("opened_at"), frozen)
+    return frozen
+
+
+async def prepare_live_standard(request, enrollment, project, issue, *, decisions, thread=None, parent_id=None):
+    """Use the current period for new work and the original approval's period for a verified retry."""
+    delegation = workspace_delegation(enrollment)
+    try:
+        return prepare_standard(request, enrollment, project, issue, thread=thread, parent_id=parent_id), delegation
+    except Unverified as error:
+        if str(error) != "standard_before_eligibility":
+            raise
+    # A later project edit can move the live enrollment time. Recover only an
+    # independently authorized, existing registration of this exact original.
+    base = {key: value for key, value in enrollment.items() if key not in ("delegation_id", "eligible_after")}
+    arguments = prepare_standard(request, base, project, issue, thread=thread, parent_id=parent_id)
+    original = arguments["open_approval_request"]
+    try:
+        receipt = await decisions("get_approval_request", {key: original[key] for key in ("project_id", "request_id")})
+    except Exception as error:
+        if getattr(error, "code", None) not in ("not_found", "forbidden_scope"):
+            raise
+        raise Unverified("standard_before_eligibility") from None
+    frozen = verify_standard_registration(arguments, receipt, delegation)
+    return prepare_standard(request, {**enrollment, "eligible_after": frozen[1].isoformat()},
+                            project, issue, thread=thread, parent_id=parent_id), frozen
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--standard", action="store_true",
-                        help="read request, enrollment, project, issue, and optional thread and parent_id")
+                        help="preview a marker from offline request, enrollment, project and issue snapshots")
     args = parser.parse_args()
     data = json.load(sys.stdin)
     if args.standard:
         try:
-            output = prepare_standard(**data)
+            require(isinstance(data, dict) and set(data) == {"request", "enrollment", "project", "issue"},
+                    "standard_preview_only")
+            output = {"preview": True, **prepare_standard(**data)}
         except Unverified as exc:
             parser.error(str(exc))
     else:
+        if (data.get("action") == STANDARD_ACTION
+                or str(data.get("request_id", "")).startswith(STANDARD_REQUEST_PREFIX)):
+            parser.error("standard_live_entry_required")
         output = prepare(data)
     print(json.dumps(output, ensure_ascii=False, allow_nan=False))

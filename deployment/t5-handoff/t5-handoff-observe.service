@@ -17,6 +17,8 @@ ProtectSystem=strict
 ReadWritePaths=/var/lib/decision-service /var/lib/t5-routing
 ReadOnlyPaths=/var/lib/decision-service/decision.sqlite3
 BindReadOnlyPaths=/run/credentials/decision-service.service/approval-multica-project-read:/run/t5-native-read
+BindReadOnlyPaths=/run/credentials/decision-service.service/config.json:/run/t5-loaded-config
+Environment=T5_LOADED_CONFIG=/run/t5-loaded-config
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

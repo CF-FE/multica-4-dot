@@ -153,7 +153,13 @@ class Projects(unittest.TestCase):
         p=Project(endpoint="result")
         p.policy["actions"]["验收决定"].update(reviewer_type="member",reviewer_id=APPROVER)
         self.execute(p)
+        self.assertNotIn("/note", p.sent["content"])
         p.sign()
+        original = p.comments[-1]["content"]
+        p.comments[-1]["content"] = "/note " + original
+        with self.assertRaises(Unverified):
+            self.execute(p)
+        p.comments[-1]["content"] = original
         self.assertEqual(self.execute(p)["stage"],"delivered")
         p.comments.extend([dict(id=uid(500),author_type="agent",author_id=LEAD,parent_id=SIGNATURE,
                                 type="comment",content="结果证据"),
@@ -205,7 +211,7 @@ class Projects(unittest.TestCase):
         self.execute()
         record = parse_binding(path_for(self.directory,JOB).read_bytes(),JOB)
         with patch("multica_backend.t5_routing._OWNER_UID",os.getuid()):
-            with T5Routing(self.directory).read(SimpleNamespace(route=None, request_id=uid(999))) as items:
+            with T5Routing(self.directory).read(SimpleNamespace(route=None, request_id=uid(999))) as (items, _):
                 self.assertEqual(items[0].receipt(),binding_receipt(record))
                 self.assertTrue(items[0].matches(self.p.sent))
         self.assertTrue(matches_job(record,self.p.job(JOB)))
@@ -267,6 +273,17 @@ class Projects(unittest.TestCase):
         self.assertEqual(check.call_count,2)
         self.assertEqual(stats["coverage"]["observe"],2)
         self.assertEqual(stats["stages"],{"matched":2})
+
+    def test_note_is_only_a_prefix_for_a_single_receipt(self):
+        from t5_handoff.projects import acceptance
+        self.execute()
+        self.p.sign()
+        marker = self.p.comments[-1]["content"]
+        self.assertEqual(acceptance("/note " + marker), acceptance(marker))
+        for invalid in ("/note 未签收\n" + marker, "/note " + marker + "\n拒绝",
+                        "/notes " + marker, "/note " + marker + "\n" + marker):
+            with self.subTest(invalid=invalid), self.assertRaises(Unverified):
+                acceptance(invalid)
 
     def test_explicit_acceptance_then_unique_marker(self):
         from t5_handoff.projects import acceptance

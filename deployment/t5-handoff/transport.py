@@ -281,7 +281,8 @@ class _Lane:
 class Transport:
     """The sweep owns this context, including the main thread inbox connection."""
 
-    def __init__(self, source):
+    def __init__(self, source, registry=None):
+        self.registry = registry
         self.source = source
         self.guard = Lock()
         self.broker = None
@@ -393,13 +394,16 @@ class Transport:
                 raise ValueError("job changed thread")
             if tool in {"get_job", "get_result", "publish_result", "get_t5_binding"} and args["job_id"] != job:
                 raise ValueError("job changed")
+            if tool == "get_t5_binding" and "delegation_id" in selected:
+                self.registry.admit(source.project, job, selected, tool)
             if tool in WRITES:
                 if self.broker is None or job in HISTORICAL_JOBS:
                     raise ValueError("writes disabled")
                 with self.guard:
                     if self.jobs.get(job) != checked:
                         raise ValueError("job changed")
-                current = json.loads(CONTROL.read_bytes())["projects"][source.project]
+                current = (self.registry.admit(source.project, job, selected, tool) if self.registry is not None else
+                           json.loads(CONTROL.read_bytes())["projects"][source.project])
                 if current != selected or (
                         current["mode"] != "managed" and not (current["mode"] == "drain" and tool == "publish_result")):
                     raise ValueError("cutover changed")

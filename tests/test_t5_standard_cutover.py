@@ -1,4 +1,5 @@
 """The standard path starts at native intake and re-enters through the timer sweep."""
+import asyncio
 from copy import deepcopy
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,6 +11,64 @@ from t5_handoff.observe import Unverified
 
 
 class StandardCutover(unittest.TestCase):
+    def test_real_transport_guard_and_one_shot_pre_transport_recovery(self):
+        import hashlib
+        import json
+        import sqlite3
+        from unittest.mock import patch
+        from test_t5_transport import transport
+        from t5_handoff.routing import read_binding
+        from t5_handoff.observe import digest
+        from t5_handoff.sweep import sweep
+
+        c,p = self.c,self.p
+        control = c.root/"projects.json"
+        registry = {key: obj.policy for key,obj in c.projects.items()}
+        original = json.dumps({"projects": registry})
+        control.write_text(original)
+        race = True
+        class Lane:
+            failed = False
+            def __init__(self,*args): pass
+            def close(self): pass
+            def identity(self,*args):
+                return {"t5_routing":True,"t5_writer":True}
+            def call(self,service,tool,args,job=None):
+                if tool=="list_events":
+                    return c.mail("events",args["cursor"])
+                owner=c.jobs[job]
+                if tool=="get_job" and not read_binding(c.directory,job):
+                    return owner.job(job)
+                if tool=="get_t5_binding" and race:
+                    changed=deepcopy(registry)
+                    changed[p.project]["pilot_jobs"].clear()
+                    control.write_text(json.dumps({"projects":changed}))
+                return c.connect(owner,job,owner.policy)(service,tool,args)
+        def run(now):
+            with patch.object(transport,"CONTROL",control), patch.object(transport,"_Lane",Lane), \
+                 patch.object(transport,"_Broker",Lane), transport.Transport(p) as inbox:
+                return sweep(c.root,registry,c.projects.__getitem__,inbox,inbox.for_job,c.directory,
+                             now=now,trace=c.traces.append)
+        self.assertEqual(run(10)["stages"].get("review"),1)
+        self.assertIsNone(p.sent)
+        race=False
+        control.write_text(original)
+        run(311)
+        self.assertIsNone(p.sent)
+        db=sqlite3.connect(c.root/"managed.db")
+        self.addCleanup(db.close)
+        intent,=db.execute("SELECT intent FROM writes WHERE job_id=?",(p.key,)).fetchone()
+        db.execute("CREATE TABLE verified_unsent(job_id PRIMARY KEY,intent_sha256,binding_sha256,reason,evidence,consumed_at)")
+        db.execute("INSERT INTO verified_unsent VALUES(?,?,?,?,?,NULL)",(p.key,hashlib.sha256(intent.encode()).hexdigest(),
+                   digest(read_binding(c.directory,p.key)),"pre_transport_cutover_changed","isolated"))
+        db.commit()
+        self.assertEqual(run(612)["stages"].get("delivered"),1,c.traces)
+        self.assertTrue(db.execute("SELECT consumed_at FROM verified_unsent").fetchone()[0])
+        self.assertEqual(json.loads(intent)["args"],p.sent)
+        c.sign(p)
+        p.comments[-1]["content"]=p.comments[-1]["content"].replace("验收决定",STANDARD_ACTION)
+        self.assertEqual(run(913)["stages"].get("matched"),1,c.traces)
+        self.assertEqual((len(p.native_requests),len(p.mailbox_reports)),(1,1))
     def setUp(self):
         c = self.c = Scenario(self.enterContext(TemporaryDirectory()))
         p = self.p = c.a
@@ -36,6 +95,22 @@ class StandardCutover(unittest.TestCase):
         p.job = lambda key: dict(job(key),created_at=self.created)
         c.jobs = {p.key:p,c.b.key:c.b}
         c.b.policy["mode"]="observe"
+
+    def test_quiet_receipt_preserves_delivery_and_one_report(self):
+        c, p = self.c, self.p
+        self.assertEqual(c.run(10)["stages"].get("delivered"), 1)
+        self.assertTrue(p.comments[-1]["content"].startswith("[@审计接手人]"))
+        template = p.sent["content"].splitlines()[-1]
+        self.assertTrue(template.startswith("/note audit-handoff-accepted "))
+        c.sign(p)
+        p.comments[-1]["content"] = template.replace("请填写实际下一步", "负责人沿原入口办理")
+        p.history[0]["status"] = "running"
+        c.run(311)
+        self.assertFalse(p.mailbox_reports)
+        p.history[0]["status"] = "completed"
+        self.assertEqual(c.run(612)["stages"].get("matched"), 1, c.traces)
+        self.assertEqual(c.run(90000)["stages"].get("matched"), 1, c.traces)
+        self.assertEqual((len(p.native_requests), len(p.mailbox_reports)), (1, 1))
 
     def test_no_per_item_configuration_or_replay(self):
         c,p = self.c,self.p
@@ -79,8 +154,6 @@ class StandardCutover(unittest.TestCase):
         from test_t5_intake_standard import StandardIntakeTests, PARENT, PROJECT
         fixture = StandardIntakeTests()
         fixture.setUp()
-        fixture.enrollment["standard"] = self.p.policy["standard"]
-        enrollment = {PROJECT:fixture.enrollment}
         issue = dict(fixture.issue,identifier="DEV-9",status="in_progress")
         rows = fixture.thread["comments"]
         for row in rows:
@@ -88,13 +161,20 @@ class StandardCutover(unittest.TestCase):
             row["created_at"]="2026-12-09T03:01:00Z"
 
         def read(workspace,*args):
-            self.assertEqual(workspace,issue["workspace_id"])
+            self.assertEqual(workspace, None if args[:2] == ("issue", "get") else issue["workspace_id"])
             return {"issue get":issue, "project get":fixture.project,
                     "issue comment":rows}[" ".join(args[:2])]
 
-        self.assertEqual(prepare_card(enrollment,"DEV-9",fixture.request,read=read),fixture.draft)
-        result = prepare_card(enrollment,"DEV-9",parent=PARENT,read=read)
+        async def decisions(name, args):
+            self.assertEqual(name, "get_t5_enrollment")
+            self.assertEqual(args, dict(project_id=PROJECT, workspace_id=issue["workspace_id"],
+                                        instance_id="tencent"))
+            return dict(fixture.enrollment, source="explicit")
+
+        self.assertEqual(asyncio.run(prepare_card("DEV-9",fixture.request,decisions=decisions,read=read)),
+                         fixture.draft)
+        result = asyncio.run(prepare_card("DEV-9",parent=PARENT,decisions=decisions,read=read))
         self.assertEqual(result["submit_job"]["job_id"],fixture.draft["job_id"])
         issue["status"]="done"
         with self.assertRaisesRegex(Unverified,"inactive_issue"):
-            prepare_card(enrollment,"DEV-9",parent=PARENT,read=read)
+            asyncio.run(prepare_card("DEV-9",parent=PARENT,decisions=decisions,read=read))

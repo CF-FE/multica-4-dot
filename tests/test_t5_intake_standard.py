@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from uuid import UUID
 
-from t5_handoff.intake import STANDARD_ACTION, prepare_standard, validate_standard_scope
+from t5_handoff.intake import STANDARD_ACTION, prepare_standard, validate_standard_scope, workspace_delegation
 from t5_handoff.observe import Unverified, digest
 from t5_handoff.projects import resolve
 
@@ -20,7 +20,7 @@ class StandardIntakeTests(unittest.TestCase):
     def setUp(self):
         self.project = {"workspace_id": WORKSPACE, "project_id": PROJECT, "lead_id": LEAD,
                         "lead_type": "agent"}
-        self.issue = {"workspace_id": WORKSPACE, "project_id": PROJECT, "id": ISSUE}
+        self.issue = {"workspace_id": WORKSPACE, "project_id": PROJECT, "id": ISSUE, "status": "in_progress"}
         self.enrollment = {"project_id": PROJECT, "workspace_id": WORKSPACE,
                            "instance_id": "tencent", "recipient": "cloud-dot",
                            "issue_base_url": "http://multica.example:3000/work-space/issues",
@@ -45,19 +45,27 @@ class StandardIntakeTests(unittest.TestCase):
         return self.prepare(thread=evidence.get("thread", self.thread),
                             parent_id=evidence.get("parent_id", PARENT))
 
-    def test_standard_cli_uses_existing_directory_and_original_thread_two_phases(self):
+    def test_offline_intake_cli_only_previews_and_live_params_bind_the_original_thread(self):
         data = {"request": self.request, "enrollment": self.enrollment, "project": self.project,
                 "issue": self.issue}
 
-        def run():
-            outcome = subprocess.run([sys.executable, "-B", "-m", "t5_handoff.intake", "--standard"],
-                                     input=json.dumps(data), text=True, capture_output=True, check=True)
-            return json.loads(outcome.stdout)
-
-        self.assertEqual(run(), self.draft)
+        command = [sys.executable, "-B", "-m", "t5_handoff.intake"]
+        outcome = subprocess.run(command + ["--standard"], input=json.dumps(data),
+                                 text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(outcome.stdout), {"preview": True, **self.draft})
         data.update(thread=self.thread, parent_id=PARENT)
-        bound = run()
-        self.assertEqual(bound, self.bind())
+        outcome = subprocess.run(command + ["--standard"], input=json.dumps(data),
+                                 text=True, capture_output=True)
+        self.assertEqual(outcome.returncode, 2)
+        self.assertIn("standard_preview_only", outcome.stderr)
+        self.assertEqual(outcome.stdout, "")
+        bound = self.bind()
+        payload = bound["submit_job"]["payload"]
+        raw = dict(payload, project_id=PROJECT)
+        outcome = subprocess.run(command, input=json.dumps(raw), text=True, capture_output=True)
+        self.assertEqual(outcome.returncode, 2)
+        self.assertIn("standard_live_entry_required", outcome.stderr)
+        self.assertEqual(outcome.stdout, "")
         self.assertEqual(bound["open_approval_request"], {
             "project_id": PROJECT,
             "request_id": self.draft["request_id"],
@@ -67,7 +75,6 @@ class StandardIntakeTests(unittest.TestCase):
         submitted = bound["submit_job"]
         self.assertEqual(submitted["job_id"], "t5-" + digest([PROJECT, self.draft["request_id"]]))
         self.assertTrue(self.draft["request_id"].startswith("t5-standard-"))
-        payload = submitted["payload"]
         self.assertEqual((payload["action"], payload["version"], payload["endpoint"]),
                          (STANDARD_ACTION, self.request["version"], "accepted"))
         self.assertEqual(payload["target"], {
@@ -176,6 +183,27 @@ class StandardIntakeTests(unittest.TestCase):
         self.enrollment["actions"] = {"t5-receipt-check": {}}
         with self.assertRaisesRegex(Unverified, "standard_enrollment"):
             self.prepare()
+
+    def test_workspace_delegation_keeps_old_projection_and_checks_the_actual_anchor_time(self):
+        self.enrollment["source"] = "workspace"
+        self.assertIsNone(workspace_delegation(self.enrollment))
+        old = self.bind()
+        self.enrollment.update(delegation_id="scope-generation-1", eligible_after="2026-12-09T04:00:00Z")
+        self.assertEqual(self.prepare(), self.draft)
+        parent = self.thread["comments"][1]
+        for value, code in ((None, "standard_origin_time_unverified"),
+                            ("2026-12-09T04:00:00", "standard_origin_time_unverified"),
+                            ("2026-12-09T12:00:00+08:00", "standard_before_eligibility")):
+            parent["created_at"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(Unverified, code):
+                self.bind()
+        parent["created_at"] = "2026-12-09T04:00:01+00:00"
+        self.assertEqual(self.bind(), old)
+        for value in (None, " naïve", "2026-12-09T04:00:00"):
+            with self.subTest(eligible_after=value), self.assertRaisesRegex(Unverified, "standard_enrollment_unverified"):
+                workspace_delegation(dict(self.enrollment, eligible_after=value))
+        with self.assertRaisesRegex(Unverified, "standard_enrollment_unverified"):
+            workspace_delegation(dict(self.enrollment, source="explicit"))
 
 
 if __name__ == "__main__":

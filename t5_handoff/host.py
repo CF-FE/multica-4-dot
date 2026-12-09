@@ -4,16 +4,73 @@ from contextlib import AsyncExitStack, asynccontextmanager
 import json
 import os
 from pathlib import Path
+import subprocess
 
 from decision_service.dot_poll import PollError, mcp_connection
 from decision_service.storage import digest
 
-from .intake import prepare_standard
+from .intake import (STANDARD_ACTION, STANDARD_REQUEST_PREFIX, prepare_live_standard, read_standard_enrollment,
+                     verify_standard_registration, workspace_delegation)
+from .observe import Unverified
 
 
-async def register_standard(decisions, mailbox, *, enrollment, project, issue, thread, parent_id):
+@asynccontextmanager
+async def registrar_connection():
+    """Reuse the project's existing Decision Service endpoint and registrar identity."""
+    url = os.environ.get("DECISION_SERVICE_URL", "").rstrip("/")
+    token = os.environ.get("DECISION_SERVICE_TOKEN", "")
+    if (not url or not token or not all(33 <= ord(char) <= 126 for char in token)):
+        raise PollError("registrar_credentials_unavailable")
+    endpoint = url if url.endswith("/mcp") else url + "/mcp"
+    body_error = None
+    try:
+        async with mcp_connection(endpoint, token, 30) as decisions:
+            try:
+                yield decisions
+            except Exception as error:
+                # Let the MCP task group close normally before passing the call error to the registrar.
+                body_error = error
+    except ExceptionGroup:
+        if body_error is None:
+            raise PollError("registrar_connection_unavailable") from None
+    if body_error is not None:
+        raise body_error
+
+
+async def register_standard(decisions, mailbox, *, project, issue, thread, parent_id, read_origin=None):
     """Project registrar only. Resume from the original native parent after a lost ACK."""
-    params = prepare_standard(None, enrollment, project, issue, thread=thread, parent_id=parent_id)
+    if not isinstance(issue, dict) or not issue.get("status") or issue["status"] in ("done", "cancelled"):
+        raise PollError("inactive_issue")
+    if not isinstance(thread, dict):
+        raise PollError("standard_thread")
+
+    async def prepare():
+        try:
+            enrollment = await read_standard_enrollment(decisions, project_id=issue.get("project_id"),
+                                                        workspace_id=issue.get("workspace_id"),
+                                                        instance_id=thread.get("instance_id"))
+            authority = workspace_delegation(enrollment)
+            current_project, current_issue, current_thread = project, issue, thread
+            if authority is not None:
+                if read_origin is None:
+                    from .standard import read_current_origin
+                else:
+                    read_current_origin = read_origin
+                try:
+                    current_project, current_issue, current_thread = await read_current_origin(
+                        workspace_id=issue["workspace_id"], issue_id=issue["id"], parent_id=parent_id,
+                        instance_id=enrollment["instance_id"])
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                    raise PollError("standard_origin_unavailable") from None
+                if (not isinstance(current_issue, dict) or current_issue.get("id") != issue["id"]
+                        or not current_issue.get("status") or current_issue["status"] in ("done", "cancelled")):
+                    raise PollError("standard_origin_changed")
+            return await prepare_live_standard(None, enrollment, current_project, current_issue, decisions=decisions,
+                                               thread=current_thread, parent_id=parent_id)
+        except Unverified as exc:
+            raise PollError(str(exc)) from None
+
+    params, authority = await prepare()
     original = params["open_approval_request"]
     query = {k: original[k] for k in ("project_id", "request_id")}
     # Open is idempotent for the same frozen scope and returns a pending view
@@ -25,12 +82,22 @@ async def register_standard(decisions, mailbox, *, enrollment, project, issue, t
             raise
     receipt = await decisions("get_approval_request", query)
     job = params["submit_job"]
-    if (receipt.get("status") not in ("pending", "approved", "declined")
-            or receipt.get("opened_by") != job["payload"]["sender"]
-            or any(receipt.get(k) != value for k, value in original.items())):
-        raise PollError("approval_registration_mismatch")
     try:
-        return await submit_request(mailbox, job["job_id"], job["payload"])
+        frozen = verify_standard_registration(params, receipt, authority)
+        current, current_authority = await prepare()
+        if (current != params or (authority is None) != (current_authority is None)
+                or (authority is not None and current_authority[0] != authority[0])):
+            raise PollError("standard_enrollment_changed")
+        if current_authority is not None:
+            # The current project grant may still allow new work after a
+            # native eligibility change invalidates this particular request.
+            current_receipt = await decisions("get_approval_request", query)
+            if verify_standard_registration(current, current_receipt, current_authority) != frozen:
+                raise PollError("standard_enrollment_changed")
+    except Unverified as exc:
+        raise PollError(str(exc)) from None
+    try:
+        return await _submit_request(mailbox, job["job_id"], job["payload"])
     except (TimeoutError, PollError) as exc:
         if isinstance(exc, PollError) and str(exc) != "mcp_call_unconfirmed":
             raise
@@ -42,6 +109,13 @@ async def register_standard(decisions, mailbox, *, enrollment, project, issue, t
 
 async def submit_request(mailbox, job_id, payload):
     """Project-side operation. Reusing the original job ID and body is required."""
+    if (payload.get("action") == STANDARD_ACTION
+            or str(payload.get("request_id", "")).startswith(STANDARD_REQUEST_PREFIX)):
+        raise PollError("standard_live_entry_required")
+    return await _submit_request(mailbox, job_id, payload)
+
+
+async def _submit_request(mailbox, job_id, payload):
     expected = digest(payload)
     args = {"job_id": job_id, "payload": payload, "payload_hash": expected}
     await mailbox("submit_job", args)
