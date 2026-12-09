@@ -1,0 +1,24 @@
+[Unit]
+Description=T5 receipt reconciliation and gated handoff
+After=network-online.target decision-service.service task-mailbox.service multica-backend.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/t5-handoff/current/run.py
+StateDirectory=t5-handoff t5-oauth
+RuntimeDirectory=t5-reconciliation
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=420
+NoNewPrivileges=yes
+ProtectSystem=strict
+# SQLite WAL sidecars must be available even for mode=ro. Keep the main file read-only.
+ReadWritePaths=/var/lib/decision-service /var/lib/t5-routing
+ReadOnlyPaths=/var/lib/decision-service/decision.sqlite3
+BindReadOnlyPaths=/run/credentials/decision-service.service/approval-multica-project-read:/run/t5-native-read
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=CAP_CHOWN CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH
+LimitCORE=0

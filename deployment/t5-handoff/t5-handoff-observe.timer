@@ -1,0 +1,8 @@
+[Unit]
+Description=Check T5 evidence every five minutes
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=5min
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
