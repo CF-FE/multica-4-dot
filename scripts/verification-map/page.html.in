@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$title</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f1;color:#1b2928;font:16px/1.6 "DM Sans","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1536px;margin:auto;padding:clamp(20px,4vw,64px)}
+header{border-top:5px solid #164e48;padding:24px 0 20px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:clamp(30px,4vw,54px);letter-spacing:-.045em;line-height:1.2;margin:.15em 0}
+header p,footer p{margin:0}header .scope{color:#16584c;font-weight:650}
+.meta{font-size:14px;color:#455653}.meta a{font-family:"IBM Plex Mono",monospace}
+a{color:#155953;text-underline-offset:.18em}a:hover{color:#082e2b}a:focus-visible{outline:3px solid #23776f;outline-offset:3px}
+table{width:100%;border-spacing:0;table-layout:fixed;border:1px solid #bdc8bf;background:#fff}
+thead th{background:#213d39;color:#fff;text-align:left;padding:12px 16px;font-size:16px}
+thead th:first-child{width:13%}tbody th{background:#e9eee6;text-align:left;padding:16px;vertical-align:top}
+td{vertical-align:top;padding:16px;border-left:1px solid #d2dad2}tbody tr+tr>*{border-top:1px solid #c9d2c8}
+td p{margin:.3em 0 .7em;color:#465351;font-size:14px}td a{font-size:13px}
+h3{font-size:17px;line-height:1.45;margin:.35em 0 0}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#36594e}
+.status::before{content:"";width:9px;height:9px;background:currentColor;border-radius:50%}
+.historical{color:#385780}.replay{color:#735488}.observed{color:#775022}.open{color:#775022}.open::before{background:transparent;border:1.5px solid}
+.stage{display:none}caption{text-align:left;font-size:14px;padding:10px 0;color:#495651}
+footer{margin-top:17px;color:#485955;font-size:13px}footer a{margin-right:8px}
+@media(max-width:760px){
+ table,tbody,tr,td,tbody th{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}tbody th{grid-column:1/-1;padding:8px 14px}td{border:1px solid #e3e8e0;padding:12px}
+ .stage{display:block;font-size:12px;color:#57615e}main{padding:16px}header{padding:14px 0}.meta{font-size:12px}
+}
+@media(max-width:380px){tr{grid-template-columns:1fr}}
+@media print{@page{size:A3 landscape;margin:8mm}main{max-width:none;padding:0}body{background:white}tr{break-inside:avoid}}
+</style></head>
+<body><main><header><div><p class="scope">$scope</p><h1>$title</h1></div>
+<p class="meta">证据截至 <time>$cutoff</time><br>实现版本 $revision</p></header>
+<table><caption>按任务环节查看每一层验证的结论。格内链接打开对应的测试、原卡或回执。</caption>
+<thead><tr><th scope="col">验证层</th>$columns</tr></thead><tbody>$rows</tbody></table>
+<footer><p>$adr · 原卡回执需具备对应工作区访问权限。</p></footer></main></body></html>

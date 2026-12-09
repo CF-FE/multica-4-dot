@@ -1,0 +1,181 @@
+{
+  "title": "Multica 协作验证地图",
+  "scope": "ADR-009 · 原卡接续",
+  "cutoff": "2026-12-08 18:04:34 北京时间",
+  "revision": "7042c06",
+  "revision_url": "https://github.com/CF-FE/multica-4-dot/commit/7042c0625840e0b6d2bf61940d333b89725918c8",
+  "columns": [
+    "原卡与授权",
+    "接续与派工",
+    "判断与反馈",
+    "验收与交付"
+  ],
+  "sources": {
+    "adr": [
+      "ADR-009",
+      "https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/docs/decisions/009-native-continuation-and-shadow-checkpoint.md"
+    ],
+    "preview": [
+      "接续回归测试",
+      "https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_continuation_preview.py"
+    ],
+    "raw": [
+      "裸调回归测试",
+      "https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_raw_judge.py"
+    ],
+    "p004": [
+      "P004 采用索引",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2465f-418e-7c02-bd08-5e1f4aba1e82"
+    ],
+    "replay": [
+      "历史复验记录",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25512-bd53-7811-aae3-2408b7ae41ec"
+    ],
+    "receipt": [
+      "CLOU-154 发起者核收",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-154#comment-01a254fe-a19d-77ce-a8b4-f23f29af26d8"
+    ],
+    "judge": [
+      "CLOU-155 岗位回执",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-155#comment-01a254fc-702c-7cf9-8793-d3061280b255"
+    ],
+    "role": [
+      "CLOU-156 首岗验收",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25513-5e79-78c7-8c9e-8d81571ed9c9"
+    ],
+    "watch": [
+      "CLOU-156 观察结案",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25503-46e0-7a9e-a148-9a01933d7277"
+    ],
+    "review": [
+      "独立复核回件",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25505-d154-7268-b086-e40cc44987a3"
+    ],
+    "cl48": [
+      "CLOU-48 历史原账",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-48#comment-01a1fc59-7e71-7ecc-bebd-e898d0b51950"
+    ],
+    "mail": [
+      "CLOU-20 回传记录",
+      "http://10.207.56.3:3000/cloud-work/issues/CLOU-20#comment-01a1f718-6668-7153-bd03-92529328b8d8"
+    ]
+  },
+  "rows": [
+    {
+      "name": "组件回归",
+      "cells": [
+        {
+          "status": "已验证",
+          "title": "旧委托的当前授权",
+          "detail": "承办人或范围改变时，只暂停受影响项。",
+          "source": "preview"
+        },
+        {
+          "status": "已验证",
+          "title": "同一快照推导下一步",
+          "detail": "已采用、在途和缺项可分别给出动作。",
+          "source": "preview"
+        },
+        {
+          "status": "已验证",
+          "title": "一次有界裸调",
+          "detail": "检查隔离输入、预算和失败分支。",
+          "source": "raw"
+        },
+        {
+          "status": "已验证",
+          "title": "齐件后交验",
+          "detail": "回执与在途冲突时，先对账再交验。",
+          "source": "preview"
+        }
+      ]
+    },
+    {
+      "name": "历史原件与回放",
+      "cells": [
+        {
+          "status": "历史实测",
+          "title": "沿原号回传",
+          "detail": "CLOU-20 按既有请求发布一份 v1 结果。",
+          "source": "mail"
+        },
+        {
+          "status": "回放推断",
+          "title": "中断后跟原登记",
+          "detail": "P004 未入账时跟原号，已采用时检查余下 12 槽。",
+          "source": "replay"
+        },
+        {
+          "status": "历史实测",
+          "title": "读回两项反馈",
+          "detail": "CLOU-48 的采用与结果回执各落账一次。",
+          "source": "cl48"
+        },
+        {
+          "status": "历史实测",
+          "title": "复用原 WAV",
+          "detail": "P004 入账从 40/53 到 41/53，本次没有重录。",
+          "source": "p004"
+        }
+      ]
+    },
+    {
+      "name": "生产验收",
+      "cells": [
+        {
+          "status": "已验证",
+          "title": "首岗有效身份",
+          "detail": "Kimi 在新 Run 读到岗位授权并沿原身份读回决定。",
+          "source": "role"
+        },
+        {
+          "status": "已验证",
+          "title": "两端加载预览",
+          "detail": "Mac 跑历史导出，Windows 跑本卡交接快照。",
+          "source": "receipt"
+        },
+        {
+          "status": "已验证",
+          "title": "同一裸调回执",
+          "detail": "开发与质量分别领取，领取时新增模型请求为零。",
+          "source": "judge"
+        },
+        {
+          "status": "已验证",
+          "title": "下游核收范围",
+          "detail": "发起者在原卡接受本次开发与质量回件。",
+          "source": "receipt"
+        }
+      ]
+    },
+    {
+      "name": "实际维护与业务收益",
+      "cells": [
+        {
+          "status": "单例观察",
+          "title": "发起者复用原件",
+          "detail": "同一份基线从父评论进入独审，观察窗口内重建 0 次。",
+          "source": "watch"
+        },
+        {
+          "status": "单例观察",
+          "title": "40 秒交给下一手",
+          "detail": "独审 Run 同秒启动；检查点额外避免重建 0 次。",
+          "source": "watch"
+        },
+        {
+          "status": "单例观察",
+          "title": "独审提出三处回补",
+          "detail": "这些修改属于必要复核；总体返工降幅待观察。",
+          "source": "review"
+        },
+        {
+          "status": "待取证",
+          "title": "同类任务交付耗时",
+          "detail": "截至本图快照，缺少可比较的自然任务批次。",
+          "source": "watch"
+        }
+      ]
+    }
+  ]
+}

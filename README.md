@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [Multica 协作验证地图](scripts/verification-map/dist/index.html) | 在浏览器中打开静态 HTML，按任务环节查看验证范围和证据。[维护说明](scripts/verification-map/README.md) · [Squad 参考图](https://kejun.github.io/squad-verification-map/) |
 | [ADR-009 多 Agent 协作](docs/decisions/009-native-continuation-and-shadow-checkpoint.md) · [接续预览部署](deployment/continuation-preview/README.md) | 原生接续、两队派工与独立检查点的取舍、验收和回退。配套方案和演练材料在本地 `docs/v2/`。 |
 | [项目交付与解阻方案图解](docs/share-doc/README.md) | 一张总图看架构与交付全程，一张详图看遇阻后由谁续办，附隔离验收证据。 |
 | [小队专精建设指引](docs/squad-specialization.md) | 建队指令模板、两队取舍实例、首单验证与原卡回填。 |

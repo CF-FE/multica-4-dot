@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multica 协作验证地图</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f1;color:#1b2928;font:16px/1.6 "DM Sans","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1536px;margin:auto;padding:clamp(20px,4vw,64px)}
+header{border-top:5px solid #164e48;padding:24px 0 20px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:clamp(30px,4vw,54px);letter-spacing:-.045em;line-height:1.2;margin:.15em 0}
+header p,footer p{margin:0}header .scope{color:#16584c;font-weight:650}
+.meta{font-size:14px;color:#455653}.meta a{font-family:"IBM Plex Mono",monospace}
+a{color:#155953;text-underline-offset:.18em}a:hover{color:#082e2b}a:focus-visible{outline:3px solid #23776f;outline-offset:3px}
+table{width:100%;border-spacing:0;table-layout:fixed;border:1px solid #bdc8bf;background:#fff}
+thead th{background:#213d39;color:#fff;text-align:left;padding:12px 16px;font-size:16px}
+thead th:first-child{width:13%}tbody th{background:#e9eee6;text-align:left;padding:16px;vertical-align:top}
+td{vertical-align:top;padding:16px;border-left:1px solid #d2dad2}tbody tr+tr>*{border-top:1px solid #c9d2c8}
+td p{margin:.3em 0 .7em;color:#465351;font-size:14px}td a{font-size:13px}
+h3{font-size:17px;line-height:1.45;margin:.35em 0 0}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#36594e}
+.status::before{content:"";width:9px;height:9px;background:currentColor;border-radius:50%}
+.historical{color:#385780}.replay{color:#735488}.observed{color:#775022}.open{color:#775022}.open::before{background:transparent;border:1.5px solid}
+.stage{display:none}caption{text-align:left;font-size:14px;padding:10px 0;color:#495651}
+footer{margin-top:17px;color:#485955;font-size:13px}footer a{margin-right:8px}
+@media(max-width:760px){
+ table,tbody,tr,td,tbody th{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}tbody th{grid-column:1/-1;padding:8px 14px}td{border:1px solid #e3e8e0;padding:12px}
+ .stage{display:block;font-size:12px;color:#57615e}main{padding:16px}header{padding:14px 0}.meta{font-size:12px}
+}
+@media(max-width:380px){tr{grid-template-columns:1fr}}
+@media print{@page{size:A3 landscape;margin:8mm}main{max-width:none;padding:0}body{background:white}tr{break-inside:avoid}}
+</style></head>
+<body><main><header><div><p class="scope">ADR-009 · 原卡接续</p><h1>Multica 协作验证地图</h1></div>
+<p class="meta">证据截至 <time>2026-12-08 18:04:34 北京时间</time><br>实现版本 <a href="https://github.com/CF-FE/multica-4-dot/commit/7042c0625840e0b6d2bf61940d333b89725918c8">7042c06</a></p></header>
+<table><caption>按任务环节查看每一层验证的结论。格内链接打开对应的测试、原卡或回执。</caption>
+<thead><tr><th scope="col">验证层</th><th scope="col">原卡与授权</th><th scope="col">接续与派工</th><th scope="col">判断与反馈</th><th scope="col">验收与交付</th></tr></thead><tbody><tr><th scope="row">组件回归</th><td><span class="stage">原卡与授权</span><span class="status verified">已验证</span><h3>旧委托的当前授权</h3><p>承办人或范围改变时，只暂停受影响项。</p><a href="https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_continuation_preview.py">接续回归测试</a></td><td><span class="stage">接续与派工</span><span class="status verified">已验证</span><h3>同一快照推导下一步</h3><p>已采用、在途和缺项可分别给出动作。</p><a href="https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_continuation_preview.py">接续回归测试</a></td><td><span class="stage">判断与反馈</span><span class="status verified">已验证</span><h3>一次有界裸调</h3><p>检查隔离输入、预算和失败分支。</p><a href="https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_raw_judge.py">裸调回归测试</a></td><td><span class="stage">验收与交付</span><span class="status verified">已验证</span><h3>齐件后交验</h3><p>回执与在途冲突时，先对账再交验。</p><a href="https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/tests/test_continuation_preview.py">接续回归测试</a></td></tr>
+<tr><th scope="row">历史原件与回放</th><td><span class="stage">原卡与授权</span><span class="status historical">历史实测</span><h3>沿原号回传</h3><p>CLOU-20 按既有请求发布一份 v1 结果。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-20#comment-01a1f718-6668-7153-bd03-92529328b8d8">CLOU-20 回传记录</a></td><td><span class="stage">接续与派工</span><span class="status replay">回放推断</span><h3>中断后跟原登记</h3><p>P004 未入账时跟原号，已采用时检查余下 12 槽。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25512-bd53-7811-aae3-2408b7ae41ec">历史复验记录</a></td><td><span class="stage">判断与反馈</span><span class="status historical">历史实测</span><h3>读回两项反馈</h3><p>CLOU-48 的采用与结果回执各落账一次。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-48#comment-01a1fc59-7e71-7ecc-bebd-e898d0b51950">CLOU-48 历史原账</a></td><td><span class="stage">验收与交付</span><span class="status historical">历史实测</span><h3>复用原 WAV</h3><p>P004 入账从 40/53 到 41/53，本次没有重录。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2465f-418e-7c02-bd08-5e1f4aba1e82">P004 采用索引</a></td></tr>
+<tr><th scope="row">生产验收</th><td><span class="stage">原卡与授权</span><span class="status verified">已验证</span><h3>首岗有效身份</h3><p>Kimi 在新 Run 读到岗位授权并沿原身份读回决定。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25513-5e79-78c7-8c9e-8d81571ed9c9">CLOU-156 首岗验收</a></td><td><span class="stage">接续与派工</span><span class="status verified">已验证</span><h3>两端加载预览</h3><p>Mac 跑历史导出，Windows 跑本卡交接快照。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-154#comment-01a254fe-a19d-77ce-a8b4-f23f29af26d8">CLOU-154 发起者核收</a></td><td><span class="stage">判断与反馈</span><span class="status verified">已验证</span><h3>同一裸调回执</h3><p>开发与质量分别领取，领取时新增模型请求为零。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-155#comment-01a254fc-702c-7cf9-8793-d3061280b255">CLOU-155 岗位回执</a></td><td><span class="stage">验收与交付</span><span class="status verified">已验证</span><h3>下游核收范围</h3><p>发起者在原卡接受本次开发与质量回件。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-154#comment-01a254fe-a19d-77ce-a8b4-f23f29af26d8">CLOU-154 发起者核收</a></td></tr>
+<tr><th scope="row">实际维护与业务收益</th><td><span class="stage">原卡与授权</span><span class="status observed">单例观察</span><h3>发起者复用原件</h3><p>同一份基线从父评论进入独审，观察窗口内重建 0 次。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25503-46e0-7a9e-a148-9a01933d7277">CLOU-156 观察结案</a></td><td><span class="stage">接续与派工</span><span class="status observed">单例观察</span><h3>40 秒交给下一手</h3><p>独审 Run 同秒启动；检查点额外避免重建 0 次。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25503-46e0-7a9e-a148-9a01933d7277">CLOU-156 观察结案</a></td><td><span class="stage">判断与反馈</span><span class="status observed">单例观察</span><h3>独审提出三处回补</h3><p>这些修改属于必要复核；总体返工降幅待观察。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25505-d154-7268-b086-e40cc44987a3">独立复核回件</a></td><td><span class="stage">验收与交付</span><span class="status open">待取证</span><h3>同类任务交付耗时</h3><p>截至本图快照，缺少可比较的自然任务批次。</p><a href="http://10.207.56.3:3000/cloud-work/issues/CLOU-156#comment-01a25503-46e0-7a9e-a148-9a01933d7277">CLOU-156 观察结案</a></td></tr></tbody></table>
+<footer><p><a href="https://github.com/CF-FE/multica-4-dot/blob/7042c0625840e0b6d2bf61940d333b89725918c8/docs/decisions/009-native-continuation-and-shadow-checkpoint.md">ADR-009</a> · 原卡回执需具备对应工作区访问权限。</p></footer></main></body></html>
