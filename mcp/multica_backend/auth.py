@@ -6,11 +6,12 @@ import logging
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastmcp.server.auth.providers.github import GitHubProvider
+from joserfc.errors import JoseError
 from key_value.aio.stores.filetree import (
     FileTreeStore,
     FileTreeV1CollectionSanitizationStrategy,
@@ -32,6 +33,7 @@ ALLOWED_SCOPES = frozenset({"read", "write"})
 class Caller:
     principal: str
     scopes: frozenset[str]
+    oauth_client_id: str | None = None
 
 
 class AuthError(Exception):
@@ -251,4 +253,10 @@ class GitHubOAuth:
         caller = self.principals.get(token.subject)
         if caller is None:
             raise AuthError(403, "forbidden_scope")
-        return caller
+        # GitHub's verified AccessToken.client_id is its upstream user ID.
+        # The resource issuer binds the MCP OAuth client to the signed bearer.
+        try:
+            client_id = self.provider.jwt_issuer.verify_token(bearer).get("client_id")
+        except JoseError:
+            raise AuthError(401, "unauthenticated") from None
+        return replace(caller, oauth_client_id=client_id if isinstance(client_id, str) else None)

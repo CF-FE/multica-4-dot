@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import sqlite3
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -19,13 +20,26 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .auth import AuthError, GitHubOAuth
-from .gateway import TOOL_CATALOG, Gateway
+from .gateway import TOOL_CATALOG, Gateway, GatewayError
+from .t5_reply_fence import T5ReplyFence
+from .t5_routing import T5Routing, pending_replies
 
 logger = logging.getLogger(__name__)
 
 
-def build_app(gateway, tool_catalog, oauth):
+def build_app(gateway, tool_catalog, oauth, *, t5_reply_fence=None, t5_routing=None):
     """Bind the tool gateway and an identity verifier to the MCP transport."""
+    if t5_routing is not None:
+        if t5_reply_fence is None:
+            raise ValueError("dynamic T5 routing requires the existing Worker OAuth policy")
+        tool_catalog = [*tool_catalog, {
+            "name": "get_t5_binding", "description": "Read the host's T5 binding and unresolved native reply counts.",
+            "readOnly": True, "inputSchema": {
+                "type": "object", "properties": {"job_id": {
+                    "type": "string", "pattern": "^t5-[A-Za-z0-9._:-]{1,125}$"}},
+                "required": ["job_id"], "additionalProperties": False,
+            },
+        }]
     tools = {}
     scopes = {}
     for record in tool_catalog:
@@ -52,9 +66,55 @@ def build_app(gateway, tool_catalog, oauth):
             isError="error" in result,
         )
 
+    def dispatch(caller, action, arguments, required):
+        writer_rejected = {"error": {"code": "t5_reply_writer_rejected"}}
+        if t5_routing is not None and action in {"reply_issue_thread", "get_t5_binding"}:
+            try:
+                with t5_routing.read(t5_reply_fence) as records:
+                    if action == "get_t5_binding":
+                        if caller.principal != t5_reply_fence.principal:
+                            return {"error": {"code": "scope_unavailable"}}
+                        binding = next((item for item in records if item.data["job_id"] == arguments.get("job_id")), None)
+                        if binding is None:
+                            return {"error": {"code": "t5_binding_not_found"}}
+                        configured, workspace = gateway._scope(caller.principal, binding.data["instance_id"],
+                                                               binding.data["workspace_id"])
+                        if ((binding.data["project_id"] not in workspace.audit_thread_projects
+                             and not t5_routing.is_pilot(binding))
+                                or "reply_issue_thread" not in configured.enabled_writes):
+                            return {"error": {"code": "scope_unavailable"}}
+                        return {"t5_binding": binding.receipt(),
+                                "unresolved": pending_replies(gateway.state_dir, binding)}
+                    binding = next((item for item in records if item.guards(arguments)), None)
+                    if binding is not None:
+                        if not binding.allows(t5_reply_fence, caller, arguments):
+                            return writer_rejected
+                        is_pilot = t5_routing.is_pilot(binding)
+                        if is_pilot and binding.data["mode"] != "managed":
+                            return writer_rejected
+                        if any(pending_replies(gateway.state_dir, binding).values()):
+                            return {"error": {"code": "t5_reply_pending_reconciliation"}}
+                        return gateway.call(caller.principal, action, arguments, t5_binding=binding,
+                                            allow_pilot_scope=is_pilot)
+                    elif not t5_reply_fence.allows(caller, action, arguments, write=True):
+                        return writer_rejected
+                    # Keep the registry lock through the action claim, native attempt and receipt.
+                    return gateway.call(caller.principal, action, arguments)
+            except GatewayError:
+                return {"error": {"code": "scope_unavailable"}}
+            except (OSError, ValueError, sqlite3.Error):
+                return {"error": {"code": "t5_routing_unavailable"}}
+        if t5_reply_fence is not None and not t5_reply_fence.allows(
+                caller, action, arguments, write=required == "write"):
+            return writer_rejected
+        return gateway.call(caller.principal, action, arguments)
+
     async def list_tools(context, _parameters):
         caller = caller_for(context)
         visible = [tool for name, tool in tools.items() if caller and scopes[name] in caller.scopes]
+        if caller and t5_reply_fence is not None and t5_reply_fence.is_client(caller):
+            visible = [tool for tool in visible if scopes[tool.name] == "read"
+                       or (tool.name == "reply_issue_thread" and t5_reply_fence.is_writer(caller))]
         return ListToolsResult(tools=visible)
 
     async def call_tool(context, parameters):
@@ -66,8 +126,12 @@ def build_app(gateway, tool_catalog, oauth):
             return tool_result({"error": {"code": "unknown_tool"}})
         if required not in caller.scopes:
             return tool_result({"error": {"code": "forbidden_scope"}})
+        arguments = parameters.arguments or {}
         try:
-            result = await run_in_threadpool(gateway.call, caller.principal, parameters.name, parameters.arguments or {})
+            result = await run_in_threadpool(dispatch, caller, parameters.name, arguments, required)
+            if (parameters.name == "list_instances" and "error" not in result
+                    and t5_reply_fence is not None and t5_reply_fence.is_writer(caller)):
+                result = {**result, "t5_writer": True}
             return tool_result(result)
         except Exception as exc:
             logger.error("MCP tool %s failed (%s)", parameters.name, type(exc).__name__)
@@ -124,7 +188,8 @@ def build_app(gateway, tool_catalog, oauth):
 
 def create_app():
     oauth = GitHubOAuth.from_env()
-    return build_app(Gateway.from_env(), TOOL_CATALOG, oauth)
+    return build_app(Gateway.from_env(), TOOL_CATALOG, oauth, t5_reply_fence=T5ReplyFence.from_env(),
+                     t5_routing=T5Routing.from_env())
 
 
 def main():

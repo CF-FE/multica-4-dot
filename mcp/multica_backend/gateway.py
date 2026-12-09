@@ -18,6 +18,7 @@ from .multica_api import MulticaAPI, MulticaAPIError, _parse_origin
 from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
 from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
+from .t5_routing import Binding
 
 
 class GatewayError(ValueError):
@@ -266,9 +267,10 @@ class Gateway:
             view["follow_up"] = {"principal": principal, "next_check": "read_original_issue_and_coordinator_receipt"}
         return view
 
-    def call(self, principal: str, name: str, arguments: dict) -> dict:
+    def call(self, principal: str, name: str, arguments: dict, *, t5_binding=None, allow_pilot_scope=False) -> dict:
         try:
-            return self._call(principal, name, arguments)
+            return self._call(principal, name, arguments,
+                              t5_binding=t5_binding, allow_pilot_scope=allow_pilot_scope)
         except (GatewayError, NativeOperationError) as exc:
             return {"error": {"code": exc.code}}
         except (RequestConflict, ActionConflict):
@@ -280,13 +282,19 @@ class Gateway:
         except (MulticaAPIError, MailboxError) as exc:
             return {"error": {**exc.diagnostic(), "source": "task-mailbox" if isinstance(exc, MailboxError) else "multica"}}
 
-    def _call(self, principal: str, name: str, arguments: dict) -> dict:
+    def _call(self, principal: str, name: str, arguments: dict, *, t5_binding=None, allow_pilot_scope=False) -> dict:
         if not isinstance(principal, str) or not principal.strip():
             raise GatewayError("unauthenticated")
         if name not in _TOOLS:
             raise GatewayError("unknown_tool")
         if not _VALIDATORS[name].is_valid(arguments):
             raise GatewayError("invalid_arguments")
+        if (t5_binding is not None or allow_pilot_scope) and (
+                name != "reply_issue_thread" or not isinstance(t5_binding, Binding)
+                or t5_binding.data["mode"] not in ("managed", "returned")
+                or (allow_pilot_scope and t5_binding.data["mode"] != "managed")
+                or not t5_binding.matches(arguments)):
+            raise GatewayError("invalid_t5_binding")
         if name == "list_instances":
             return {"instances": [{"instance_id": key, "workspace_ids": sorted(inst.workspaces)}
                                   for key, inst in self.instances.items() if principal in inst.principals]}
@@ -308,7 +316,7 @@ class Gateway:
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None
         if name in {"read_issue_thread", "reply_issue_thread"}:
-            if project_id not in workspace.audit_thread_projects:
+            if project_id not in workspace.audit_thread_projects and not allow_pilot_scope:
                 raise GatewayError("scope_unavailable")
             if name == "reply_issue_thread":
                 args["request_id"] = str(UUID(args["request_id"]))
@@ -363,6 +371,8 @@ class Gateway:
                 return self._intake_view(principal, request, receipt, link, native)
             return self._mailbox().receipt(job_id=link["job_id"], version=args["version"])
         operations = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
+        if t5_binding is not None:
+            return operations.call(principal, name, args, require_reply_lead=True)
         return operations.call(principal, name, args)
 
     def recover(self, authorized_writers):

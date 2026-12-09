@@ -23,6 +23,15 @@ class ActionJournal:
                     PRIMARY KEY (principal, request_id)
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS native_reply_request_scopes (
+                    principal TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    issue_id TEXT NOT NULL,
+                    parent_id TEXT NOT NULL,
+                    PRIMARY KEY (principal, request_id)
+                )
+            """)
 
     def _connect(self):
         return sqlite3.connect(self._path, timeout=10)
@@ -47,7 +56,7 @@ class ActionJournal:
         with closing(self._connect()) as db:
             return self._get(db, principal, request_id, fingerprint)
 
-    def claim(self, principal, request_id, fingerprint):
+    def claim(self, principal, request_id, fingerprint, *, reply_scope=None):
         """Return None only to the winner after durably recording an unknown outcome."""
         with closing(self._connect()) as db, db:
             inserted = db.execute("""
@@ -55,6 +64,9 @@ class ActionJournal:
                 VALUES (?, ?, ?) ON CONFLICT (principal, request_id) DO NOTHING
             """, (principal, request_id, fingerprint)).rowcount
             if inserted:
+                if reply_scope is not None:
+                    db.execute("INSERT INTO native_reply_request_scopes VALUES (?, ?, ?, ?)",
+                               (principal, request_id, *reply_scope))
                 return None
             return self._get(db, principal, request_id, fingerprint)
 

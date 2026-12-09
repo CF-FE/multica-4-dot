@@ -476,7 +476,7 @@ class NativeOperations:
             raise NativeOperationError("restricted_run")
         return row
 
-    def call(self, principal: str, action: str, arguments: dict) -> dict:
+    def call(self, principal: str, action: str, arguments: dict, *, require_reply_lead=False) -> dict:
         if not isinstance(principal, str) or not principal.strip():
             raise NativeOperationError("invalid_principal")
         tool = _TOOLS_BY_NAME.get(action)
@@ -506,6 +506,9 @@ class NativeOperations:
             issue = self._issue(ws, project_id, issue_id)
             receipt_scope["issue_id"] = issue_id
         if action == "reply_issue_thread":
+            if require_reply_lead and (project.get("lead_type"), project.get("lead_id")) != (
+                    args["target_type"], args["target_id"]):
+                raise NativeOperationError("project_lead_changed")
             try:
                 return {**receipt_scope, "instance_id": self._instance_id, "action": action, "request_id": request_id,
                         **self._reply_thread(principal, request_id, fingerprint, args)}
@@ -644,7 +647,7 @@ class NativeOperations:
             if not any(row["id"] == parent and row["type"] == "comment" and row["deleted_at"] is None for row in rows):
                 raise NativeOperationError("thread_parent_unconfirmed")
             self._verify_actor(workspace_id, target_type, target_id)
-            previous = self._journal.claim(principal, request_id, fingerprint)
+            previous = self._journal.claim(principal, request_id, fingerprint, reply_scope=(issue_id, parent))
         if previous is not None:
             if previous["status"] == "confirmed":
                 return previous
