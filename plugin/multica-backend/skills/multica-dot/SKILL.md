@@ -26,6 +26,8 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 在已登记的项目中，用 `read_issue_thread` 核对原线程与原生作者。获准定向回件时用 `reply_issue_thread`，沿原线程、直接父评论、具名接收人及稳定请求 ID 核回执。实际是否启动 Run 另查原卡。
 
+核对原生记录时，按原评论 ID、时间与父子关系定位回件。置顶只影响展示顺序。若改用 v0.14.2 CLI 查历史，`issue list` 默认隐藏取消与其他 closed 类状态；需要这些记录时加 `--include-closed`，已掌握原卡 ID 则直接读取。[上游 v0.14.2 说明](https://github.com/multica-ai/multica/releases/tag/v0.14.2)
+
 ## 按原卡清单接续
 
 需要判断下一项或核收回件时，用 `get_issue(include_checklist=true)` 读取已核归属的原卡。清单为 `present` 时，从 `ready_item_ids` 找可办项，核主责、前置、下一步和依据。清单为 `missing` 或 `invalid`，或当前会话尚未发现该参数时，沿原卡和原线程核证，清单问题交项目负责人处理。
@@ -43,6 +45,7 @@ Run 结束、资源归还或回件后，由负责人按原项核收和更新，�
 - 核对已获准的工作区、文件夹、原件和拟修改范围。新建前查同目录、标题和来源，已有页面沿原 `doc_id` 修改。工作区成员可以阅读 Docs，私有任务资料须沿原有权限入口保管。
 - 用 `create_doc` 新建；局部改动优先用 `edit_doc` 提供只命中一处的原文；改标题或整页用 `update_doc` 传刚读回的 `base_revision`，保留其他作者的修改。移动文档用 `move_doc`；文件夹用 `create_doc_folder`、`rename_doc_folder`、`move_doc_folder`。根目录传 `null`。
 - 用 `list_doc_versions` 和 `get_doc_version` 核对历史版本，获得恢复授权时用 `restore_doc`，同时传目标 `version` 和当前 `base_revision`。用 `list_doc_comments`、`get_doc_comment` 查讨论，获准时用 `reply_doc_comment` 回复已存在的讨论。评论可能通知成员或触发 Agent，实际执行用 `list_doc_runs` 回查。开启、解决、重开或删除讨论以及永久删除文档和文件夹由有权成员在原生界面操作。
+- 在已启用该版本限制的 v0.14.2 实例中，Docs 正文上限为 65,536 个 Unicode 字符。超长旧件可读，缩短前走单人编辑，不再增长。遇到 `field_too_long` 时沿原件核长度和修订，只提交符合上限或旧件长度规则的获准编辑。[上游 Docs 写入限制](https://github.com/multica-ai/multica/pull/12116)
 - 写入重试沿相同 `request_id` 和参数。发生 `409` 先读回最新正文和修订再合并修改。响应未知时先读目录、正文、历史或原讨论确认实际结果。交付前读回实际位置、正文、修订和原件链接；沿原卡回报。
 
 ## 显式交办
@@ -51,6 +54,7 @@ Run 结束、资源归还或回件后，由负责人按原项核收和更新，�
 
 - 交办记录写明实例、工作区、项目、接收方 UUID，以及复用的原 Issue 或获准的新建意图。`dispatch_issue` 按工作区登记解析接收方，提供 `original_issue_id` 时只关联原卡。有关联信箱时核对原 `job_id`、信箱项目、摘要、回程、既有 Issue 关联及取消标记。每件明确一个派发者。
 - 派发前保存稳定 `request_id` 和本次指令范围。提交后读回原请求、实际 Issue 及 Run。丢响应或状态含糊时沿同一请求查原账本和原生对象。确认未收到、没有同动作在途且已有提醒授权时，由唯一派发者或已登记的提醒端沿原单提醒一次。查无具名承接时，将缺口交现任协调员，回收实际接手回执。[原请求与回程对账](references/reconciliation.md)
+- v0.14.2 中，Agent 发出的回复若所有 Agent／小队点名都被拒收，原生可按当前交接模式回到队长或客队队长。核本次目标和实际 Run 后再判断补交，已有在途沿原号跟进。[上游小队回复规则](https://github.com/multica-ai/multica/pull/12232)
 - 例行巡查按原回程收集与转交事实。已登记腾讯协调端的原卡可按原授权写同一检查点的静默交接，保留原请求及评论 ID，提醒由腾讯定时器发送。
 
 ## 回收结果与反馈

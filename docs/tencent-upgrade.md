@@ -303,6 +303,27 @@ done < "$backup_dir/old-image-refs.approved"
 
 ## 升级回执
 
+### 2026-12-09 v0.14.2 升级回执
+
+腾讯云 `/opt/multica` 已取得官方 tag `v0.14.2`，完整提交为 `f496e547c504969b17d565783910449a5c1535f5`。直连 GitHub 取件超时后，在 Vultr 从官方仓库取同一 tag，制作以原提交 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69` 为前置的增量 Git bundle。腾讯端验证传输 SHA-256、bundle 前置及目标标签后，按仓库属主身份 fetch。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.14.2)
+
+| 预拉镜像 | 官方 `linux/amd64` 配置摘要 | 本机回验 |
+|---|---|---|
+| `multica-backend:v0.14.2` | `sha256:9491c8b51aaf2ac5cf568f1c7401301dff1c78efed823c55e0323df541509ad1` | 配置摘要、16 层摘要及顺序、OCI 源码提交一致。 |
+| `multica-web:v0.14.2` | `sha256:72a9ae95bf0eeacc31cbfa60f92fc05be746b109d0735b784a48c89e88b8b55f` | 配置摘要、12 层摘要及顺序、OCI 源码提交一致。 |
+
+Mac 经原 Homebrew tap 更新，CLI 和 Daemon 均读回 `0.14.2`，原三条 runtime 重连。Windows 通过原生 runtime update 更新同一 Daemon，更新回执 `122310297e051aeea2736daadfc942ab` 完成，原六条 runtime 于北京时间 09:47:49 上报新版心跳。Windows 安装版本由升级回执核证，运行版本由服务端心跳核证。
+
+| 验收对象 | 读回结果 |
+|---|---|
+| 服务端和源码 | 原脚本通过在途检查，09:51:40 开始停旧应用，09:57:18 完成部署（北京时间）。前后端实际运行镜像均为 `v0.14.2`。随后检出已核实的目标提交，跟踪文件干净，工作目录保留原 EasyTier override。环回及 EasyTier 的 API readiness、Web 均成功。 |
+| 恢复与迁移 | PostgreSQL 备份在隔离库恢复成功，迁移记录由 786 增至 809，生产读回同为 809。隔离还原 4,636 份附件、合计 2,933,394,809 字节，逐文件 SHA-256 与原卷一致。生产 PostgreSQL 容器仍为 `18a0534c6d9e` 且健康，数据库卷和附件卷仍挂在原服务。 |
+| CLI／Daemon | 服务端切换后，09:58:12 的新心跳再次核到 Mac 三个、Windows 六个运行时全在线，均上报 `0.14.2`。 |
+| 后端 Skill 与 MCP | `cloud-work` 平台 Skill 原 ID 同步至 revision 27、版本 `0.14.2`。正文与六个参考文件逐字读回，七个启用挂载逐项核过。Vultr MCP 发行 `0.1.0-multica0142-49228c7e0386`，修正超限 Docs 的 HTTP 413 拒绝回执。构建测试 109 项与安装包隔离测试 25 项通过，生产覆盖项目、Issue、Run、Docs 读取。[MCP 部署回执](../deployment/multica-backend/README.md#2026-12-09-v0142-网关兼容回执) |
+| 云端插件 | 原私有插件发布 `1.0.2`，六个发行文件与原 App 绑定已读回。在本会话通过原 App 从新版腾讯服务读回三个项目、CLOU-154、十条 Run、指定终态 Run 及 Docs。新 G8 会话载入新版 Skill 的行为尚无单独取证。[插件回执](../plugin/README.md#2026-12-09--v0142-配套发行) |
+
+全部组件验收后，按公子授权逐项清理腾讯云本轮及历史的 11 个 Multica 升级、源码预备和演练备份目录，备份目录磁盘占用减少 5,931,073,536 字节。删除无容器引用的 `v0.14.0` 前后端镜像（两份镜像、四个标签）。清理后复查当前前后端、数据库健康和两卷，飞书备份与运维手册保留。本次升级备份及旧应用镜像已删除，现场不能再用该备份恢复升级前数据。
+
 ### 2026-12-03 升级回执
 
 北京时间 14:09，腾讯云 Multica 使用 `/opt/upgrade-multica.sh` 由 `v0.13.0` 切换到 `v0.14.0`。停服前在途 Run 为 0，`/opt/multica` 实读为官方 `v0.14.0` 提交 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69`。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.14.0)

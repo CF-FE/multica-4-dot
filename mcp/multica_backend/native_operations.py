@@ -541,7 +541,7 @@ class NativeOperations:
             receipt = verify(reply)
             result = {"status": "confirmed", "receipt": receipt}
         except NativeHTTPError as exc:
-            rejected = action in DOC_NATIVE_TOOLS and exc.http_status in {400, 401, 403, 404, 409, 422}
+            rejected = action in DOC_NATIVE_TOOLS and exc.http_status in {400, 401, 403, 404, 409, 413, 422}
             result = {"status": "rejected" if rejected else "unknown", "reason": exc.code}
             if exc.http_status is not None:
                 result["http_status"] = exc.http_status

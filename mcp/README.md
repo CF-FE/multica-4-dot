@@ -53,3 +53,5 @@ python3 -B -m unittest discover -s tests -q
 读取正文时沿 `next_offset` 续读，并核对各页修订一致。版本列表最多返回最近 500 个版本。讨论 Run 列表返回所有未结束项和最近 200 个已结束项。回复回执的 `reply_to_id` 为被回复的评论，`parent_id` 为讨论根。
 
 整篇更新和版本恢复前，读取当前 `revision` 作为 `base_revision`。遇到冲突时重新读回并合并。指定同一 `request_id` 可以读回同一项写入的回执。结果为 `unknown` 时，先通过查询核实实际状态。永久删除、发起讨论以及修改讨论状态使用 Multica 网页。参见 [Multica v0.14.0 工作区知识库](https://github.com/multica-ai/multica/blob/v0.14.0/apps/docs/content/docs/workspace-docs.zh.mdx)和 [API 路由](https://github.com/multica-ai/multica/blob/v0.14.0/server/cmd/server/router.go)。
+
+Multica v0.14.2 对 Docs 正文新增 65,536 个 Unicode 码点限制。实例明确返回 HTTP 413 时，MCP 记为 `rejected`，原因为 `content_too_large`。同号读回拒绝回执，调整文档内容后按新请求办理。[v0.14.2 CLI 与服务端差异](../skills/multica-backend/references/cli-v0.14.2.md)

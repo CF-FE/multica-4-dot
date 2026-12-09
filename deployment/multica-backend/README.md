@@ -13,7 +13,7 @@
 
 ## 现网速查
 
-腾讯实例已启用 9 项 Docs 写操作，工作区权限由 Multica 原生校验。Vultr 的 `current` 指向实际运行发行，主线构建的 `SOURCE-REVISION` 记录完整提交。[Docs 维护工具回执](#2026-12-03-docs-维护工具回执) · [Docs 读取工具回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
+腾讯实例已启用 9 项 Docs 写操作，工作区权限由 Multica 原生校验。Vultr 的 `current` 指向实际运行发行，主线构建的 `SOURCE-REVISION` 记录完整提交。[v0.14.2 兼容回执](#2026-12-09-v0142-网关兼容回执) · [Docs 维护工具回执](#2026-12-03-docs-维护工具回执) · [Docs 读取工具回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
 
 在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
@@ -364,3 +364,12 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 [独立复检](thread://01a233e9-152b-7840-9817-a3fc671acb94?hostId=local)读回修正版并复跑 103 项网关测试，确认子评论回执与历史查询范围两项关闭。复检会话仍发现 26 项工具。目标云端 Dot 待刷新后核对 41 项工具，并在首次获准的文档写入后读回同一页面的目录、修订号和正文。
 
 从 `main` 合入后重新构建时，将完整提交保存在发行目录的 `SOURCE-REVISION`，并将其纳入发行校验清单。按[现网速查](#现网速查)核对 Vultr 当前目录和实际提交。
+
+## 2026-12-09 v0.14.2 网关兼容回执
+
+北京时间 09:53:10，Vultr 从 `0.1.0-main-df1be3e7745c` 切至 `0.1.0-multica0142-49228c7e0386`。候选由本轮 v0.14.2 兼容源码快照生成，wheel SHA-256 为 `49228c7e038609bd5ee1e8add8b31ea34bc3d17ec6a245b582c4bfe014aada15`。安装路径下两份变更模块摘要均与该源码快照一致。
+
+- Multica Docs 超限 HTTP 413 返回 `rejected/content_too_large`，同号重放只读回拒绝，传输未知仍沿原号对账。工具及输入参数兼容旧调用。新发行构建中 MCP 109 项全过，Vultr 用候选 wheel 与回环 HTTP、独立 SQLite 再跑原生操作 25 项全过。
+- 备份目录 `/var/backups/multica-backend.C5QHCP6f` 保存切换前发行指针、配置及状态。两份备份 SQLite 独立解包后 `quick_check` 通过，与切换后的操作账 76 行和派发账 4 行逐项相同。回环健康、公网和回环 OAuth 元数据、未认证 401 挑战通过。原恢复 timer 维持停用。
+- 腾讯服务端切到 `v0.14.2` 后，现有云端 App 读回 3 个可见项目、CLOU-154 的 `done` 状态、指定 Run 的 `completed` 状态及 Docs 根目录。Mac CLI 实查全工作区默认 153 张卡，`--include-closed` 为 156 张，`--status cancelled` 恰好找到默认省去的 3 张。超限回执通过安装包的隔离用例验证。
+- `cloud-work` 同名 `multica-backend` Skill 沿原 ID 从 revision 23 更新至 27，正文版本 `0.14.2` 及六个参考文件逐字读回，7 个启用挂载保持一致。[v0.14.2 CLI 与服务端差异](../../skills/multica-backend/references/cli-v0.14.2.md)

@@ -13,7 +13,7 @@ from .multica_api import MulticaAPIError, _HTTP_CODES, _RESPONSE_LIMIT, _parse_o
 
 NativeHTTPError = MulticaAPIError
 _METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
-_ERROR_CODES = {**_HTTP_CODES, 400: "bad_request", 409: "conflict", 422: "unprocessable"}
+_ERROR_CODES = {**_HTTP_CODES, 400: "bad_request", 409: "conflict", 413: "content_too_large", 422: "unprocessable"}
 
 
 class NativeHTTP:

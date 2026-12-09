@@ -2,6 +2,8 @@
 
 网页或桌面端从侧栏打开 Docs，可新建文档或文件夹，用移动菜单调整位置，从历史记录比较版本。Agent 路径使用该 Run 注入的 CLI 和身份。以下示例按 Multica v0.14.0 核对，先用宿主的 `multica doc --help` 检查所需能力。Bash 命令按实际动作选用，文件名指本次准备的 UTF-8 Markdown。
 
+目标服务端为 v0.14.2 时，正文最多 65,536 个 Unicode 码点。超限写入返回 HTTP 413 `field_too_long`。历史长文仍可在原文档适度缩短或做等长编辑，直到回到限制内才恢复实时协作。整理超限内容时，先保留原来源，按主题拆分或缩短，再按新内容发起写入。[v0.14.2 CLI 差异](cli-v0.14.2.md)
+
 ```bash
 # WS_ID 来自 workspace list；核对实例和目标工作区再写入
 m=("${MULTICA_CLI_PATH:-multica}" --workspace-id "$WS_ID")

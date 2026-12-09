@@ -1,6 +1,6 @@
 # Multica 认证、查询与操作
 
-操作前核对目标 CLI 的 `multica version`、相关 `--help`、实际身份及服务端版本。本文的命令与接口按 Multica v0.14.0 核对。[部署与版本核对](cli-v0.14.0.md) · [v0.14.0 官方 CLI 手册](https://github.com/multica-ai/multica/blob/v0.14.0/CLI_AND_DAEMON.md)
+操作前核对目标 CLI 的 `multica version`、相关 `--help`、实际身份及服务端版本。基础命令与现网回执按 v0.14.0 核对，较新 CLI 和服务端行为见 [v0.14.2 差异](cli-v0.14.2.md)。[v0.14.0 现网基线](cli-v0.14.0.md) · [v0.14.2 官方 CLI 手册](https://github.com/multica-ai/multica/blob/f496e547c504969b17d565783910449a5c1535f5/CLI_AND_DAEMON.md)
 
 ## 选择调用身份
 

@@ -232,6 +232,22 @@ class NativeOperationsTests(unittest.TestCase):
             self.assertEqual(denied.exception.http_status, 403)
             self.assertEqual(len(bodies), 2)
 
+    def test_oversized_doc_rejection_is_recorded_without_repeating_the_write(self):
+        routes = {
+            ("POST", "/api/docs"): (413, {"code": "field_too_long", "field": "content",
+                                          "max_chars": 65536, "actual_chars": 65537, "error": HIDDEN}),
+            ("GET", "/api/docs/search?q=docs&limit=1"): {"docs": []},
+        }
+        with fixture(routes) as (adapter, calls, _):
+            api = adapter()
+            args = {"workspace_id": WS, "request_id": REQUEST, "title": "说明", "content": "界" * 65537}
+            result = api.call("dot", "create_doc", args)
+            self.assertEqual((result["status"], result["reason"], result["http_status"]),
+                             ("rejected", "content_too_large", 413))
+            self.assertEqual(api.call("dot", "create_doc", args), result)
+            self.assertEqual(len(writes(calls)), 1)
+            self.assertNotIn(HIDDEN, repr(result))
+
     def test_doc_tree_versions_and_reply_keep_native_document_scope(self):
         path = f"/api/docs/{OTHER}"
         page = {"id": OTHER, "workspace_id": WS, "folder_id": AGENT, "title": "说明", "revision": 7}

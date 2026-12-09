@@ -26,6 +26,12 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-09 · v0.14.2 配套发行
+
+原私有插件从 `1.0.1` 更新至 `1.0.2`。随包 `multica-dot` 已补充原评论定位、CLI 历史过滤、超长 Docs 与小队点名回退的操作说明。两份清单及 Skill 原文从服务读回，六个文件齐全，App 绑定及两份原有参考文件逐字节一致。插件工具和 OAuth 继续使用原有 App。[随包 Skill](multica-backend/skills/multica-dot/SKILL.md) · [上游发布](https://github.com/multica-ai/multica/releases/tag/v0.14.2)
+
+插件发行后，先在 `v0.14.0` 验证原 App。北京时间 09:58，Vultr MCP `0.1.0-multica0142-49228c7e0386` 与腾讯前后端 `v0.14.2` 切换后，原 App 从现有连接发现 41 个工具，读回腾讯实例、三个项目、CLOU-154 的 `done` 状态、十条 Run 和指定的 `completed` Run。Docs 根目录返回一个可见文档和一个文件夹，指定文档修订 1 的正文读取完整。此轮覆盖只读业务入口。当前会话的本机缓存仍为 `1.0.1`，新会话加载 `1.0.2` Skill 需另外取证。
+
 ### 本地检查
 
 - 用 `python3 -m json.tool` 逐个解析 `examples/` 下四个 `.json.example`。核 portable `$schema`、`extensions.com.openai.apps`、兼容版 `apps` 及 `skills`，以及两个清单的共同元数据。`./.app.json` 对应发行根目录，样例保留 `.example` 后缀。生成正式更新包时以真实发行的清单和引用路径为准。
