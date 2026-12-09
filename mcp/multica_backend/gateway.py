@@ -18,7 +18,7 @@ from .multica_api import MulticaAPI, MulticaAPIError, _parse_origin
 from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
 from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
-from .t5_routing import Binding
+from .t5_routing import Binding, StandardGrant
 
 
 class GatewayError(ValueError):
@@ -199,6 +199,17 @@ class Gateway:
         return NativeOperations(http, instance_id=instance_id, expected_user_id=instance.expected_user_id,
                                 state_path=self.state_dir / "actions.sqlite3", coordinator_ids=coordinator_ids)
 
+    def verify_t5_visibility(self, principal, binding):
+        route = binding.data
+        instance_id, workspace_id = route["instance_id"], route["workspace_id"]
+        instance, _ = self._scope(principal, instance_id, workspace_id)
+        try:
+            self._operations(instance, instance_id).verify_issue_access(
+                workspace_id, route["project_id"], route["issue_id"]
+            )
+        except (NativeOperationError, MulticaAPIError):
+            raise GatewayError("scope_unavailable") from None
+
     @staticmethod
     def _reader(instance, workspace_id, project_id):
         return MulticaAPI(origin=instance.origin, token=instance.token, expected_user_id=instance.expected_user_id,
@@ -267,10 +278,12 @@ class Gateway:
             view["follow_up"] = {"principal": principal, "next_check": "read_original_issue_and_coordinator_receipt"}
         return view
 
-    def call(self, principal: str, name: str, arguments: dict, *, t5_binding=None, allow_pilot_scope=False) -> dict:
+    def call(self, principal: str, name: str, arguments: dict, *,
+             t5_binding=None, allow_pilot_scope=False, standard_grant=None) -> dict:
         try:
             return self._call(principal, name, arguments,
-                              t5_binding=t5_binding, allow_pilot_scope=allow_pilot_scope)
+                              t5_binding=t5_binding, allow_pilot_scope=allow_pilot_scope,
+                              standard_grant=standard_grant)
         except (GatewayError, NativeOperationError) as exc:
             return {"error": {"code": exc.code}}
         except (RequestConflict, ActionConflict):
@@ -282,18 +295,24 @@ class Gateway:
         except (MulticaAPIError, MailboxError) as exc:
             return {"error": {**exc.diagnostic(), "source": "task-mailbox" if isinstance(exc, MailboxError) else "multica"}}
 
-    def _call(self, principal: str, name: str, arguments: dict, *, t5_binding=None, allow_pilot_scope=False) -> dict:
+    def _call(self, principal: str, name: str, arguments: dict, *,
+              t5_binding=None, allow_pilot_scope=False, standard_grant=None) -> dict:
         if not isinstance(principal, str) or not principal.strip():
             raise GatewayError("unauthenticated")
         if name not in _TOOLS:
             raise GatewayError("unknown_tool")
         if not _VALIDATORS[name].is_valid(arguments):
             raise GatewayError("invalid_arguments")
-        if (t5_binding is not None or allow_pilot_scope) and (
+        if (t5_binding is not None or allow_pilot_scope or standard_grant is not None) and (
                 name != "reply_issue_thread" or not isinstance(t5_binding, Binding)
                 or t5_binding.data["mode"] not in ("managed", "returned")
                 or (allow_pilot_scope and t5_binding.data["mode"] != "managed")
                 or not t5_binding.matches(arguments)):
+            raise GatewayError("invalid_t5_binding")
+        if standard_grant is not None and (
+                allow_pilot_scope or not isinstance(standard_grant, StandardGrant)
+                or standard_grant.binding != t5_binding or not standard_grant.relay_enabled
+                or not standard_grant.active()):
             raise GatewayError("invalid_t5_binding")
         if name == "list_instances":
             return {"instances": [{"instance_id": key, "workspace_ids": sorted(inst.workspaces)}
@@ -316,7 +335,11 @@ class Gateway:
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None
         if name in {"read_issue_thread", "reply_issue_thread"}:
-            if project_id not in workspace.audit_thread_projects and not allow_pilot_scope:
+            standard_scope = standard_grant is not None and (
+                not standard_grant.delegated or t5_binding.data["mode"] == "managed"
+            )
+            if (project_id not in workspace.audit_thread_projects
+                    and not allow_pilot_scope and not standard_scope):
                 raise GatewayError("scope_unavailable")
             if name == "reply_issue_thread":
                 args["request_id"] = str(UUID(args["request_id"]))
@@ -371,6 +394,15 @@ class Gateway:
                 return self._intake_view(principal, request, receipt, link, native)
             return self._mailbox().receipt(job_id=link["job_id"], version=args["version"])
         operations = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
+        if standard_grant is not None:
+            try:
+                return operations.call(principal, name, args, standard_grant=standard_grant)
+            except (NativeOperationError, MulticaAPIError) as exc:
+                if standard_grant.delegated and (
+                        getattr(exc, "http_status", None) in (401, 403, 404)
+                        or exc.code in ("identity_mismatch", "scope_mismatch")):
+                    raise GatewayError("scope_unavailable") from None
+                raise
         if t5_binding is not None:
             return operations.call(principal, name, args, require_reply_lead=True)
         return operations.call(principal, name, args)

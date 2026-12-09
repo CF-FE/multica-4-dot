@@ -290,6 +290,30 @@ class NativeOperations:
         _scope(row, id=issue_id, workspace_id=workspace_id, project_id=project_id)
         return row
 
+    def verify_issue_access(self, workspace_id, project_id, issue_id):
+        self._verify_identity()
+        self._delegated_project(workspace_id, project_id)
+        self._issue(workspace_id, project_id, issue_id)
+
+    def _delegated_project(self, workspace_id, project_id):
+        project = self._project(workspace_id, project_id)
+        visibility = project.get("visibility")
+        if visibility == "workspace":
+            return project
+        if visibility != "private":
+            raise NativeOperationError("scope_unavailable")
+        result = _object(self._get(f"/api/projects/{project_id}/members", workspace_id))
+        members = _array(result.get("members"))
+        if type(result.get("total")) is not int or result["total"] != len(members):
+            raise NativeOperationError("scope_unavailable")
+        users = []
+        for member in members:
+            _scope(_object(member), project_id=project_id)
+            users.append(_uuid(member.get("user_id")))
+        if self._expected_user_id not in users or len(set(users)) != len(users):
+            raise NativeOperationError("scope_unavailable")
+        return project
+
     def _agent(self, workspace_id, agent_id):
         row = _object(self._get(f"/api/agents/{agent_id}", workspace_id))
         _scope(row, id=agent_id, workspace_id=workspace_id)
@@ -476,7 +500,8 @@ class NativeOperations:
             raise NativeOperationError("restricted_run")
         return row
 
-    def call(self, principal: str, action: str, arguments: dict, *, require_reply_lead=False) -> dict:
+    def call(self, principal: str, action: str, arguments: dict, *, require_reply_lead=False,
+             standard_grant=None) -> dict:
         if not isinstance(principal, str) or not principal.strip():
             raise NativeOperationError("invalid_principal")
         tool = _TOOLS_BY_NAME.get(action)
@@ -495,23 +520,26 @@ class NativeOperations:
             args.setdefault("start_run", False)
         fingerprint = self._journal.fingerprint(self._instance_id, action, args)
         project_id, issue_id = args.get("project_id"), args.get("issue_id")
+        standard = standard_grant if action == "reply_issue_thread" else None
         receipt_scope = {"workspace_id": ws}
         project, issue = None, None
         if project_id is None:
             self._workspace(ws)
         else:
-            project = self._project(ws, project_id)
             receipt_scope["project_id"] = project_id
+            if standard is None:
+                project = self._project(ws, project_id)
         if issue_id is not None:
-            issue = self._issue(ws, project_id, issue_id)
             receipt_scope["issue_id"] = issue_id
+            if standard is None:
+                issue = self._issue(ws, project_id, issue_id)
         if action == "reply_issue_thread":
             if require_reply_lead and (project.get("lead_type"), project.get("lead_id")) != (
                     args["target_type"], args["target_id"]):
                 raise NativeOperationError("project_lead_changed")
             try:
                 return {**receipt_scope, "instance_id": self._instance_id, "action": action, "request_id": request_id,
-                        **self._reply_thread(principal, request_id, fingerprint, args)}
+                        **self._reply_thread(principal, request_id, fingerprint, args, standard=standard)}
             except ActionConflict:
                 raise NativeOperationError("request_conflict") from None
         if "run_id" in args:
@@ -619,8 +647,8 @@ class NativeOperations:
             verified.update(lineage)
         return sorted(comments.values(), key=lambda row: (_thread_time(row["created_at"]), row["id"]))
 
-    def _reply_thread(self, principal, request_id, fingerprint, args):
-        workspace_id, issue_id = args["workspace_id"], args["issue_id"]
+    def _reply_thread(self, principal, request_id, fingerprint, args, *, standard=None):
+        workspace_id, project_id, issue_id = args["workspace_id"], args["project_id"], args["issue_id"]
         thread_id, parent = args["thread_id"], args["parent_id"]
         target_type, target_id = args["target_type"], args["target_id"]
         if any(marker in args["content"].lower() for marker in ("mention:", "slash:", "audit-handoff:")):
@@ -642,11 +670,36 @@ class NativeOperations:
                     and row["deleted_at"] is None)
 
         previous = self._journal.get(principal, request_id, fingerprint)
+        if previous is not None and standard is not None:
+            if standard.delegated:
+                self._delegated_project(workspace_id, project_id)
+            else:
+                self._project(workspace_id, project_id)
+            self._issue(workspace_id, project_id, issue_id)
         if previous is None:
             rows = self._read_thread(workspace_id, issue_id, thread_id)
-            if not any(row["id"] == parent and row["type"] == "comment" and row["deleted_at"] is None for row in rows):
+            anchor = next((row for row in rows if row["id"] == parent and row["type"] == "comment"
+                           and row["deleted_at"] is None), None)
+            if anchor is None:
                 raise NativeOperationError("thread_parent_unconfirmed")
             self._verify_actor(workspace_id, target_type, target_id)
+            if standard is not None:
+                # Refresh native state at the point of the write claim.
+                project = (self._delegated_project(workspace_id, project_id) if standard.delegated
+                           else self._project(workspace_id, project_id))
+                issue = self._issue(workspace_id, project_id, issue_id)
+                if (project.get("archived_at") is not None or project.get("deleted_at") is not None
+                        or _text(project, "status") == "archived"):
+                    raise NativeOperationError("project_archived")
+                if (issue.get("archived_at") is not None or issue.get("deleted_at") is not None
+                        or _text(issue, "status") in ("done", "cancelled", "archived")):
+                    raise NativeOperationError("inactive_issue")
+                if (project.get("lead_type"), project.get("lead_id")) != (target_type, target_id):
+                    raise NativeOperationError("project_lead_changed")
+                if not standard.matches_origin(args["content"], anchor):
+                    raise NativeOperationError("standard_origin_changed")
+                if not standard.active():
+                    raise NativeOperationError("t5_authority_expired")
             previous = self._journal.claim(principal, request_id, fingerprint, reply_scope=(issue_id, parent))
         if previous is not None:
             if previous["status"] == "confirmed":

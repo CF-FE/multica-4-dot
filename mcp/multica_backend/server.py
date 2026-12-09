@@ -70,32 +70,55 @@ def build_app(gateway, tool_catalog, oauth, *, t5_reply_fence=None, t5_routing=N
         writer_rejected = {"error": {"code": "t5_reply_writer_rejected"}}
         if t5_routing is not None and action in {"reply_issue_thread", "get_t5_binding"}:
             try:
-                with t5_routing.read(t5_reply_fence) as records:
+                with t5_routing.read(t5_reply_fence) as (records, load_standard_grant):
                     if action == "get_t5_binding":
                         if caller.principal != t5_reply_fence.principal:
                             return {"error": {"code": "scope_unavailable"}}
                         binding = next((item for item in records if item.data["job_id"] == arguments.get("job_id")), None)
                         if binding is None:
-                            return {"error": {"code": "t5_binding_not_found"}}
+                            return {"error": {"code": "scope_unavailable" if load_standard_grant is not None
+                                              else "t5_binding_not_found"}}
                         configured, workspace = gateway._scope(caller.principal, binding.data["instance_id"],
                                                                binding.data["workspace_id"])
-                        if ((binding.data["project_id"] not in workspace.audit_thread_projects
-                             and not t5_routing.is_pilot(binding))
-                                or "reply_issue_thread" not in configured.enabled_writes):
+                        standard_grant = None
+                        if not t5_routing.is_pilot(binding):
+                            if load_standard_grant is not None:
+                                standard_grant = load_standard_grant(binding)
+                                allowed = standard_grant is not None
+                            else:
+                                allowed = binding.data["project_id"] in workspace.audit_thread_projects
+                            if not allowed:
+                                return {"error": {"code": "scope_unavailable"}}
+                        if ("reply_issue_thread" not in configured.enabled_writes
+                                and not (standard_grant and standard_grant.report_enabled)):
                             return {"error": {"code": "scope_unavailable"}}
+                        if standard_grant is not None and standard_grant.delegated:
+                            gateway.verify_t5_visibility(caller.principal, binding)
+                            if not standard_grant.active():
+                                return {"error": {"code": "t5_routing_unavailable"}}
                         return {"t5_binding": binding.receipt(),
                                 "unresolved": pending_replies(gateway.state_dir, binding)}
                     binding = next((item for item in records if item.guards(arguments)), None)
                     if binding is not None:
+                        if (load_standard_grant is not None and binding.is_standard
+                                and caller.principal != t5_reply_fence.principal):
+                            return {"error": {"code": "scope_unavailable"}}
                         if not binding.allows(t5_reply_fence, caller, arguments):
                             return writer_rejected
                         is_pilot = t5_routing.is_pilot(binding)
                         if is_pilot and binding.data["mode"] != "managed":
                             return writer_rejected
+                        standard_grant = None
+                        if not is_pilot and load_standard_grant is not None:
+                            standard_grant = load_standard_grant(binding)
+                            if standard_grant is None or not standard_grant.relay_enabled:
+                                return {"error": {"code": "scope_unavailable"}}
+                            if standard_grant.delegated:
+                                gateway.verify_t5_visibility(caller.principal, binding)
                         if any(pending_replies(gateway.state_dir, binding).values()):
                             return {"error": {"code": "t5_reply_pending_reconciliation"}}
                         return gateway.call(caller.principal, action, arguments, t5_binding=binding,
-                                            allow_pilot_scope=is_pilot)
+                                            allow_pilot_scope=is_pilot, standard_grant=standard_grant)
                     elif not t5_reply_fence.allows(caller, action, arguments, write=True):
                         return writer_rejected
                     # Keep the registry lock through the action claim, native attempt and receipt.

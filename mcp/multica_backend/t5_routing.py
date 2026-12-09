@@ -2,7 +2,9 @@
 
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 import fcntl
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -10,6 +12,8 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+from time import time
+from urllib.parse import urlsplit
 
 from .action_journal import ActionJournal
 from .t5_reply_fence import _IDS, _ROUTE, _normalized_uuid, reply_route
@@ -17,9 +21,13 @@ from .t5_reply_fence import _IDS, _ROUTE, _normalized_uuid, reply_route
 
 _MAX_BINDINGS = 10_000  # Match the Task Mailbox job-store budget.
 _RECORD_SIZE = 8192
+_AUTHORITY_SIZE = 8 * 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 _JOB = re.compile(r"t5-[A-Za-z0-9._:-]{1,125}")
 _APPROVAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
+_STANDARD_APPROVAL = re.compile(r"t5-standard-[0-9a-f]{64}")
+_STANDARD_ACTION = "business.approval-relay"
+_DELEGATED_FIELDS = {"delegation_id", "eligible_after", "active_jobs", "relay_enabled", "report_enabled"}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _FIELDS = {*_ROUTE, "schema_version", "job_id", "payload_hash", "approval_id", "mode",
            "generation", "fingerprint", "event_id", "action", "version", "endpoint"}
@@ -32,8 +40,11 @@ class RoutingUnavailable(ValueError):
 
 
 def _digest(value):
-    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
-                             ensure_ascii=False, allow_nan=False).encode()).hexdigest()
+    return sha256(_canonical_json(value).encode()).hexdigest()
+
+
+def _canonical_json(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 def _file_key(job_id):
@@ -51,6 +62,16 @@ def _distinct_json(pairs):
 
 def _short_text(value):
     return bool(0 < len(value) <= 128 and value == value.strip() and value.isprintable())
+
+
+def _aware_datetime(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.utcoffset() is not None else None
 
 
 def _valid_origin(data):
@@ -91,6 +112,14 @@ class Binding:
     def route(self):
         return reply_route(self.data)
 
+    @property
+    def is_standard(self):
+        origin = self.data
+        return (bool(_STANDARD_APPROVAL.fullmatch(origin["approval_id"]))
+                and origin["job_id"] == "t5-" + _digest([origin["project_id"], origin["approval_id"]])
+                and (origin["action"], origin["endpoint"], origin["target_type"]) ==
+                (_STANDARD_ACTION, "accepted", "agent"))
+
     def receipt(self):
         return {**{key: self.data[key] for key in ("job_id", "generation", "mode")},
                 "sha256": _digest(self.data)}
@@ -119,6 +148,116 @@ class Binding:
                 and not legacy.is_client(caller) and self.matches(arguments))
 
 
+@dataclass(frozen=True)
+class StandardGrant:
+    binding: Binding
+    expires_at: int
+    approvers: frozenset[str]
+    issue_base_url: str
+    eligible_after: datetime | None = None
+    relay_enabled: bool = True
+    report_enabled: bool = False
+
+    @property
+    def delegated(self):
+        return self.eligible_after is not None
+
+    def active(self):
+        return time() < self.expires_at
+
+    def matches_origin(self, content, parent):
+        origin = self.binding.data
+        # The protected binding freezes the Worker-verified Decision Service
+        # receipt. Verify that it still describes the comment about to be used.
+        try:
+            receipt = json.loads(content.splitlines()[0], object_pairs_hook=_distinct_json)
+            if (not isinstance(receipt, dict)
+                    or set(receipt) != {"project_id", "request_id", "scope", "issue_ref", "decision",
+                                        "approver_id", "attested_by", "reply_ref"}
+                    or not all(isinstance(value, str) and value.strip() for value in receipt.values())
+                    or receipt["project_id"] != origin["project_id"] or receipt["request_id"] != origin["approval_id"]
+                    or receipt["issue_ref"] != f'{self.issue_base_url}/{origin["issue_id"]}#comment-{origin["parent_id"]}'
+                    or receipt["decision"] not in ("approved", "declined")
+                    or receipt["attested_by"] != "g8-private-approval" or receipt["approver_id"] not in self.approvers):
+                return False
+            marker = json.loads(receipt["scope"], object_pairs_hook=_distinct_json)
+            if (not isinstance(marker, dict)
+                    or set(marker) != {"job_id", "request_id", "action", "version", "endpoint", "scope"}
+                    or not isinstance(marker["scope"], str) or not marker["scope"].strip()
+                    or any(marker[key] != origin[key] for key in ("job_id", "action", "version", "endpoint"))
+                    or marker["request_id"] != origin["approval_id"]
+                    or _canonical_json(marker) != receipt["scope"]):
+                return False
+        except (IndexError, ValueError, RecursionError):
+            return False
+        registered_parent = ((parent["author_type"] == "agent" and parent["author_id"] == origin["target_id"])
+                             or (parent["author_type"] == "member" and parent["author_id"] in self.approvers))
+        candidates = [line for line in parent["content"].splitlines() if line.lstrip().startswith("{")
+                      and ("t5-standard-" in line or _STANDARD_ACTION in line)]
+        if self.delegated:
+            created_at = _aware_datetime(parent["created_at"])
+            if created_at is None or created_at <= self.eligible_after:
+                return False
+        return registered_parent and candidates == [receipt["scope"]]
+
+
+def _read_standard_grant(root, binding):
+    if not binding.is_standard:
+        return None
+    origin = binding.data
+    with _open("authority.json", dir_fd=root) as fd, os.fdopen(os.dup(fd), "rb") as source:
+        raw = source.read(_AUTHORITY_SIZE + 1)
+    if len(raw) > _AUTHORITY_SIZE:
+        raise RoutingUnavailable("authority too large")
+    try:
+        authority = json.loads(raw, object_pairs_hook=_distinct_json)
+    except (ValueError, RecursionError):
+        raise RoutingUnavailable("malformed authority") from None
+    if (not isinstance(authority, dict) or set(authority) != {"schema_version", "expires_at", "projects"}
+            or type(authority["schema_version"]) is not int or authority["schema_version"] != 1
+            or type(authority["expires_at"]) is not int or authority["expires_at"] <= time()
+            or not isinstance(authority["projects"], dict)):
+        raise RoutingUnavailable("invalid or expired authority")
+    project = authority["projects"].get(origin["project_id"])
+    if (not isinstance(project, dict) or project.get("source") not in ("explicit", "workspace")
+            or project.get("recipient") != "cloud-dot"
+            or any(project.get(key) != origin[key] for key in ("instance_id", "workspace_id", "project_id"))):
+        return None
+    actions = project.get("actions")
+    rule = actions.get(_STANDARD_ACTION) if isinstance(actions, dict) else None
+    if not isinstance(rule, dict) or rule.get("endpoint") != origin["endpoint"]:
+        return None
+    delegated = bool(project.keys() & _DELEGATED_FIELDS)
+    eligible_after = None
+    relay_enabled, report_enabled = True, False
+    if delegated:
+        delegation_id = project.get("delegation_id")
+        eligible_after = _aware_datetime(project.get("eligible_after"))
+        active_jobs = project.get("active_jobs")
+        relay_enabled, report_enabled = project.get("relay_enabled"), project.get("report_enabled")
+        if (project["source"] != "workspace" or not isinstance(delegation_id, str)
+                or not _ID.fullmatch(delegation_id) or eligible_after is None
+                or eligible_after.timestamp() >= time() or not isinstance(active_jobs, list)
+                or not all(isinstance(job, str) and _JOB.fullmatch(job) for job in active_jobs)
+                or origin["job_id"] not in active_jobs
+                or type(relay_enabled) is not bool or type(report_enabled) is not bool
+                or not (relay_enabled or report_enabled)):
+            return None
+    approvers, base = project.get("approvers"), project.get("issue_base_url")
+    if (not isinstance(approvers, list) or not approvers
+            or not all(_normalized_uuid(person) == person and isinstance(person, str) for person in approvers)
+            or not isinstance(base, str) or not base.isprintable() or any(ch.isspace() for ch in base)):
+        raise RoutingUnavailable("invalid authority scope")
+    url = urlsplit(base)
+    if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+            or url.password is not None or url.query or url.fragment
+            or (url.port is not None and url.port <= 0) or base != f"{url.scheme}://{url.netloc}{url.path}"
+            or not re.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9_-]*/issues", url.path)):
+        raise RoutingUnavailable("invalid issue base")
+    return StandardGrant(binding, authority["expires_at"], frozenset(approvers), base,
+                         eligible_after, relay_enabled, report_enabled)
+
+
 @contextmanager
 def _open(name, *, dir_fd=None, directory=False, credential=False):
     flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -140,10 +279,11 @@ def _open(name, *, dir_fd=None, directory=False, credential=False):
 
 
 class T5Routing:
-    def __init__(self, path, *, pilots=()):
+    def __init__(self, path, *, pilots=(), dynamic_authority=False):
         self.path = Path(path)
         if not self.path.is_absolute():
             raise RoutingUnavailable("routing directory must be absolute")
+        self.dynamic_authority = dynamic_authority
         self.pilots = {}
         routes, requests, approvals = set(), set(), set()
         for record in pilots:
@@ -163,8 +303,12 @@ class T5Routing:
     def from_env(cls):
         value = os.getenv("MULTICA_MCP_T5_ROUTING_DIR")
         path = os.getenv("MULTICA_MCP_T5_REPLY_PILOTS")
+        switch = os.getenv("MULTICA_MCP_T5_DYNAMIC_AUTHORITY", "false")
+        if switch not in ("true", "false") or (switch == "true" and not value):
+            raise RoutingUnavailable("dynamic authority requires a routing directory")
+        dynamic = switch == "true"
         if path is None:
-            return cls(value) if value is not None else None
+            return cls(value, dynamic_authority=dynamic) if value is not None else None
         if not value or not Path(path).is_absolute():
             raise RoutingUnavailable("pilot policy requires a routing directory and absolute file path")
         credentials = os.getenv("CREDENTIALS_DIRECTORY")
@@ -177,7 +321,7 @@ class T5Routing:
         pilots = json.loads(raw, object_pairs_hook=_distinct_json)
         if not isinstance(pilots, list):
             raise RoutingUnavailable("invalid pilot policy")
-        return cls(value, pilots=pilots)
+        return cls(value, pilots=pilots, dynamic_authority=dynamic)
 
     def is_pilot(self, binding):
         policy = self.pilots.get(binding.data["job_id"])
@@ -185,7 +329,7 @@ class T5Routing:
 
     @contextmanager
     def read(self, legacy):
-        """Hold a shared lock through admission and the complete native call."""
+        """Read bindings and the optional grant under the native call's shared lock."""
         with _open(self.path, directory=True) as root, _open("routing.lock", dir_fd=root) as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             with _open("bindings", dir_fd=root, directory=True) as entries:
@@ -202,7 +346,7 @@ class T5Routing:
             if (any(len(set(group)) != len(records) for group in unique)
                     or legacy.route in unique[0] or legacy.request_id in unique[1]):
                 raise RoutingUnavailable("conflicting bindings")
-            yield records
+            yield records, partial(_read_standard_grant, root) if self.dynamic_authority else None
 
 
 def pending_replies(state_dir, binding):
