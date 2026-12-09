@@ -54,6 +54,8 @@
 ## 2. 宿主 CLI 和 Daemon
 
 - [ ] 按目标工作区的运行时清点本轮宿主、profile 和安装方式，逐台升级。macOS Homebrew 沿用仓库脚本，其他宿主沿用各自的安装方式。重启前确认运行时空闲，等待目录的 Run 也计入在途。
+- [ ] macOS 上分别核对下载代理与 Daemon 启动配置。用 `multica daemon autostart status --output json` 确认原 profile 的 LaunchAgent，读回它应用的代理、本机及内网直连规则，以及使用自定义 Codex 启动器时的 `MULTICA_CODEX_PATH`。CLI 版本变更可能触发 Daemon 自己在空闲后重载，升级前核对原 profile 的自动重载配置，升级后按实际 PID、心跳和运行时验证代理是否生效。[Multica v0.14.2 Daemon 说明](https://github.com/multica-ai/multica/blob/v0.14.2/CLI_AND_DAEMON.md#following-a-replaced-binary)
+- [ ] mac-work 自定义 LaunchAgent 为 `ai.multica.daemon`。对照 `launchctl print gui/$(id -u)/ai.multica.daemon` 中的 PID 和 `multica daemon status`；磁盘有 plist 而作业未运行时，手动启动的进程可能没有继承代理。确认所有本机运行时空闲后，沿原 LaunchAgent 启动或重载。分别核内网原地址的直连、外网代理 CONNECT 和验证卡的首个实际工具输出。验证前核原卡在途，升级本身沿原授权范围办理。
 - [ ] 分别读回 `multica version` 和运行中 Daemon 的 `cli_version`。按原 Daemon/runtime ID 核对绑定工作区、在线状态和重启后的新心跳。
 - [ ] 有实际领单验收授权时，在原验证卡核对触发评论、目标 runtime、Run 终态、真实输出及原卡回传。`unblock` 用宿主当前 CLI 核关键能力与实际回执。[本地 CLI 升级](../README.md#本地-multica-cli-升级) · [Daemon 验证](../skills/multica-backend/references/access.md#daemon-重启与原卡验证) · [unblock 操作手册](unblock-operations.md)
 

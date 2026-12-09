@@ -7,7 +7,8 @@ usage() {
 
 升级 macOS 上由 Homebrew 安装的 Multica CLI，保留旧版本。
 --check  查看当前 CLI、官方 tap 是否已同步和本地配方版本。
-MULTICA_UPGRADE_PROXY 可指定本次使用的代理 URL，适用于按域名分流的 PAC。
+MULTICA_UPGRADE_PROXY 可指定 Git 和 Homebrew 的下载代理，适用于按域名分流的 PAC。
+脚本继承 NO_PROXY / no_proxy。Daemon 代理从宿主的启动配置读取。
 USAGE
 }
 
@@ -80,7 +81,7 @@ fi
 
 if [[ -n "$use_proxy_override" ]]; then
   export http_proxy="$proxy" https_proxy="$proxy" HTTP_PROXY="$proxy" HTTPS_PROXY="$proxy"
-  export no_proxy='' NO_PROXY='' all_proxy='' ALL_PROXY=''
+  export all_proxy='' ALL_PROXY=''
   tap_git+=(-c "http.$origin.proxy=$proxy")
 fi
 tap_git+=(-c http.lowSpeedLimit=1024 -c http.lowSpeedTime=30)
