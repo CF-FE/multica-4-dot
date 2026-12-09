@@ -1,0 +1,26 @@
+{
+  "projects": {},
+  "workspaces": {},
+  "workspace_relays": {
+    "REPLACE_WORKSPACE_UUID": {
+      "enabled": true,
+      "relay_enabled": true,
+      "report_enabled": true,
+      "instance_id": "tencent",
+      "delegation_id": "REPLACE_DELEGATION_ID",
+      "delegated_by": "REPLACE_ADMIN_UUID",
+      "eligible_after": "REPLACE_ELIGIBLE_AFTER",
+      "witness_scope": "g8-private-approval",
+      "witness_user_id": "REPLACE_WITNESS_UUID",
+      "excluded_projects": [],
+      "native": {
+        "web_origin": "https://multica.example.org",
+        "api_origin": "https://api.example.org",
+        "workspace_slug": "REPLACE_WORKSPACE_SLUG",
+        "token_file": "/run/credentials/decision-service.service/approval-multica-project-read",
+        "expected_user_id": "REPLACE_READER_UUID",
+        "approver_ids": ["REPLACE_APPROVER_UUID"]
+      }
+    }
+  }
+}

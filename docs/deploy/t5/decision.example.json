@@ -1,0 +1,32 @@
+{
+  "db_path": "/var/lib/decision-service/decision.sqlite3",
+  "mcp_allowed_hosts": ["mcp.example.org"],
+  "mcp_allowed_origins": [],
+  "service_bank_ids": [],
+  "default_banks": {},
+  "approval_projects": {},
+  "t5_relay_policy_file": "/var/lib/t5-relay-policy/policy.json",
+  "callers": {
+    "REPLACE_PUBLIC_CALLER_TOKEN": {
+      "caller_scope": "dot-basic", "project_ids": [], "bank_ids": [], "v1_enabled": false
+    },
+    "REPLACE_REGISTRAR_TOKEN": {
+      "caller_scope": "multica-agent-REPLACE_LEAD_UUID", "project_ids": [], "bank_ids": [], "v1_enabled": false
+    }
+  },
+  "github_oauth": {
+    "public_base_url": "https://mcp.example.org/decision-service",
+    "principals": {"github:REPLACE_LOGIN": "dot-basic"},
+    "allowed_client_redirect_uris": ["https://example.invalid/REPLACE_PUBLIC_CALLBACK"],
+    "confidential_clients": {
+      "decision-private-REPLACE_PRIVATE_CLIENT_SUFFIX": {
+        "github_principal": "github:REPLACE_LOGIN",
+        "caller_scope": "g8-private-approval",
+        "enabled": true,
+        "t5_workspace_only": true,
+        "redirect_uri": "https://example.invalid/REPLACE_G8_CALLBACK",
+        "client_secret_file": "/run/credentials/decision-service.service/g8-secret"
+      }
+    }
+  }
+}

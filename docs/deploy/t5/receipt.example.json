@@ -1,0 +1,15 @@
+{
+  "instance_id": "tencent",
+  "workspace_id": "REPLACE_WORKSPACE_UUID",
+  "project_id": "*",
+  "scope": "all-projects-v1",
+  "delegation_id": "REPLACE_DELEGATION_ID",
+  "action": "business.approval-relay",
+  "endpoint": "accepted",
+  "recipient": "cloud-dot",
+  "plans": {
+    "work": {"id": "REPLACE_WORK_ID", "revision": "REPLACE_WORK_REVISION", "at": "REPLACE_WORK_AT", "stopped": false},
+    "rest": {"id": "REPLACE_REST_ID", "revision": "REPLACE_REST_REVISION", "at": "REPLACE_REST_AT", "stopped": false}
+  },
+  "cleared": false
+}

@@ -7,8 +7,9 @@
 | 新服务器、新工作区 | 从第 1 步安装 Multica。首套只需一台服务器和一个能领单的 Agent 宿主，两者可以同机。 |
 | 已有 Multica，要接入另一个工作区或项目 | 从第 2 步核对目标实例、工作区与岗位。已有同名 Skill 按第 3 步更新原对象。 |
 | 同一工作区，只换执行机器 | 配置新宿主的 CLI、Agent 和 Daemon，核到新心跳后复用原岗位与 Skill。先核原宿主在途，再将目标工作交给新宿主，直接做第 4、5 步。 |
+| 需要工作区自动接入、请示转达及签收回报 | 新环境先完成第 1–3 步，再按 [T5.6 从零部署与首单验收](t5-workspace-from-scratch.md) 安装三个服务和 Worker。已有原生环境可直接进入分册。 |
 
-本手册以 Multica 服务端和 CLI **v0.14.2**、本仓库 **fc04d91** 为可复现基线。服务端承载原卡、状态和原生触发；只读 Loop 随 Skill 在承办人所在宿主运行。各地使用自己的账号、授权和业务原账。以下命令按 Bash 编写，变量在同一终端内沿用；Windows 可用 Git Bash，解释器选用该宿主实装的 Python。[ADR-009](../decisions/009-native-continuation-and-shadow-checkpoint.md) · [已部署环境的验收记录](../tencent-upgrade.md#2026-12-09-v0142-升级回执)
+本手册以 Multica 服务端和 CLI **v0.14.2**、协作仓库 **83aab75** 为复现基线。服务器承载原卡、状态和原生触发。只读 Loop 随 Skill 在承办人所在宿主运行。T5.6 另由工作区级 Worker 转达已核证的标准决定。原生接续、决定签收和业务交付分别验收。各地使用自己的账号、授权和业务原账。命令使用 Bash，变量在同一终端内沿用。Windows 执行端可用 Git Bash，解释器选用宿主实装的 Python。[ADR-009](../decisions/009-native-continuation-and-shadow-checkpoint.md) · [已部署环境的验收记录](../tencent-upgrade.md#2026-12-09-v0142-升级回执)
 
 ## 1. 在新服务器启动 Multica
 
@@ -81,12 +82,12 @@ mc project list --output json
 ```bash
 git clone https://github.com/CF-FE/multica-4-dot.git
 cd multica-4-dot
-git checkout --detach fc04d91
+git checkout --detach 83aab7523b3db089486befad56d179f4c43b3f9b
 python3 -B skills/workspace-coordination/scripts/preview_continuation.py \
   tests/fixtures/continuation_preview/handoff.json
 ```
 
-样例应得到 `action=continue_missing`、`reason=verified_not_accepted` 和来源引用。先将可发行的 Skill 文件导出到独立目录：
+以上固定检出仅用于全新部署副本。保留当前手册所在检出，避免切到早期代码后找不到文档。样例应得到 `action=continue_missing`、`reason=verified_not_accepted` 和来源引用。先将可发行的 Skill 文件导出到独立目录。
 
 ```bash
 stage=$(mktemp -d)
@@ -160,6 +161,7 @@ mc agent skills list "$AGENT_ID" --output json
 
 | 当地需求 | 部署入口与边界 |
 |---|---|
+| T5 标准请示与签收 | 见 [T5.6 部署分册](t5-workspace-from-scratch.md)。G8 逐笔核证，Worker 唯一下发并核静默签收、回报原信箱。项目负责人沿业务原入口办理。 |
 | 模型判断 | 在有 systemd、Python、供应端权限的 Linux 宿主，按[裸调部署手册](../../deployment/raw-judge/README.md)构建 zipapp 和版本化启动器。核本地服务账号、凭据文件路径、可用模型、端点和预算；用获准合成样本实调一次，复用同一回执完成开发与质量领取。 |
 | 正式决定、解阻提醒或跨端回程 | 分别复用[正式决策路由](../decision-recall-loop.md)、[解阻提醒](../unblock-operations.md)及[云端网关部署](../../deployment/multica-backend/README.md)。用本项目授权身份与原请求号接入；同一动作只保留一个发送端。 |
 | 跨 Run 遗失义务 | 原生沿原号仍需人工重建时，对一个交接用专用 SQLite 冻结来源，先做同权限、同截止时间的只读对照。自动发送需额外核证当前授权、旧发送者隔离和跨发送者去重。[检查点边界](../decisions/009-native-continuation-and-shadow-checkpoint.md#什么证据会改变选择) |

@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 |---|---|
 | [从零部署 ADR-009 并验收首张原卡](docs/deploy/adr-009-from-scratch.md) | 在新服务器或已有工作区接入执行宿主、发布协作 Skill，用当地回执验证接续，按需增加裸调和云端网关。 |
+| [从零部署 T5.6 工作区自动接入](docs/deploy/t5-workspace-from-scratch.md) | 安装审批、网关、本机 SQLite 信箱和 Worker，配置工作区委托，验收首单、静默签收及中断恢复。 |
 | [Multica 协作验证地图](scripts/verification-map/dist/index.html) | 在浏览器中打开静态 HTML，按任务环节查看验证范围和证据。[维护说明](scripts/verification-map/README.md) · [Squad 参考图](https://kejun.github.io/squad-verification-map/) |
 | [ADR-009 多 Agent 协作](docs/decisions/009-native-continuation-and-shadow-checkpoint.md) · [接续预览部署](deployment/continuation-preview/README.md) | 原生接续、两队派工与独立检查点的取舍、验收和回退。配套方案和演练材料在本地 `docs/v2/`。 |
 | [项目交付与解阻方案图解](docs/share-doc/README.md) | 一张总图看架构与交付全程，一张详图看遇阻后由谁续办，附隔离验收证据。 |
