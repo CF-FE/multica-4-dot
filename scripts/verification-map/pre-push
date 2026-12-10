@@ -1,6 +1,0 @@
-#!/bin/sh
-set -eu
-cd "$(git rev-parse --show-toplevel)"
-if [ -f scripts/verification-map/build.py ]; then
-    exec python3 scripts/verification-map/build.py
-fi

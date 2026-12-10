@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title description" lang="zh-CN">
+<title id="title">Multica 多智能体协作 · 逻辑视图 · ADR-009 / T5.6</title>
+<desc id="description">展示原卡协作、审批、跨端转达和项目验收的责任边界。</desc>
+<defs>
+<style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#142e43}.mono{font-family:"SFMono-Regular",Menlo,Consolas,monospace}.latin{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif}</style>
+<marker id="arr-ink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#142e43"/></marker>
+<marker id="arr-teal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#006f62"/></marker>
+<marker id="arr-blue" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#235991"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1220" rx="0" fill="#fbfcfd" stroke="none" stroke-width="1.5"/>
+<g id="heading">
+<rect x="54" y="41" width="8" height="43" rx="3" fill="#006f62" stroke="none" stroke-width="1.5"/>
+<text x="81" y="77" font-size="41" font-weight="710" style="fill:#142e43" text-anchor="start" class="">Multica 多智能体协作逻辑视图</text>
+<text x="1745" y="53" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="end" class="mono">MULTICA   /   ADR-009   /   T5.6</text>
+<text x="1745" y="83" font-size="18" font-weight="500" style="fill:#415e71" text-anchor="end" class="">分享版     ·     逻辑视图</text>
+<text x="56" y="131" font-size="23" font-weight="500" style="fill:#415e71" text-anchor="start" class="">原卡记录任务与验收，项目负责人推进业务。受管请示由云端助手核证，Worker 负责转达和对账。</text>
+</g>
+<g id="accountability">
+<rect x="54" y="177" width="480" height="166" rx="13" fill="#edf3fb" stroke="#b3c9df" stroke-width="1.5"/>
+<g transform="translate(77 200) scale(1.15)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l10 5-10 5L2 7Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></g>
+<text x="120" y="224" font-size="25" font-weight="660" style="fill:#235991" text-anchor="start" class="">项目负责人</text>
+<text x="78" y="265" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">维护原卡清单，先办已授权事项</text>
+<text x="78" y="298" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">复用已有回件，协调依赖与交接</text>
+<rect x="660" y="177" width="480" height="166" rx="13" fill="#edf3fb" stroke="#b3c9df" stroke-width="1.5"/>
+<g transform="translate(683 200) scale(1.15)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3h20v14H2z M8 21h8 M12 17v4 M6 8l3 2.5L6 13 M12 13h5"/></g>
+<text x="726" y="224" font-size="25" font-weight="660" style="fill:#235991" text-anchor="start" class="">执行岗位与小队</text>
+<text x="684" y="265" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">在原 Run 领取任务，提交产物</text>
+<text x="684" y="298" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">个人直接接手，小队按分工协作</text>
+<rect x="1266" y="177" width="480" height="166" rx="13" fill="#edf3fb" stroke="#b3c9df" stroke-width="1.5"/>
+<g transform="translate(1289 200) scale(1.15)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></g>
+<text x="1332" y="224" font-size="25" font-weight="660" style="fill:#235991" text-anchor="start" class="">复核人与验收人</text>
+<text x="1290" y="265" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">依据原委托独立复核、签认</text>
+<text x="1290" y="298" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">退回有缺口的部分，保留合格件</text>
+<path d="M535 261L657 261" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<path d="M1141 261L1263 261" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<text x="596" y="244" font-size="19" font-weight="600" style="fill:#235991" text-anchor="middle" class="">交办</text>
+<text x="1202" y="244" font-size="19" font-weight="600" style="fill:#235991" text-anchor="middle" class="">交验</text>
+<path d="M294 344L294 416" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<text x="310" y="387" font-size="19" font-weight="540" style="fill:#235991" text-anchor="start" class="">原请求与余项</text>
+<path d="M900 344L900 416" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<text x="916" y="387" font-size="19" font-weight="540" style="fill:#235991" text-anchor="start" class="">实际交付物</text>
+<path d="M1506 344L1506 416" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<text x="1522" y="387" font-size="19" font-weight="540" style="fill:#235991" text-anchor="start" class="">签认与退件</text>
+</g>
+<g id="native-authority">
+<rect x="54" y="419" width="1692" height="159" rx="17" fill="#142e43" stroke="none" stroke-width="1.5"/>
+<g transform="translate(84 451) scale(1.27)" fill="none" stroke="#91e6d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3h20v7H2z M2 14h20v7H2z M6 6.5h1 M6 17.5h1 M15 6.5h4 M15 17.5h4"/></g>
+<text x="134" y="478" font-size="29" font-weight="670" style="fill:#ffffff" text-anchor="start" class="">Multica  ·  项目原卡</text>
+<text x="84" y="533" font-size="21" font-weight="510" style="fill:#d8ebf5" text-anchor="start" class="">项目与成员   /   Issue   /   评论   /   Run   /   附件</text>
+<path d="M667 447V550" fill="none" stroke="#557084" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="708" y="469" font-size="25" font-weight="650" style="fill:#ffffff" text-anchor="start" class="">只读 Loop 在当前 Run 中判断下一步</text>
+<text x="708" y="527" font-size="20" font-weight="480" style="fill:#d4e4ef" text-anchor="start" class="">已有在途</text>
+<text x="800" y="527" font-size="20" font-weight="630" style="fill:#90e6d2" text-anchor="start" class="">→  跟原号</text>
+<text x="961" y="527" font-size="20" font-weight="480" style="fill:#d4e4ef" text-anchor="start" class="">条件齐备</text>
+<text x="1053" y="527" font-size="20" font-weight="630" style="fill:#90e6d2" text-anchor="start" class="">→  办缺项</text>
+<text x="1214" y="527" font-size="20" font-weight="480" style="fill:#d4e4ef" text-anchor="start" class="">证据不足</text>
+<text x="1306" y="527" font-size="20" font-weight="630" style="fill:#90e6d2" text-anchor="start" class="">→  定点核查</text>
+<text x="1467" y="527" font-size="20" font-weight="480" style="fill:#d4e4ef" text-anchor="start" class="">交付齐备</text>
+<text x="1559" y="527" font-size="20" font-weight="630" style="fill:#90e6d2" text-anchor="start" class="">→  送验收</text>
+</g>
+<g id="approval">
+<path d="M900 579L900 659" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="916" y="627" font-size="19" font-weight="580" style="fill:#006f62">① 经办人登记请示范围</text>
+<path d="M294 579L294 659" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="310" y="627" font-size="19" font-weight="580" style="fill:#006f62" text-anchor="start" class="">② 按原号入箱</text>
+<path d="M1506 662L1506 581" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="1522" y="627" font-size="19" font-weight="580" style="fill:#006f62" text-anchor="start" class="">转达决定，获批后核签收</text>
+<rect x="54" y="662" width="480" height="178" rx="13" fill="#e9f6f2" stroke="#abd6c8" stroke-width="1.5"/>
+<g transform="translate(77 685) scale(1.15)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 4h20v16H2z M2 5l10 8L22 5"/></g>
+<text x="120" y="709" font-size="25" font-weight="660" style="fill:#006f62" text-anchor="start" class="">Task Mailbox  ·  收发</text>
+<text x="78" y="750" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">保存原 job、事件及版本化结果</text>
+<text x="78" y="783" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">不授予权限，不执行项目任务</text>
+<rect x="660" y="662" width="480" height="178" rx="13" fill="#e9f6f2" stroke="#abd6c8" stroke-width="1.5"/>
+<g transform="translate(683 685) scale(1.15)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></g>
+<text x="726" y="709" font-size="25" font-weight="660" style="fill:#006f62" text-anchor="start" class="">核证与 Decision Service</text>
+<text x="684" y="750" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">云端助手核对有权人的原答复与范围</text>
+<text x="684" y="783" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">Decision Service 保存审批事实</text>
+<rect x="1266" y="662" width="480" height="178" rx="13" fill="#e9f6f2" stroke="#abd6c8" stroke-width="1.5"/>
+<g transform="translate(1289 685) scale(1.15)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM12 6v6l4 2"/></g>
+<text x="1332" y="709" font-size="25" font-weight="660" style="fill:#006f62" text-anchor="start" class="">T5 Worker  ·  接管</text>
+<text x="1290" y="750" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">核授权与写入归属，经 Backend 转达</text>
+<text x="1290" y="783" font-size="21" font-weight="470" style="fill:#142e43" text-anchor="start" class="">只跟踪受管事项，不代签业务验收</text>
+<path d="M660 756L538 756" stroke-dasharray="6 6" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="596" y="738" font-size="19" font-weight="600" style="fill:#006f62" text-anchor="middle" class="">查请示</text>
+<path d="M1265 756L1143 756" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)" stroke-dasharray="6 6"/>
+<text x="1202" y="738" font-size="19" font-weight="600" style="fill:#006f62" text-anchor="middle" class="">查决定</text>
+<path d="M1506 841V895H294V843" fill="none" stroke="#006f62" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<rect x="689" y="873" width="422" height="44" rx="0" fill="#fbfcfd" stroke="none" stroke-width="1.5"/>
+<text x="900" y="902" font-size="22" font-weight="630" style="fill:#006f62" text-anchor="middle" class="">获批后核签收，拒绝只回报处置</text>
+</g>
+<g id="support">
+<rect x="54" y="945" width="1692" height="170" rx="15" fill="#f1f6fa" stroke="#c3d3dc" stroke-width="1.5"/>
+<text x="82" y="988" font-size="23" font-weight="680" style="fill:#415e71" text-anchor="start" class="">按需调用</text>
+<text x="82" y="1030" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="start" class="">这些能力辅助判断</text>
+<text x="82" y="1063" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="start" class="">业务权责留在原卡</text>
+<path d="M326 974v110" fill="none" stroke="#c3d3dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="354" y="993" font-size="23" font-weight="650" style="fill:#142e43" text-anchor="start" class="">项目记忆</text>
+<text x="354" y="1034" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">Hindsight 按项目召回经验</text>
+<text x="354" y="1069" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">用现场原件复核适用性</text>
+<path d="M795 974v110" fill="none" stroke="#c3d3dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="823" y="993" font-size="23" font-weight="650" style="fill:#142e43" text-anchor="start" class="">模型裸调</text>
+<text x="823" y="1034" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">用单个反例和限定证据验证判断</text>
+<text x="823" y="1069" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">不直接派发或写入业务决定</text>
+<path d="M1264 974v110" fill="none" stroke="#c3d3dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1292" y="993" font-size="23" font-weight="650" style="fill:#142e43" text-anchor="start" class="">解阻与补报</text>
+<text x="1292" y="1034" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">unblock 提醒登记项</text>
+<text x="1292" y="1069" font-size="20" font-weight="470" style="fill:#415e71" text-anchor="start" class="">补报器只记录已登记 Run 终态</text>
+</g>
+<g id="caption">
+<path d="M54 1155H1746" fill="none" stroke="#c3d3dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="55" y="1195" font-size="19" font-weight="540" style="fill:#006f62" text-anchor="start" class="">实线表示交接与回报，虚线表示只读核查。</text>
+<text x="1745" y="1195" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="end" class="">已授权的日常工作直接续办，只为缺少授权的动作请示。</text>
+</g>
+</svg>

@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title description" lang="zh-CN">
+<title id="title">Multica 多智能体协作部署视图 · ADR-009 / T5.6</title>
+<desc id="description">云端助手通过 HTTPS 和 MCP 访问协作主机的信箱、审批与网关。Worker 在同机读取审批，通过网关在平台主机的 Multica 原卡转达，核对静默签收后回报信箱。Mac 与 Windows 的 Daemon 领取 Run，协作 Skill 在宿主执行。信箱核心使用协作主机本地 SQLite，Windows PostgreSQL 仅承载平台观测。</desc>
+<defs>
+<style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#142e43}.mono{font-family:"SFMono-Regular",Menlo,Consolas,monospace}.latin{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif}</style>
+<marker id="arr-ink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#142e43"/></marker>
+<marker id="arr-teal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#006f62"/></marker>
+<marker id="arr-blue" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#235991"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1220" rx="0" fill="#fbfcfd" stroke="none" stroke-width="1.5"/>
+<g id="heading">
+<rect x="54" y="41" width="8" height="43" rx="3" fill="#006f62" stroke="none" stroke-width="1.5"/>
+<text x="81" y="77" font-size="41" font-weight="710" style="fill:#142e43" text-anchor="start" class="">Multica 多智能体协作部署视图</text>
+<text x="1745" y="53" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="end" class="mono">MULTICA   /   ADR-009   /   T5.6</text>
+<text x="1745" y="83" font-size="18" font-weight="500" style="fill:#415e71" text-anchor="end" class="">分享版     ·     物理部署视图</text>
+</g>
+<g id="cloud-agent">
+<rect x="54" y="118" width="1076" height="110" rx="18" fill="#142e43" stroke="none" stroke-width="1.5"/>
+<g transform="translate(86 153) scale(1.5)" fill="none" stroke="#87e0c9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 20a5 5 0 0 1-1-9.9A7.3 7.3 0 0 1 19.3 9a5.5 5.5 0 0 1-.4 11Z"/></g>
+<text x="145" y="167" font-size="28" font-weight="660" style="fill:#ffffff" text-anchor="start" class="">云端助手  /  核证与巡查</text>
+<text x="145" y="199" font-size="19" font-weight="450" style="fill:#d3e4eb" text-anchor="start" class="">工作时段与休息时段巡查</text>
+<path d="M469 143V203" fill="none" stroke="#486075" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="504" y="165" font-size="24" font-weight="600" style="fill:#ffffff" text-anchor="start" class="">私聊逐笔核证，处理业务判断与异常</text>
+<text x="504" y="200" font-size="20" font-weight="440" style="fill:#d3e4eb" text-anchor="start" class="">受管事项只读对账，空页也查信箱末页摘要</text>
+</g>
+<g id="cloud-access">
+<path d="M592 228V297" fill="none" stroke="#142e43" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-ink)"/>
+<text x="615" y="270" font-size="19" font-weight="550" style="fill:#415e71" text-anchor="start" class="">HTTPS  /  MCP  ·  OAuth 2.0</text>
+</g>
+<g id="service-host">
+<rect x="54" y="299" width="1076" height="573" rx="18" fill="#edf7f4" stroke="#a2cfc3" stroke-width="1.5"/>
+<g transform="translate(82 323) scale(1.2)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3h20v7H2z M2 14h20v7H2z M6 6.5h1 M6 17.5h1 M15 6.5h4 M15 17.5h4"/></g>
+<text x="127" y="347" font-size="29" font-weight="670" style="fill:#006f62" text-anchor="start" class="">协作服务主机</text>
+<text x="1099" y="345" font-size="18" font-weight="550" style="fill:#006f62" text-anchor="end" class="">Linux   /   systemd   /   同机部署</text>
+<rect x="80" y="370" width="1024" height="51" rx="9" fill="#d6efe6" stroke="#afdacc" stroke-width="1.5"/>
+<text x="592" y="403" font-size="21" font-weight="560" style="fill:#006f62" text-anchor="middle" class="">自有域名  →  Caddy 接收 HTTPS 请求  →  按路径转发至本机服务</text>
+<g id="mailbox">
+<path d="M244 421V451" fill="none" stroke="#006f62" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<rect x="80" y="453" width="328" height="159" rx="12" fill="#ffffff" stroke="#a8cfc5" stroke-width="1.5"/>
+<g transform="translate(99 474) scale(1.01)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 4h20v16H2z M2 5l10 8L22 5"/></g>
+<text x="134" y="495" font-size="23" font-weight="700" style="fill:#142e43" text-anchor="start" class="latin">Task Mailbox</text>
+<text x="100" y="535" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">请示入箱 · 版本化回报</text>
+<path d="M99 553h290" fill="none" stroke="#d6e6e1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(100 572) scale(0.86)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 5C3 0.9 21 0.9 21 5S3 9.1 3 5ZM3 5v14c0 4.1 18 4.1 18 0V5M3 12c0 4.1 18 4.1 18 0"/></g>
+<text x="131" y="589" font-size="18" font-weight="500" style="fill:#006f62" text-anchor="start" class="">SQLite  /  原 job、事件、结果</text>
+<path d="M244 685V615" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="259" y="655" font-size="18" font-weight="590" style="fill:#006f62" text-anchor="start" class="">收件与回报</text>
+</g>
+<g id="decision">
+<path d="M592 421V451" fill="none" stroke="#006f62" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<rect x="428" y="453" width="328" height="159" rx="12" fill="#ffffff" stroke="#a8cfc5" stroke-width="1.5"/>
+<g transform="translate(447 474) scale(1.01)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></g>
+<text x="482" y="495" font-size="23" font-weight="700" style="fill:#142e43" text-anchor="start" class="latin">Decision Service</text>
+<text x="448" y="535" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">工作区授权 · 逐笔核证</text>
+<path d="M447 553h290" fill="none" stroke="#d6e6e1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(448 572) scale(0.86)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 5C3 0.9 21 0.9 21 5S3 9.1 3 5ZM3 5v14c0 4.1 18 4.1 18 0V5M3 12c0 4.1 18 4.1 18 0"/></g>
+<text x="479" y="589" font-size="18" font-weight="500" style="fill:#006f62" text-anchor="start" class="">SQLite  /  审批与决定</text>
+<path d="M592 685V615" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)" stroke-dasharray="6 6"/>
+<text x="607" y="655" font-size="18" font-weight="590" style="fill:#006f62" text-anchor="start" class="">只读核对审批</text>
+</g>
+<g id="gateway">
+<path d="M940 421V451" fill="none" stroke="#006f62" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<rect x="776" y="453" width="328" height="159" rx="12" fill="#ffffff" stroke="#a8cfc5" stroke-width="1.5"/>
+<g transform="translate(795 474) scale(1.01)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4h18v16H3z M3 9h18 M7 6.5h.3 M8 14h8 M13 11l3 3-3 3"/></g>
+<text x="830" y="495" font-size="23" font-weight="700" style="fill:#142e43" text-anchor="start" class="latin">Multica Backend</text>
+<text x="796" y="535" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">原卡网关 · 核权与去重</text>
+<path d="M795 553h290" fill="none" stroke="#d6e6e1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(796 572) scale(0.86)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 5C3 0.9 21 0.9 21 5S3 9.1 3 5ZM3 5v14c0 4.1 18 4.1 18 0V5M3 12c0 4.1 18 4.1 18 0"/></g>
+<text x="827" y="589" font-size="18" font-weight="500" style="fill:#006f62" text-anchor="start" class="">SQLite  /  网关动作账</text>
+<path d="M940 685V615" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="955" y="655" font-size="18" font-weight="590" style="fill:#006f62" text-anchor="start" class="">转达与核签收</text>
+</g>
+<g id="t5-worker">
+<rect x="80" y="685" width="1024" height="109" rx="12" fill="#006b5f" stroke="none" stroke-width="1.5"/>
+<g transform="translate(103 718) scale(1.45)" fill="none" stroke="#a7ebd9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM12 6v6l4 2"/></g>
+<text x="155" y="729" font-size="28" font-weight="700" style="fill:#ffffff" text-anchor="start" class="latin">T5 Worker</text>
+<text x="155" y="764" font-size="18" font-weight="450" style="fill:#ddf7ef" text-anchor="start" class="">每轮结束 5 分钟后再运行</text>
+<path d="M412 705V774" fill="none" stroke="#55a89a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="439" y="729" font-size="23" font-weight="630" style="fill:#ffffff" text-anchor="start" class="">Worker 转达决定，核对相应回执并回报原信箱</text>
+<text x="439" y="765" font-size="19" font-weight="440" style="fill:#e1f5f0" text-anchor="start" class="">本机 SQLite 保存游标与写入意图，断点恢复沿原号核账</text>
+</g>
+<g transform="translate(87 817) scale(1.03)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 10h14v12H5z M8 10V6a4 4 0 1 1 8 0v4 M12 15v3"/></g>
+<text x="124" y="838" font-size="20" font-weight="590" style="fill:#006f62" text-anchor="start" class="">共享路由锁与逐单绑定</text>
+<path d="M390 814V844" fill="none" stroke="#b2d3cb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="418" y="838" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">模型裸调按需启动，与 Decision Service 复用模型接口</text>
+</g>
+<g id="platform-host">
+<rect x="1310" y="118" width="436" height="754" rx="18" fill="#edf3fb" stroke="#b5cae2" stroke-width="1.5"/>
+<g transform="translate(1337 145) scale(1.18)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3h20v7H2z M2 14h20v7H2z M6 6.5h1 M6 17.5h1 M15 6.5h4 M15 17.5h4"/></g>
+<text x="1383" y="170" font-size="28" font-weight="680" style="fill:#235991" text-anchor="start" class="">Multica 平台主机</text>
+<text x="1338" y="204" font-size="19" font-weight="540" style="fill:#415e71" text-anchor="start" class="latin">Docker Compose</text>
+<rect x="1336" y="236" width="384" height="95" rx="12" fill="#ffffff" stroke="#b7cce0" stroke-width="1.5"/>
+<text x="1360" y="275" font-size="24" font-weight="670" style="fill:#142e43" text-anchor="start" class="">Web 前端</text>
+<text x="1360" y="307" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="start" class="">项目看板 · 原卡与协作入口</text>
+<path d="M1528 331V375" fill="none" stroke="#235991" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<rect x="1336" y="378" width="384" height="173" rx="13" fill="#224e81" stroke="none" stroke-width="1.5"/>
+<g transform="translate(1360 401) scale(1.06)" fill="none" stroke="#c4defb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l10 5-10 5L2 7Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></g>
+<text x="1399" y="423" font-size="26" font-weight="690" style="fill:#ffffff" text-anchor="start" class="latin">Multica API</text>
+<text x="1360" y="466" font-size="21" font-weight="480" style="fill:#ffffff" text-anchor="start" class="">项目、成员与当前负责人</text>
+<text x="1360" y="502" font-size="21" font-weight="480" style="fill:#ffffff" text-anchor="start" class="">Issue · 评论 · Run · 附件</text>
+<text x="1360" y="533" font-size="18" font-weight="450" style="fill:#d1e6ff" text-anchor="start" class="">原卡记录实际接手与验收结论</text>
+<path d="M1528 551V587" fill="none" stroke="#235991" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+<rect x="1336" y="590" width="384" height="94" rx="12" fill="#ffffff" stroke="#b7cce0" stroke-width="1.5"/>
+<g transform="translate(1360 609) scale(1.05)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 5C3 0.9 21 0.9 21 5S3 9.1 3 5ZM3 5v14c0 4.1 18 4.1 18 0V5M3 12c0 4.1 18 4.1 18 0"/></g>
+<text x="1400" y="630" font-size="24" font-weight="650" style="fill:#142e43" text-anchor="start" class="latin">PostgreSQL</text>
+<text x="1360" y="661" font-size="19" font-weight="470" style="fill:#415e71" text-anchor="start" class="">业务数据与附件卷分别持久化</text>
+<path d="M1338 714H1718" fill="none" stroke="#bdcfe2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1339" y="751" font-size="22" font-weight="660" style="fill:#235991" text-anchor="start" class="">平台定时任务</text>
+<text x="1339" y="792" font-size="19" font-weight="500" style="fill:#415e71" text-anchor="start" class="">unblock  ·  提醒已登记的到期项</text>
+<text x="1339" y="830" font-size="19" font-weight="500" style="fill:#415e71" text-anchor="start" class="">终态补报器  ·  仅补已登记 Run</text>
+</g>
+<g id="private-api">
+<path d="M1130 453H1333" fill="none" stroke="#142e43" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-ink)"/>
+<text x="1220" y="409" font-size="20" font-weight="680" style="fill:#142e43" text-anchor="middle" class="latin">私有网络</text>
+<text x="1220" y="435" font-size="18" font-weight="540" style="fill:#142e43" text-anchor="middle" class="">原卡写入</text>
+<path d="M1130 519H1333" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)" stroke-dasharray="6 6"/>
+<text x="1220" y="501" font-size="17" font-weight="560" style="fill:#006f62" text-anchor="middle" class="">权限与原件查询</text>
+</g>
+<g id="host-links">
+<path d="M592 961V875" fill="none" stroke="#142e43" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-ink)"/>
+<text x="615" y="925" font-size="20" font-weight="560" style="fill:#415e71" text-anchor="start" class="">MCP  ·  登记请示、入箱与查账</text>
+<path d="M1518 957V875" fill="none" stroke="#235991" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-blue)" marker-start="url(#arr-blue)"/>
+<text x="1493" y="924" font-size="20" font-weight="560" style="fill:#235991" text-anchor="end" class="">Daemon 领单与原卡回件</text>
+</g>
+<g id="execution">
+<rect x="54" y="960" width="1692" height="194" rx="17" fill="#f2f5f8" stroke="#becfda" stroke-width="1.5"/>
+<g transform="translate(84 988) scale(1.25)" fill="none" stroke="#142e43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3h20v14H2z M8 21h8 M12 17v4 M6 8l3 2.5L6 13 M12 13h5"/></g>
+<text x="130" y="1012" font-size="26" font-weight="680" style="fill:#142e43" text-anchor="start" class="">执行宿主</text>
+<text x="84" y="1055" font-size="21" font-weight="600" style="fill:#142e43" text-anchor="start" class="latin">Multica Daemon + CLI</text>
+<text x="84" y="1092" font-size="19" font-weight="460" style="fill:#415e71" text-anchor="start" class="">只读 Loop 随 Skill 在 Run 内执行</text>
+<text x="84" y="1124" font-size="19" font-weight="460" style="fill:#415e71" text-anchor="start" class="">项目原账记录采用与实际产物</text>
+<path d="M493 987V1127M1018 987V1127" fill="none" stroke="#c7d4df" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="527" y="1011" font-size="26" font-weight="700" style="fill:#142e43" text-anchor="start" class="mono">macOS</text>
+<text x="528" y="1054" font-size="22" font-weight="580" style="fill:#142e43" text-anchor="start" class="latin">项目协作运行时</text>
+<text x="528" y="1093" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">按岗位接手、对账与项目推进</text>
+<text x="528" y="1124" font-size="19" font-weight="460" style="fill:#415e71" text-anchor="start" class="">需换手时沿原线程点名接续人</text>
+<text x="1056" y="1011" font-size="26" font-weight="700" style="fill:#142e43" text-anchor="start" class="mono">Windows</text>
+<text x="1056" y="1054" font-size="22" font-weight="580" style="fill:#142e43" text-anchor="start" class="latin">执行与复核运行时</text>
+<text x="1056" y="1093" font-size="20" font-weight="480" style="fill:#415e71" text-anchor="start" class="">执行与独立复核   ·   Hindsight 项目记忆</text>
+<text x="1056" y="1124" font-size="19" font-weight="460" style="fill:#415e71" text-anchor="start" class="">Windows PostgreSQL 仅承载信箱平台观测数据</text>
+</g>
+<g id="legend">
+<path d="M58 1188h46" fill="none" stroke="#142e43" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-ink)"/>
+<text x="119" y="1195" font-size="18" font-weight="500" style="fill:#415e71" text-anchor="start" class="">调用与交接</text>
+<path d="M271 1188h46" fill="none" stroke="#006f62" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)" stroke-dasharray="6 6"/>
+<text x="333" y="1195" font-size="18" font-weight="500" style="fill:#415e71" text-anchor="start" class="">只读查询</text>
+<text x="1745" y="1195" font-size="19" font-weight="520" style="fill:#415e71" text-anchor="end" class="">受管范围仅含标准请示转达与回报，业务办理和验收仍由原项目负责。</text>
+</g>
+</svg>

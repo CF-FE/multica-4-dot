@@ -6,6 +6,7 @@ from string import Template
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
+OUTPUT = HERE.parents[1] / "docs" / "share-doc" / "v2" / "verification-map.html"
 STATUS = {
     "已验证": "verified",
     "历史实测": "historical",
@@ -34,11 +35,13 @@ def render(data):
         for stage, cell in zip(columns, row["cells"]):
             status = cell["status"]
             source, url = data["sources"][cell["source"]]
+            reference = (link(url, source) if cell["source"] in data["public_sources"]
+                         else "内部回执 · 按权限核验")
             cells.append(
                 f'<td><span class="stage">{escape(stage)}</span>'
                 f'<span class="status {STATUS[status]}">{escape(status)}</span>'
                 f'<h3>{escape(cell["title"])}</h3><p>{escape(cell["detail"])}</p>'
-                f'{link(url, source)}</td>'
+                f'{reference}</td>'
             )
         rows.append(f'<tr><th scope="row">{escape(row["name"])}</th>{"".join(cells)}</tr>')
     adr_label, adr_url = data["sources"]["adr"]
@@ -52,6 +55,6 @@ def render(data):
 if __name__ == "__main__":
     data = json.loads((HERE / "evidence.json").read_text(encoding="utf-8"))
     page = render(data)
-    output = HERE / "dist"
-    output.mkdir(exist_ok=True)
-    (output / "index.html").write_text(page, encoding="utf-8")
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text(page, encoding="utf-8")
+    print(f"[verification-map] 已生成 {OUTPUT.relative_to(HERE.parents[1])}")

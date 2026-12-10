@@ -32,6 +32,6 @@ footer{margin-top:17px;color:#485955;font-size:13px}footer a{margin-right:8px}
 </style></head>
 <body><main><header><div><p class="scope">$scope</p><h1>$title</h1></div>
 <p class="meta">证据截至 <time>$cutoff</time><br>实现版本 $revision</p></header>
-<table><caption>按任务环节查看每一层验证的结论。格内链接打开对应的测试、原卡或回执。</caption>
+<table><caption>按任务环节查看验证结论。组件回归可查公开测试，内部回执仅标明证据类型。</caption>
 <thead><tr><th scope="col">验证层</th>$columns</tr></thead><tbody>$rows</tbody></table>
-<footer><p>$adr · 原卡回执需具备对应工作区访问权限。</p></footer></main></body></html>
+<footer><p>$adr · 本页展示截至所列日期的证据，重新构建不会刷新验收状态。</p></footer></main></body></html>

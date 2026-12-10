@@ -4,6 +4,7 @@
   "cutoff": "2026-12-08 18:04:34 北京时间",
   "revision": "7042c06",
   "revision_url": "https://github.com/CF-FE/multica-4-dot/commit/7042c0625840e0b6d2bf61940d333b89725918c8",
+  "public_sources": ["preview", "raw"],
   "columns": [
     "原卡与授权",
     "接续与派工",
@@ -96,25 +97,25 @@
         {
           "status": "历史实测",
           "title": "沿原号回传",
-          "detail": "CLOU-20 按既有请求发布一份 v1 结果。",
+          "detail": "按既有请求发布一份 v1 结果。",
           "source": "mail"
         },
         {
           "status": "回放推断",
           "title": "中断后跟原登记",
-          "detail": "P004 未入账时跟原号，已采用时检查余下 12 槽。",
+          "detail": "旧件未入账时跟原号，已采用时检查余下缺项。",
           "source": "replay"
         },
         {
           "status": "历史实测",
           "title": "读回两项反馈",
-          "detail": "CLOU-48 的采用与结果回执各落账一次。",
+          "detail": "采用与结果回执各落账一次。",
           "source": "cl48"
         },
         {
           "status": "历史实测",
           "title": "复用原 WAV",
-          "detail": "P004 入账从 40/53 到 41/53，本次没有重录。",
+          "detail": "复用并入账一份既有音频，本次没有重录。",
           "source": "p004"
         }
       ]

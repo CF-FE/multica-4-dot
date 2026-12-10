@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title description" lang="zh-CN">
+<title id="title">Multica 多智能体协作 · 开发视图 · ADR-009 / T5.6</title>
+<desc id="description">按三仓展示协作 Skill、Worker、网关、Decision Service 和 Task Mailbox 的代码及接口契约。</desc>
+<defs>
+<style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#142e43}.mono{font-family:"SFMono-Regular",Menlo,Consolas,monospace}.latin{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif}</style>
+<marker id="arr-ink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#142e43"/></marker>
+<marker id="arr-teal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#006f62"/></marker>
+<marker id="arr-blue" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11Z" fill="#235991"/></marker>
+</defs>
+<rect x="0" y="0" width="1800" height="1220" rx="0" fill="#fbfcfd" stroke="none" stroke-width="1.5"/>
+<g id="heading">
+<rect x="54" y="41" width="8" height="43" rx="3" fill="#006f62" stroke="none" stroke-width="1.5"/>
+<text x="81" y="77" font-size="41" font-weight="710" style="fill:#142e43" text-anchor="start" class="">Multica 多智能体协作开发视图</text>
+<text x="1745" y="53" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="end" class="mono">MULTICA   /   ADR-009   /   T5.6</text>
+<text x="1745" y="83" font-size="18" font-weight="500" style="fill:#415e71" text-anchor="end" class="">分享版     ·     开发视图</text>
+<text x="56" y="131" font-size="23" font-weight="500" style="fill:#415e71" text-anchor="start" class="">三个仓库共同实现工作区接入。按代码归属定位入口，跨仓修改时优先核对授权、写入和结果契约。</text>
+</g>
+<g id="main-repository">
+<rect x="54" y="172" width="892" height="770" rx="17" fill="#edf3fb" stroke="#b3c9df" stroke-width="1.5"/>
+<g transform="translate(84 200) scale(1.25)" fill="none" stroke="#235991" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l10 5-10 5L2 7Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></g>
+<text x="136" y="226" font-size="31" font-weight="680" style="fill:#235991" text-anchor="start" class="mono">协作与网关仓库</text>
+<text x="912" y="225" font-size="21" font-weight="530" style="fill:#235991" text-anchor="end" class="">协作、运行与原卡网关</text>
+<rect x="79" y="256" width="842" height="143" rx="12" fill="#ffffff" stroke="#b3c9df" stroke-width="1.5"/>
+<text x="102" y="293" font-size="22" font-weight="670" style="fill:#235991" text-anchor="start" class="mono">skills/workspace-coordination/</text>
+<text x="102" y="334" font-size="21" font-weight="510" style="fill:#142e43" text-anchor="start" class="">随岗位发布协作规范，原生 Run 内预览待办、交接与验收</text>
+<text x="102" y="372" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="start" class="mono">scripts/preview_continuation.py  ·  scripts/issue_checklist.py</text>
+<rect x="79" y="422" width="842" height="143" rx="12" fill="#ffffff" stroke="#b3c9df" stroke-width="1.5"/>
+<text x="102" y="459" font-size="22" font-weight="670" style="fill:#235991" text-anchor="start" class="mono">t5_handoff/</text>
+<text x="102" y="500" font-size="21" font-weight="510" style="fill:#142e43" text-anchor="start" class="">从原卡生成请求，核对项目与工作区资格，沿原号续办</text>
+<text x="102" y="538" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="start" class="mono">standard.py  ·  enrollment.py  ·  sweep.py  ·  projects.py</text>
+<rect x="79" y="588" width="842" height="143" rx="12" fill="#ffffff" stroke="#b3c9df" stroke-width="1.5"/>
+<text x="102" y="625" font-size="22" font-weight="670" style="fill:#235991" text-anchor="start" class="mono">deployment/t5-handoff/</text>
+<text x="102" y="666" font-size="21" font-weight="510" style="fill:#142e43" text-anchor="start" class="">装配 Worker、MCP 会话和 systemd 定时轮，管理切换边界</text>
+<text x="102" y="704" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="start" class="mono">run.py  ·  transport.py  ·  oauth.py  ·  cutover.py</text>
+<rect x="79" y="754" width="842" height="143" rx="12" fill="#ffffff" stroke="#b3c9df" stroke-width="1.5"/>
+<text x="102" y="791" font-size="22" font-weight="670" style="fill:#235991" text-anchor="start" class="mono">mcp/multica_backend/</text>
+<text x="102" y="832" font-size="21" font-weight="510" style="fill:#142e43" text-anchor="start" class="">校验原生身份、原卡与写入归属，按交接号登记唯一动作</text>
+<text x="102" y="870" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="start" class="mono">server.py  ·  gateway.py  ·  t5_routing.py  ·  native_operations.py</text>
+</g>
+<g id="decision-repo">
+<rect x="1178" y="172" width="568" height="364" rx="17" fill="#e9f6f2" stroke="#abd6c8" stroke-width="1.5"/>
+<g transform="translate(1205 200) scale(1.2)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></g>
+<text x="1252" y="225" font-size="28" font-weight="680" style="fill:#006f62" text-anchor="start" class="mono">审批仓库</text>
+<text x="1205" y="267" font-size="20" font-weight="520" style="fill:#415e71" text-anchor="start" class="mono">src/decision_service/</text>
+<path d="M1205 289h514" fill="none" stroke="#abd6c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1205" y="339" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">t5_policy.py</text>
+<text x="1719" y="339" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">委托与项目例外</text>
+<text x="1205" y="401" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">t5_workspace.py</text>
+<text x="1719" y="401" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">成员和现任资格</text>
+<text x="1205" y="463" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">v2_approvals.py</text>
+<text x="1719" y="463" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">登记与逐笔核证</text>
+</g>
+<g id="mailbox-repo">
+<rect x="1178" y="576" width="568" height="366" rx="17" fill="#e9f6f2" stroke="#abd6c8" stroke-width="1.5"/>
+<g transform="translate(1205 605) scale(1.2)" fill="none" stroke="#006f62" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 4h20v16H2z M2 5l10 8L22 5"/></g>
+<text x="1252" y="630" font-size="28" font-weight="680" style="fill:#006f62" text-anchor="start" class="mono">信箱仓库</text>
+<text x="1205" y="673" font-size="20" font-weight="530" style="fill:#415e71" text-anchor="start" class="">信箱传输与持久化</text>
+<path d="M1205 693h514" fill="none" stroke="#abd6c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1205" y="738" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">server.py</text>
+<text x="1719" y="738" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">MCP 收发与身份</text>
+<text x="1205" y="800" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">mailbox_store.py</text>
+<text x="1719" y="800" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">本机 SQLite 账本</text>
+<text x="1205" y="862" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">t5_routing.py</text>
+<text x="1719" y="862" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">逐单回报资格</text>
+<text x="1205" y="924" font-size="19" font-weight="610" style="fill:#142e43" text-anchor="start" class="mono">t5_reconciliation.py</text>
+<text x="1719" y="924" font-size="19" font-weight="480" style="fill:#415e71" text-anchor="end" class="">对账摘要</text>
+</g>
+<g id="interfaces">
+<path d="M946 470L1175 470" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="1062" y="451" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="middle" class="">经办人登记</text>
+<text x="1062" y="503" font-size="17" font-weight="510" style="fill:#415e71" text-anchor="middle" class="">Decision MCP</text>
+<path d="M946 661L1175 661" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr-teal)"/>
+<text x="1062" y="642" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="middle" class="">Worker 收发</text>
+<text x="1062" y="694" font-size="17" font-weight="510" style="fill:#415e71" text-anchor="middle" class="">Mailbox MCP</text>
+<path d="M946 834L1175 834" fill="none" stroke="#006f62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<text x="1062" y="815" font-size="20" font-weight="650" style="fill:#006f62" text-anchor="middle" class="">双端核权</text>
+<text x="1062" y="867" font-size="17" font-weight="510" style="fill:#415e71" text-anchor="middle" class="">路由锁与绑定</text>
+</g>
+<g id="other-modules">
+<rect x="54" y="974" width="1692" height="147" rx="16" fill="#142e43" stroke="none" stroke-width="1.5"/>
+<text x="81" y="1033" font-size="22" font-weight="620" style="fill:#9de9d8" text-anchor="start" class="mono">decision_loop/</text>
+<text x="81" y="1080" font-size="20" font-weight="460" style="fill:#ffffff" text-anchor="start" class="">决定采用、反馈与原号恢复</text>
+<path d="M481 1002v88" fill="none" stroke="#486075" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="501" y="1033" font-size="22" font-weight="620" style="fill:#9de9d8" text-anchor="start" class="mono">raw_judge/</text>
+<text x="501" y="1080" font-size="20" font-weight="460" style="fill:#ffffff" text-anchor="start" class="">隔离单个反例的模型判断</text>
+<path d="M901 1002v88" fill="none" stroke="#486075" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="921" y="1033" font-size="22" font-weight="620" style="fill:#9de9d8" text-anchor="start" class="mono">unblock/  ·  reporter/</text>
+<text x="921" y="1080" font-size="20" font-weight="460" style="fill:#ffffff" text-anchor="start" class="">到期提醒与 Run 终态补报</text>
+<path d="M1321 1002v88" fill="none" stroke="#486075" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1341" y="1033" font-size="22" font-weight="620" style="fill:#9de9d8" text-anchor="start" class="mono">tests/  ·  mcp/tests/</text>
+<text x="1341" y="1080" font-size="20" font-weight="460" style="fill:#ffffff" text-anchor="start" class="">跨端契约与故障回归</text>
+</g>
+<g id="caption">
+<path d="M54 1155H1746" fill="none" stroke="#c3d3dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="55" y="1195" font-size="19" font-weight="540" style="fill:#006f62" text-anchor="start" class="">实线表示接口调用，虚线表示两端共享的写入约束。</text>
+<text x="1745" y="1195" font-size="18" font-weight="480" style="fill:#415e71" text-anchor="end" class="">Worker 通过本机只读接口核审批，策略模块与审批服务保持一致。</text>
+</g>
+</svg>
