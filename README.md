@@ -25,9 +25,9 @@
 | [unblock 版本兼容规范](AGENTS.md#unblock-版本兼容) | **跟随宿主 CLI，按能力复验。** |
 | [工作流、通知与跨端汇报方案](docs/workflow-reporting.md) | Multica 原生编排、给公子和云端 Dot 的汇报、Mac 协调桥退役与试点判定。另见[腾讯云异常补报实测](docs/tencent-run-reporter.md)。 |
 | [角色创建与 Harness 选型指南](docs/harness-role-guide.md) | 找人可直达[工作区协调员 Mike](docs/harness-role-guide.md#工作区协调员-mike)。按岗位和主机选型可查[架构比较](docs/harness-role-guide.md#架构比较)、[速度与 Token](docs/harness-role-guide.md#速度与-token)及[资料索引](docs/harness-role-guide.md#资料索引)。 |
-| [架构与决策](docs/architecture.md) | 组件分工、部署拓扑、备选方案、网络和凭据边界 |
+| [4+1 架构视图](docs/share-doc/v2/README.md) | 组件分工、代码归属、运行机制、部署拓扑与标准请示时序 |
 | [插件能力清单](docs/plugin-inventory.md) | MCP、Skills、权限、数据契约与未来目录 |
-| [分阶段验证方案](docs/validation-plan.md) | 验收门槛、故障注入、回滚与待决事项 |
+| [v0.1 历史验证方案](docs/validation-plan.md) | ADR-005 引用的初期验收门槛与故障演练依据 |
 | [win-work 项目记忆接入](docs/win-work-hindsight.md) | OMP、DSH 与 Hermes 的 Hindsight 项目绑定、召回、留存和验证 |
 | [本地 Multica CLI 升级](#本地-multica-cli-升级) | macOS 上的 Homebrew CLI 版本检查与升级 |
 | [腾讯云升级手册](docs/tencent-upgrade.md) | Compose 版本更新、数据库与附件备份、验收、旧镜像清理和迁移后的回退 |

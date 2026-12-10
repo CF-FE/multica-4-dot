@@ -1,6 +1,6 @@
 # Vultr 上的 T5 受管签收与对账
 
-宿主为 `vps-herdr`。systemd 在启用后约 15 秒运行一次，之后每次结束 5 分钟后再运行。仅处理 `cloud-dot` 的 `t5-` 入箱事件，按受信项目目录选择观察、接管或收尾。受管发行包括 run.py、oauth.py、transport.py、两份 unit、t5_handoff 下的 observe.py、mail_read.py、approval_read.py、gateway_read.py、managed.py 及 SHA256SUMS。不要把候选发送程序、令牌或私聊内容装入该目录。
+宿主为 `vps-herdr`。systemd 在启用后约 15 秒运行一次，之后每次结束 5 分钟后再运行。仅处理 `cloud-dot` 的 `t5-` 入箱事件，按受信项目目录选择观察、接管或收尾。部署文件清单见[从零部署手册](../../docs/deploy/t5-workspace-from-scratch.md)。启动器调用 `sweep.py` 调度，`projects.py` 按项目与原件决定能否写入，`managed.py` 提供核对网关认领、签收来源 Run 和信箱结果的共用函数。不要把候选发送程序、令牌或私聊内容装入该目录。
 
 启动器以 root 调度，子进程分别降到原服务 UID、GID，清空附加组。常规收件、查版本与回报均沿同一受管 OAuth 和原信箱 MCP。Worker 不再加载数据库环境文件。审批读取原服务配置中的项目字段和原目录只读凭据的临时只读挂载。SQLite 主文件只读，审批目录允许原 UID 创建 WAL 辅助文件。网关按实际交接号读动作账和原始参数指纹。服务升级时复核 run.py 中的 venv、信箱发行目录、Backend Python 小版本和原凭据路径。
 

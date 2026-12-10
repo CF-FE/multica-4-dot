@@ -1,10 +1,14 @@
 from copy import deepcopy
 import json
+import os
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from test_t5_managed import (Routes, PROJECT, APPROVER, WORKSPACE, JOB, APPROVAL, LEAD,
+from t5_route_fixture import (Routes, PROJECT, APPROVER, WORKSPACE, JOB, APPROVAL, LEAD,
                              ACTION, VERSION, COMMENT, SIGNATURE, uid)
 from t5_handoff.observe import digest, Unverified
 from t5_handoff.projects import envelope, handle
@@ -102,6 +106,113 @@ class Projects(unittest.TestCase):
             self.execute()
         self.assertEqual(self.execute()["stage"],"matched")
         self.assertEqual((len(self.p.native_requests),len(self.p.mailbox_reports)),(1,1))
+
+    def test_reopen_after_process_exits_between_post_and_response(self):
+        child = """
+import json, os, sys
+from pathlib import Path
+from test_t5_projects import Project, handle
+
+root = Path(sys.argv[1])
+p = Project()
+p.directory = root / "routing"
+
+def call(service, name, args):
+    result = p.call(service, name, args)
+    if name == "reply_issue_thread":
+        (root / "native.json").write_text(json.dumps([p.sent, p.comments]))
+        os._exit(86)
+    return result
+
+handle(root, p.directory, p, p.mail("job", p.key), p.policy, lambda *_: call)
+"""
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+        child_run = subprocess.run([sys.executable, "-B", "-c", child, str(self.root)], env=env, timeout=10)
+        self.assertEqual(child_run.returncode, 86)
+        self.p.sent, self.p.comments = json.loads((self.root / "native.json").read_text())
+        self.p.claim = True
+        self.p.sign()
+        self.assertEqual(self.execute()["stage"], "matched")
+        self.assertEqual((len(self.p.native_requests), len(self.p.mailbox_reports)), (0, 1))
+
+    def test_unconfirmed_send_does_not_repeat_native_request(self):
+        self.p.lose_before_send = True
+        with self.assertRaises(TimeoutError):
+            self.execute()
+        with self.assertRaisesRegex(Unverified, "check_original_claim"):
+            self.execute()
+        self.assertEqual(len(self.p.native_requests), 1)
+        self.assertFalse(self.p.mailbox_reports)
+
+    def test_missing_gateway_receipt_waits_for_readback_after_lost_ack(self):
+        self.p.lose_native_ack = True
+        with self.assertRaises(TimeoutError):
+            self.execute()
+        self.p.delivery_available = False
+        with self.assertRaisesRegex(RuntimeError, "journal disposition unavailable"):
+            self.execute()
+        self.assertEqual(len(self.p.native_requests), 1)
+        self.assertFalse(self.p.mailbox_reports)
+        self.p.delivery_available = True
+        self.p.sign()
+        self.assertEqual(self.execute()["stage"], "matched")
+        self.assertEqual((len(self.p.native_requests), len(self.p.mailbox_reports)), (1, 1))
+
+    def test_new_job_cannot_reopen_closed_pilot_request_or_issue(self):
+        from t5_handoff.managed import CLOSED_ISSUE, CLOSED_REQUEST
+
+        for field, original in (("issue_id", CLOSED_ISSUE), ("request_id", CLOSED_REQUEST)):
+            with self.subTest(field=field):
+                project = Project()
+                target = project.target if field == "issue_id" else project.payload
+                target[field] = original
+                with self.assertRaisesRegex(Unverified, "excluded_or_cancelled"):
+                    self.execute(project)
+                self.assertFalse(project.native_requests)
+
+    def test_signature_from_unrelated_run_cannot_publish_result(self):
+        self.execute()
+        self.p.sign()
+        self.p.history[0]["trigger_comment_id"] = self.p.root_id
+        with self.assertRaisesRegex(Unverified, "run_not_proven"):
+            self.execute()
+        self.assertFalse(self.p.mailbox_reports)
+
+    def test_conflicting_report_is_preserved_for_reconciliation(self):
+        self.execute()
+        self.p.sign()
+        self.execute()
+        self.p.results[0]["event_id"] = "another-writer"
+        with self.assertRaisesRegex(Unverified, "receipt_mismatch"):
+            self.execute()
+        self.assertEqual(len(self.p.mailbox_reports), 1)
+
+    def test_unclaimed_drain_and_existing_mention_do_not_dispatch(self):
+        self.p.policy["mode"] = "drain"
+        self.assertEqual(self.execute()["stage"], "approved")
+        self.p.policy["mode"] = "managed"
+        self.p.comments.append(dict(parent_id=self.p.root_id, id=COMMENT, content=f"mention://agent/{LEAD}"))
+        with self.assertRaisesRegex(Unverified, "prior_delivery_unclear"):
+            self.execute()
+        self.assertFalse(self.p.native_requests)
+
+    def test_read_only_claim_requires_exact_backend_principal_and_fingerprint(self):
+        from multica_backend.action_journal import ActionConflict, ActionJournal
+        from t5_handoff.managed import request_claimed
+
+        self.execute()
+        args = self.p.native_requests[0]
+        db = self.root / "actions.sqlite3"
+        journal = ActionJournal(db)
+        fingerprint = ActionJournal.fingerprint("tencent", "reply_issue_thread",
+                                                {k: v for k, v in args.items() if k not in ("instance_id", "request_id")})
+        journal.claim(self.p.principal, args["request_id"], fingerprint)
+        self.assertTrue(request_claimed(args, self.p.principal, state_path=db))
+        self.assertFalse(request_claimed(args, "github:999", state_path=db))
+        with self.assertRaises(ActionConflict):
+            request_claimed({**args, "content": "changed"}, self.p.principal, state_path=db)
+        with sqlite3.connect(db) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM native_operation_requests").fetchone(), (1,))
 
     def test_rejected_or_delivery_only(self):
         for p in (self.p,Project("t5-notify",PROJECT,2,"delivered")):

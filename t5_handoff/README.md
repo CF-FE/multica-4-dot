@@ -1,6 +1,10 @@
-# T5 请示回程 · 候选 worker
+# T5 请示回程
 
-一个进程只做一轮。已有计划继续独立巡查原卡、审计和信箱。请示处理使用和 `decision_service.dot_poll` 相同的 MCP 客户端、私有 SQLite 及排他锁；使用同一文件时两段串行执行，工作和休息时段用同一持久路径。[原卡交接契约](../docs/v2-handoff-contract.md) · [已有巡查说明](../docs/g8-project-patrol-prompt.md)
+生产 Worker 由 [systemd 启动器](../deployment/t5-handoff/run.py) 调用 `sweep`，再由 `projects.handle` 处理受管请示。新安装与现有实例升级见[工作区部署手册](../docs/deploy/t5-workspace-from-scratch.md)。
+
+## 早期宿主 CLI 与隔离复验
+
+以下说明对应 `python -m t5_handoff` 的宿主绑定接口。一个进程只做一轮。已有计划继续独立巡查原卡、审计和信箱。请示处理使用和 `decision_service.dot_poll` 相同的 MCP 客户端、私有 SQLite 及排他锁；使用同一文件时两段串行执行，工作和休息时段用同一持久路径。[原卡交接契约](../docs/v2-handoff-contract.md) · [已有巡查说明](../docs/g8-project-patrol-prompt.md)
 
 ## 四步
 

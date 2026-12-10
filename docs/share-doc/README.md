@@ -72,4 +72,4 @@
 - **同一检查点可以重放。** 另一笔隔离演练在协调员运行中和完成后各重放一次，均找回原提醒与 Run，新增 Run 为零。
 - **受管请示可以沿原号回报。** [场景视图](v2/multica-scenario.png)记录一笔受控实卡的投递、静默签收与结果复核。该单没有额外签收 Run。长期解阻耗时和重复派发率仍需可比的自然业务样本。
 
-2026-11-20 的两张图保留当时的部署和项目配置，便于追溯。[分层架构原图](multica-layered-architecture.svg) · [项目工作流原图](multica-project-workflow.svg)
+2026-11-20 的分层架构与项目工作流原图可从 [Git 历史快照](https://github.com/CF-FE/multica-4-dot/tree/53ce9dfe71f18cb629e9fa168ea9b70999d722e4/docs/share-doc) 追溯。

@@ -4,7 +4,6 @@ import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
 
 from .observe import digest, require

@@ -10,7 +10,7 @@ import sqlite3
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run import Readers, live_config, registry_for
+from run import Readers, registry_for
 from t5_handoff.enrollment import activate, save
 from t5_handoff.observe import require, digest
 from t5_handoff.routing import locked
