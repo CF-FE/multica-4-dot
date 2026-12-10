@@ -16,15 +16,16 @@ class LeaderUpdates(IsolatedAsyncioTestCase):
         self.writes = []
         self.reply_lost = False
         self.run_state = "running"
+        self.run_agent = "dev-lead"
 
     def get(self, *args):
         if args[:2] == ("squad", "get"):
-            team = "dev" if args[2] == si.ROUTES["dev"][0] else "qa"
+            team = next(key for key, route in si.ROUTES.items() if route[0] == args[2])
             return dict(id=si.ROUTES[team][0], leader_id=team+"-lead", workspace_id=si.WORKSPACE)
         if args[:3] == ("issue", "comment", "list"):
             return [self.row]
         if args[:2] == ("issue", "runs"):
-            return [dict(id="run", agent_id="dev-lead", issue_id="card", workspace_id=si.WORKSPACE, status=self.run_state)]
+            return [dict(id="run", agent_id=self.run_agent, issue_id="card", workspace_id=si.WORKSPACE, status=self.run_state)]
         return dict(id="card", project_id="business", workspace_id=si.WORKSPACE)
 
     async def upstream(self, tool, args, timeout):
@@ -68,6 +69,18 @@ class LeaderUpdates(IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await self.apply()
         self.assertEqual(self.writes, [])
+
+    async def test_ops_leader_can_only_append_to_ops_document(self):
+        self.run_agent = "ops-lead"
+        self.row.update(author_id="ops-lead", content=self.row["content"].replace("v1 dev", "v1 ops"))
+        for team, agent in [("qa", "ops-lead"), ("dev", "ops-lead"), ("ops", "ordinary-member"),
+                            ("ops", "ops-lead")]:  # still pointing at the dev document
+            with self.assertRaises(ValueError):
+                await self.apply(team, agent)
+        self.assertEqual(self.writes, [])
+        self.doc["id"] = si.ROUTES["ops"][1]
+        self.assertEqual((await self.apply("ops", "ops-lead"))["status"], "completed")
+        self.assertEqual(self.writes[0]["document_id"], "ops-squad-host-operations")
 
     async def test_update_and_replay(self):
         self.assertEqual((await self.apply())["status"], "completed")

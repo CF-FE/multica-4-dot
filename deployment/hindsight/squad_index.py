@@ -16,6 +16,7 @@ WORKSPACE = "e25be43b-82b6-419d-9085-bb5c5700b1af"
 ROUTES = {
     "dev": ("1ea4aac9-ebdf-407e-9696-b471cb89d9bd", "dev-squad-cross-project-engineering-reuse"),
     "qa": ("a6e2a426-e1d8-4e2d-ae90-118567d5f536", "quality-squad-review-methods"),
+    "ops": ("50ad64f3-c171-4aad-844a-0d14ed8561d9", "ops-squad-host-operations"),
 }
 PREFIX = "/note\n\nsquad-index-update/v1 "
 
@@ -32,7 +33,7 @@ def digest(text):
 def scope(team, issue, agent, task, get):
     squad, doc = ROUTES[team]
     appointment = get("squad", "get", squad)
-    require(appointment.get("id") == squad and appointment.get("workspace_id") == WORKSPACE
+    require(appointment.get("id") == squad and not appointment.get("archived_at") and appointment.get("workspace_id") == WORKSPACE
             and appointment.get("leader_id") == agent, "Current squad leader required.")
     card = get("issue", "get", issue)
     require(card.get("id") == issue and card.get("workspace_id") == WORKSPACE
@@ -134,6 +135,25 @@ async def maintain(team, issue, note, agent, task, get, upstream):
     return dict(target, status="pending", operation_id=op)
 
 
+async def mac_maintain(team, issue, note, agent, task, get):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    # Check the active appointment before opening the installed Mac LAN transport.
+    scope(team, issue, agent, task, get)
+    params = StdioServerParameters(command=sys.executable, args=[
+        "-I", "-B", str(Path.home() / ".config/hindsight/client.py")])
+    async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
+        await session.initialize()
+
+        async def call(name, args, timeout):
+            result = await asyncio.wait_for(session.call_tool(name, args), timeout)
+            value = json.loads(result.content[0].text)
+            return value, result.is_error
+
+        return await maintain(team, issue, note, agent, task, get, call)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("team", choices=ROUTES)
@@ -144,17 +164,30 @@ def main():
     require(env.get("MULTICA_WORKSPACE_ID") == WORKSPACE and env.get("MULTICA_TOKEN", "").startswith("mat_"),
             "Use the workspace's injected Run identity.")
     agent, task = (str(UUID(env[k])) for k in ("MULTICA_AGENT_ID", "MULTICA_TASK_ID"))
-    cli = Path(env["MULTICA_CLI_PATH"])
+    mac = sys.platform == "darwin"
+    if mac:
+        host = json.loads(Path(__file__).with_name("multica-host.json").read_text(encoding="utf-8"))
+        cli = Path(host["cli"])
+    else:
+        cli = Path(env["MULTICA_CLI_PATH"])
     require(cli.is_absolute() and cli.is_file(), "The injected Multica CLI is required.")
 
     def get(*args):
-        result = subprocess.run([str(cli), "--workspace-id", WORKSPACE, *args, "--output", "json"],
-                                capture_output=True, timeout=20)
+        command = [str(cli)]
+        if mac:
+            command.extend(["--server-url", host["server_url"]])
+        result = subprocess.run([*command, "--workspace-id", WORKSPACE, *args, "--output", "json"],
+                                env={"HOME": env["HOME"], "MULTICA_TOKEN": env["MULTICA_TOKEN"]}
+                                if mac else None, capture_output=True, timeout=20)
         require(result.returncode == 0, "Multica CLI read failed: " + " ".join(args[:2]))
         return json.loads(result.stdout.decode("utf-8-sig"))
 
-    client = runpy.run_path(str(Path.home() / ".kimi-code/hindsight/project_memory.py"))
-    result = asyncio.run(maintain(args.team, args.issue, args.note, agent, task, get, client["upstream_call"]))
+    if mac:
+        action = mac_maintain(args.team, args.issue, args.note, agent, task, get)
+    else:
+        client = runpy.run_path(str(Path.home() / ".kimi-code/hindsight/project_memory.py"))
+        action = maintain(args.team, args.issue, args.note, agent, task, get, client["upstream_call"])
+    result = asyncio.run(action)
     print(json.dumps(result, ensure_ascii=True))
 
 
