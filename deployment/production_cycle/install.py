@@ -14,7 +14,9 @@ HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
 FILES = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
          "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
-         "fanren-cover/assets.py")
+         "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
+PREVIOUS = b"173e226a92246b035d8ec26fd2a67816b2a83f7181be8d6b421a98ff1d9e80b5\n"
+PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
     "cover-cycle": "928a22e765983e375ba62c8620c5ad12f0b81be05c039e4d8741ce4a8d3f7346",
@@ -142,6 +144,8 @@ def deploy(root, action):
         for name, digest in DEPS.items():
             check(sha256(read(root/name)).hexdigest() == digest, "dependency changed: "+name)
         files = {n: read(HERE.parent/n) for n in FILES}
+        for n in ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py"):
+            files["fanren-audio/pace/"+n] = read(PACE/n)
         revision = sha256(b"".join(n.encode()+sha256(v).digest() for n,v in files.items())).hexdigest()
         release = base/revision
         active = base/"active"
@@ -151,7 +155,12 @@ def deploy(root, action):
             put(active, b"legacy\n")
         current = read(active)
         target = (revision+"\n").encode()
-        check(current in (b"legacy\n", target), "different release active")
+        check(current in (b"legacy\n", PREVIOUS, target), "different release active")
+        if current == PREVIOUS or action == "restore-previous":
+            previous = base/PREVIOUS.decode().strip()
+            digest = sha256(b"".join(n.encode()+sha256(read(previous/n)).digest()
+                                     for n in FILES if n != "fanren-audio/pace_gate.py"))
+            check(digest.hexdigest() == previous.name, "previous release changed")
         for n,v in files.items():
             p = release/n
             if stage and not p.exists() and current != target:
@@ -170,7 +179,7 @@ def deploy(root, action):
             check(sha256(old).hexdigest() == digest, "invalid launcher backup")
             new = launcher(name, old)
             check(now in (old,new), "concurrent launcher change")
-            if current == target or action in ("verify","enable"):
+            if current in (target, PREVIOUS) or action in ("verify","enable","restore-previous"):
                 check(now == new, "incomplete wrapper installation")
             wrappers[name] = old,new,now
         spec = importlib.util.spec_from_file_location("engine_entry", release/"production_cycle/entry.py")
@@ -179,6 +188,10 @@ def deploy(root, action):
         counts = audit(root, entry)
         if action == "verify":
             check(current == target, "engine not active")
+        if action == "restore-previous":
+            check(current in (target, PREVIOUS) and read(active) == current, "unexpected active release")
+            check(not counts["outbox"] and not counts["fanren_outcome_outbox"], "pending source receipt")
+            put(active, PREVIOUS)
         if action in ("enable", "rollback") and current != (target if action=="enable" else b"legacy\n"):
             check(not counts["outbox"] and not counts["fanren_outcome_outbox"], "pending source receipt")
             check(read(active) == current, "concurrent switch")
@@ -194,5 +207,5 @@ def deploy(root, action):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    check(sys.argv[1:] in (["stage"], ["enable"], ["verify"], ["rollback"], ["audit"]), "bad action")
+    check(sys.argv[1:] in (["stage"], ["enable"], ["verify"], ["rollback"], ["audit"], ["restore-previous"]), "bad action")
     print(json.dumps(deploy(ROOT, sys.argv[1]), sort_keys=True))

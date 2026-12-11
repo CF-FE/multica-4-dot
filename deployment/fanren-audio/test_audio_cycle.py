@@ -4,6 +4,12 @@ from audio_cycle import advance, dispatch, successor, Conflict
 
 
 class Fixture:
+    def pace_hold(self, reg):
+        return None
+
+    def check_policy(self):
+        pass
+
     def __init__(self):
         self.candidate = None
         self.events = []
@@ -216,10 +222,16 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(Owner.followup(host,"reg")["status"],"not_speed")
         host.native.assert_not_called()
         review["speed_measurement"]={"reference_id":"frozen"}
+        host.pace_hold.return_value=None
         host.native.return_value=[dict(agent_id="agent",source_agent_id="agent",
                                       instruction="FANREN-CYCLE/1 renew reg",id="w")]
         self.assertEqual(Owner.followup(host,"reg")["status"],"existing_wakeup")
         host.thread.receipt.assert_called_with("review","verification","independent")
+        result = dict(status="listening_required", registration_id="older")
+        host.pace_hold.return_value = result
+        host.listen.return_value = dict(result, handoff="scheduled")
+        self.assertEqual(Owner.followup(host,"reg")["registration_id"],"older")
+        host.listen.assert_called_once_with(result)
         host.find_successor.return_value="new"
         self.assertEqual(Owner.followup(host,"reg")["status"],"already_continued")
         host.native.assert_called_once()

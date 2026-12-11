@@ -29,8 +29,12 @@ def install(root, action):
     if action == "install":
         directory.mkdir(mode=0o700,exist_ok=True)
         check(not command.exists() or read(command)==wrapper,"different entry")
-        check(not script.exists() or read(script)==content,"different recovery release")
-        if not script.exists():
+        if script.exists() and read(script)!=content:
+            old = read(script)
+            check(sha256(old).hexdigest()=="6b020c59252a2d8c0e8cd3817fe8565e5f613291c6893e002ddd92ebd9325725",
+                  "different recovery release")
+            put(directory/"recover_decision.pre-pace.py",old)
+        if not script.exists() or read(script)!=content:
             put(script,content)
         if not command.exists() or not os.access(command,os.X_OK):
             put(command,wrapper,0o700)

@@ -74,6 +74,8 @@ def replay():
         host.bridge_config = policy
         # No native writes, external requests or real microphone/model calls.
         host.assert_run = lambda: None
+        # Synthetic tickets have no WAV. Real-file rechecks are exercised separately.
+        host.pace_hold = lambda reg: None
         host.open_window = lambda coords: None
         host.check = lambda coords: dict(coords, status=(
             "complete" if SpeedSlots(ledger).lookup_execution(coords) else "unclaimed"))

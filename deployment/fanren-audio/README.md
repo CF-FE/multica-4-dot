@@ -86,3 +86,23 @@ python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py 
 两笔真实新版本均有恢复干预。它们证明已有授权可原号执行且不需要按目标版本配置白名单，不足以证明连续三次自然换版完全无人干预。三版连续验收限于隔离重放。后续仍由原卡按真实独审、授权和可用额度续接，不为验收而造单。
 
 [125 具名交审](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a26403-a21f-75a7-999d-7480aad1deb2) 与执行均由 01a263f5-2053-7944-95ca-151f0e4d4ca6 在同一父评论下发布，执行修订 6 已读回。平台曾拒绝向本 Run 自己新发的执行帖直接回复。Skill 修订 19 说明同父关联方式。原 DSH Run 01a26403-a247-7aa2-a44e-4a402eaf1a37 已启动。后续审核以原卡签名回执为准。
+
+## 续录前按现行标准重测（2026-12-11）
+
+生产引擎 a45231ba32abd12ba15242e28e3b7eaa5b28c4e1b17b71b8c5f527bd6c7356a0，恢复入口 8e06cc608054dd295eb605c290cf6b2740bab3c903ff647fa5ca85fa5d6967ea。qwen-tts-skill 原 ID b0d5f029-f129-4a87-a692-84d73d677595 的接续附件已读回修订 20。
+
+对已接入的整轮语速续录，原负责人可从原卡 Run 只读查询。参数为有直接失败观测的登记号。
+
+```sh
+"$HOME/.config/decision-service/fanren-cover/audio-cycle" recheck "$registration_id"
+```
+
+- 由新到旧沿唯一 speed 前序检查。限定同卡、同父线程、台本及摘要、台词、分槽、声音和基准。逐版核对当前直接观测、具名独审及原执行，取原帖唯一 WAV，用冻结参照、原检测口径与现行项目配置重新实测。核对原始 SHA-256、有效帧数、采样率，不修改旧登记。当前支持 10 ms RMS 184 和 −40 dBFS。缺失、重复、不支持的方法或矛盾证据均停止续录并核原件。
+- recheck 只返回结果。自动 after、renew、未执行的受管语速 resume 以及专用决策恢复遇到 listening_required 时，按命中登记号复用一次 listen 交接。保留原生唤醒，先核原听核回件和在途；既有唤醒已经失效时只查原卡恢复，不重开生产。已认领或未知的原动作优先对账。逐笔私批和其他缺陷仍按原范围办理。
+- 仅整段同源链均 below_minimum 才进入原授权与额度流程。实测通过只转听核，判定字数来自冻结稿。实际发音、截词、声线、相邻对白、接缝和采用需另验。
+- 生产发布从相邻 fanren-work/scripts 取 dialogue_pace.py、audio_pace.py 和 audio_pace_policy.py 随版本冻结。每次读 mac-work 的 fanren-work/workflows/pace/project-policy.json，核对与 Win pace-v1 发布值一致后再放行生产。策略版本变更需同步两地。执行新写前检查本轮策略摘要。旧门槛只用于核验历史判定。
+- 回退时先停本范围新生产，查所有未决原号和执行账，停用同号恢复入口，核清在途和两处待送。production_cycle/install.py restore-previous 可恢复原 173e226a 引擎，恢复脚本备份在 decision-recovery-v1/recover_decision.pre-pace.py。旧版缺少本次拦截，恢复新写前须逐件人工重测，不得自动恢复旧唤醒或还原旧数据库。
+
+CLOU-125 的只读复测 Run 01a264bc-ad19-76ac-8b47-8986373a2f47 从 eb6515e9-6c85-5dc2-8074-0f50d591d18e 返回 listening_required，命中 8294fa9e-a603-5c9d-a2e7-70e61167beb4。两份原音分别为 180000 帧（68.3404%）和 162960 帧（75.4865%）。当前项目下限 75%，目标仍为 95%–105%。实卡只读复测与隔离续录拦截分开验收，不在生产用真续录试错。
+
+[原卡复测附件与具名听核交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264c0-6a39-7abd-b05a-eaffe70473df) 已触发原 DSH 审核员 Run 01a264c0-6a5d-7219-a570-6e607709b431。交接时 P028 登记仍为 7，音频授权使用记录仍为 13，最新版后继为 0，两处待送为 0。原两份 WAV 的 Win 生成回执各一次。听核结论与采用另看原卡。

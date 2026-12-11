@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from production_cycle.engine import (Conflict, Hold, Permit, current_failure, dispatch_once,
                                      original_parent, require, successor_id)
 from production_cycle.transport import ReadClient, checked_json
+from pace_gate import POLICY, recheck
 
 
 def successor(prior, registration, permit, review, direction):
@@ -46,6 +47,9 @@ def advance(host, prior, direction):
     existing = host.find_successor(prior)
     if existing:
         return host.resume(existing)
+    listening = host.pace_hold(prior)
+    if listening:
+        return listening
     plan = host.plan(prior, direction)
     return host.resume(host.freeze(plan))
 
@@ -72,6 +76,7 @@ class AudioDispatch:
         return Permit(self.source, ticket, 1, window)
 
     def reserve(self, permit):
+        self.host.check_policy()
         return self.host.dispatch_marker(self.coords, permit.payload)
 
     def submit(self, intent):
@@ -120,7 +125,11 @@ class Owner:
         self.thread = self.pilot.thread(site)
 
     def native(self, *argv):
-        return checked_json([self.cli, "--workspace-id", self.site.workspace_id, *argv, "--output", "json"])
+        command = [self.cli, "--workspace-id", self.site.workspace_id, *argv]
+        # Multica 0.14.2 attachment download emits JSON but rejects --output.
+        if argv[:2] != ("attachment", "download"):
+            command.extend(("--output", "json"))
+        return checked_json(command)
 
     def post(self, key, body):
         self.assert_run()
@@ -144,6 +153,18 @@ class Owner:
     def find_successor(self, prior):
         with self.pilot.rules.transaction() as conn:
             return successor_id(conn, prior)
+
+    def pace_hold(self, source):
+        result = recheck(self, source)
+        self.pace_digest = result["policy_sha256"]
+        if result["status"] == "listening_required":
+            return result
+        require(result["status"] == "below_minimum", "unknown pace; reconcile without recording")
+
+    def check_policy(self):
+        if getattr(self, "pace_digest", None):
+            require(sha256(POLICY.read_bytes()).hexdigest() == self.pace_digest,
+                    "pace policy changed; recheck before continuing")
 
     def plan(self, prior, direction):
         profile = self.profile("managed_speed_renewal")
@@ -174,6 +195,7 @@ class Owner:
         return draft, reference
 
     def freeze(self, plan):
+        self.check_policy()
         draft, reference = plan
         existing = [(cid, f) for cid, f in self.thread.matching("prepare", self.agent)
                     if f.get("artifact_version") == draft["target_version"]]
@@ -230,11 +252,15 @@ class Owner:
                 return state
         if self.site.question_key == "speed-" + str(self.site.prior_registration_id):
             self.profile("managed_speed_renewal")
+            listening = self.pace_hold(self.site.prior_registration_id)
+            if listening:
+                return listening
         if not target or not target["receipt"]:
             require(self.site.question_key == "speed-" + str(self.site.prior_registration_id),
                     "original registration needs recovery through its own route")
             snapshot["facts"].pop("prior_direct_outcome", None)
             require(self.register(snapshot, prep["comment_id"], selected) == reg, "registration mismatch")
+        self.check_policy()
         current = self.pilot.confirmed_registration(reg)
         if current["first_effective_action"]:
             return dict(status="already_executed", registration_id=reg)
@@ -353,6 +379,9 @@ class Owner:
             verified, _ = self.thread.receipt(review, "verification", self.prep["reviewer_id"])
             if verified.get("checks", {}).get("target_defect") != "fail" or not verified.get("speed_measurement"):
                 return {"status": "not_speed"}
+            listening = self.pace_hold(reg)
+            if listening:
+                return self.listen(listening)
             action = "renew"
             instruction = ("读回该版测量和原独审，按原角色和语境拟定实质调整后的完整演绎提示，"
                            "写入本人工作目录的 UTF-8 文件。执行下列命令，末尾加 --direction-file 该文件。")
@@ -361,21 +390,40 @@ class Owner:
             if not issued or issued.get("ticket_kind") not in self.bridge.managed.KINDS:
                 return {"status": "not_ready"}
             self.profile(issued["ticket_kind"])
+            if issued["ticket_kind"] == "managed_speed_renewal":
+                listening = self.pace_hold(self.site.prior_registration_id)
+                if listening:
+                    return self.listen(listening)
             action = "resume"
             instruction = "沿原登记查询现有认领，承接已采用的一次原槽执行。"
         else:
             return {"status": "no_application"}
         key = f"FANREN-CYCLE/1 {action} {reg}"
-        previous = self.native("issue", "wakeup", "list", self.issue)
-        matches = [r for r in previous if r.get("agent_id") == self.agent and
-                   r.get("source_agent_id") == self.agent and (r.get("instruction") or "").split("\n")[0] == key]
-        if matches:
-            return dict(status="existing_wakeup", wakeup=matches[0]["id"])
         text = (key + "\n先核源 Run " + self.run + " 与该登记的在途和结果。源 Run 仍在办时只核账，"
                 "已完成则核原 Job 与回程，不重录、不重派。\n" + instruction + "\n" + str(self.root / "audio-cycle") + " " + action + " " + reg +
                 "\n按随包单集音频 V2 接续办理。waiting_window 由你沿 11-05 原排程核在途并取得合法实窗，"
                 "再以返回的本版登记号执行 resume。已执行则沿原号核账交件。同一失败件只办一次，"
                 "核回 Job、归窗、同版执行和具名独审。未知先核原号。")
+        return Owner.schedule(self, reg, key, text)
+
+    def listen(self, result):
+        reg = result["registration_id"]
+        key = "FANREN-CYCLE/1 listen " + reg
+        text = (key + "\n按现行标准复测通过，仅沿原卡核同版听核在途与回执。已有回件只核账。"
+                "无在途时交原审核者核原词、截词、音色、语义、相邻接话和技术项。注明听核方式及覆盖，"
+                "缺证待核，不领额、不重录、不自动采用、不覆盖历史判定。\n" +
+                json.dumps(result, ensure_ascii=False))
+        # Different source registrations may converge on the same prior WAV.
+        with (self.root/"cycle/locks"/("listen-"+str(UUID(reg))+".lock")).open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return dict(result, handoff=self.schedule(reg, key, text))
+
+    def schedule(self, reg, key, text):
+        previous = self.native("issue", "wakeup", "list", self.issue)
+        matches = [r for r in previous if r.get("agent_id") == self.agent and
+                   r.get("source_agent_id") == self.agent and (r.get("instruction") or "").split("\n")[0] == key]
+        if matches:
+            return dict(status="existing_wakeup", wakeup=matches[0]["id"])
         result = self.native("issue", "wakeup", "create", self.issue, "--agent-id", self.agent,
                              "--parent", self.parent, "--kind", "event", "--mode", "once",
                              "--event", "task.completed,task.failed,task.cancelled", "--task-id", self.run,
@@ -421,7 +469,7 @@ def load_runtime(root, settings, scripts):
 
 def main(root=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("after", "renew", "resume", "inspect"))
+    parser.add_argument("action", choices=("after", "renew", "resume", "inspect", "recheck"))
     parser.add_argument("registration", type=UUID)
     parser.add_argument("--direction-file", type=Path)
     args = parser.parse_args()
@@ -450,11 +498,15 @@ def main(root=None):
         elif args.action == "renew":
             require(args.direction_file is not None, "owner direction file is required")
             result = advance(host, reg, args.direction_file.read_text(encoding="utf-8"))
+        elif args.action == "recheck":
+            result = recheck(host, reg)
         elif args.action == "inspect":
             result = {"issue": host.issue, "unit": host.site.unit_id, "successor": host.find_successor(reg),
                       "outcome": pilot.current(reg, "/outcome")["status"]}
         else:
             result = host.resume(reg)
+        if args.action in ("renew", "resume") and result.get("status") == "listening_required":
+            result = host.listen(result)
     print(json.dumps(result, ensure_ascii=False))
 
 

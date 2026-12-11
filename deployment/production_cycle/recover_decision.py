@@ -135,6 +135,9 @@ def run(root, reg, decision_id):
         ledger = host.check(coords)
         if ledger["status"]!="unclaimed":
             return ledger
+        listening = host.pace_hold(host.site.prior_registration_id)
+        if listening:
+            return host.listen(listening)
 
         def authorize():
             host.assert_run()
@@ -151,7 +154,8 @@ def run(root, reg, decision_id):
             return dict(status="hold",registration_id=reg)
         # Original source authority, target, Win ledger, ticket and window are all
         # rechecked by the installed adapter before execution.
-        return host.resume(reg)
+        result = host.resume(reg)
+        return host.listen(result) if result.get("status") == "listening_required" else result
 
 
 if __name__=="__main__":
