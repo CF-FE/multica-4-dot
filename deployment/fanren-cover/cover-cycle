@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+umask 077
+root=/Users/ghy/.config/decision-service/fanren-cover
+exec /Users/ghy/work/github-ghy/decision-service/.venv/bin/python -I -B "$root/cover/entry.py" "$@"

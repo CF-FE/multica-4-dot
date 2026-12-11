@@ -25,7 +25,12 @@ else:
     for file, digest in [(scripts/"cover_outcome.py", manifest["registrar/cover_outcome.py"]["after"]),
                          (bridge/"audio_speed_slots.py", manifest["win/audio_speed_slots.py"]["after"]),
                          (bridge/"audio_managed_profiles.py", sha256((here/"release/common/audio_managed_profiles.py").read_bytes()).hexdigest())]:
-        if sha256(file.read_bytes()).hexdigest() != digest:
+        actual = sha256(file.read_bytes()).hexdigest()
+        if file.name=="cover_outcome.py" and actual!=digest:
+            cover=json.loads((here.parent/"fanren-cover/registrar/manifest.json").read_bytes())[file.name]
+            if cover["before"]==digest and cover["after"]==actual:
+                continue
+        if actual != digest:
             raise SystemExit(f"release mismatch: {file.name}")
     sys.path[:0] = [str(here), str(here/"release/registrar/tests"),str(scripts),str(host/settings["runtime"]),str(bridge)]
 import audio_managed_profiles as profiles

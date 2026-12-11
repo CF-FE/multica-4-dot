@@ -1,0 +1,14 @@
+{
+  "workspace":"e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "project":"be3d81b3-9bbd-4b58-98f6-6180911cea96",
+  "instance":"tencent",
+  "lead":"24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+  "designer":"8c280b56-30dc-4cd5-b6a4-60e802d185f0",
+  "reviewers":["57fee1c5-429c-4f28-86a6-1194def8b3bd","ebe008e0-c3bf-455a-856c-453dcd34d0bd","55018af7-7e18-404a-ba44-fe1a17167945","d38e8d44-5d4b-4c02-9377-c77aa7abbba5"],
+  "approver":"e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+  "attestor":"g8-private-approval",
+  "issue_base":"http://10.207.56.3:3000/cloud-work/issues",
+  "entry":"$HOME/.config/decision-service/fanren-cover/cover-cycle",
+  "enabled_at":"2026-12-11T08:32:43Z",
+  "enabled":false
+}

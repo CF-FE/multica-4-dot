@@ -38,6 +38,12 @@ def deploy(root, mode, base=BASE):
     subprocess.run(["/bin/sh","-n"],input=target,check=True)
     current = run.read_bytes()
     initial = sha256(current).hexdigest() == "7e44b0e26663b7d2ae68155aef0cf612ee9db98a434e3fa85c13301f0b8a07aa"
+    # The audited cover overlay preserves this hook. Never let an audio-only
+    # install or rollback remove the other scene from the shared launcher.
+    if mode=="verify" and sha256(current).hexdigest()=="33d01a3fe7a4d667660b3d0a8726a37c07cc5d391e3962db3363f97895fd6dce":
+        if (root/"cover/original-run").read_bytes()!=target:
+            raise ValueError("cover release did not retain the reviewed audio launcher")
+        target=current
     if current not in (before,target) and not initial:
         raise ValueError("launcher drift")
     if mode == "rollback":
