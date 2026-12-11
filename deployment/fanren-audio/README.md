@@ -1,5 +1,7 @@
 # 凡人音频版本接续
 
+> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。下文单独安装步骤保留作原始部署记录。业务停新、核账和执行端约束继续有效。
+
 [工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用[接续说明](skill-section.md)，线上入口为 qwen-tts-skill 的 references/v2-audio-continuation.md。
 
 ## 业务边界

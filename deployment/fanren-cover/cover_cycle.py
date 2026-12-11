@@ -9,6 +9,11 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from production_cycle.engine import (Hold, Permit, current_failure, dispatch_once,
+                                     original_parent, require, successor_id)
+from production_cycle.transport import ReadClient, checked_json
+
 from assets import validate_assets
 from cycle import (
     SCENE,
@@ -24,7 +29,6 @@ from cycle import (
     next_version,
     proposal_text,
     request,
-    require,
     review,
 )
 
@@ -125,8 +129,6 @@ class Host:
         self.refresh()
 
     def native(self, *args):
-        from audio_cycle import checked_json
-
         return checked_json(
             [
                 self.cli,
@@ -148,29 +150,12 @@ class Host:
         )
         self.thread = self.runtime.NativeThread(self.native_policy, self.site)
         project = self.native("project", "get", p["project"])
-        issue = self.native("issue", "get", self.issue)
         require(
             (project["lead_type"], project["lead_id"], project["workspace_id"])
             == ("agent", p["lead"], p["workspace"])
-            and not project.get("archived_at")
-            and not issue.get("archived_at")
-            and issue["status"] not in ("done", "cancelled", "canceled")
-            and issue.get("status_category") != "closed",
-            "closed issue or lead changed",
+            and not project.get("archived_at"), "lead changed",
         )
-        runs = self.native("issue", "runs", self.issue, "--active")
-        current = next((r for r in runs if r["id"] == self.run), None)
-        require(
-            current
-            and (current["status"], current["agent_id"], current["issue_id"])
-            == ("running", self.agent, self.issue),
-            "active original Run required",
-        )
-        self.parent = (
-            current.get("trigger_comment_id") or self.site.origin.parent_comment_id
-        )
-        anchor = self.thread.comments.get(self.parent)
-        require(anchor and self.thread.in_scope(anchor), "outside source thread")
+        self.parent = original_parent(self)
 
     def post(self, body, key):
         row = self.native(
@@ -214,9 +199,8 @@ class Host:
             path = f"/v2/projects/{self.policy['project']}/registrations/{self.source}/outcome/observations/{obs['revision']}"
             data = self.runtime.response(self.client, "GET", path)
             require(
-                data["current"] is True
+                current_failure(data, ref, self.source)
                 and data["status"] == "not_met"
-                and data["reference"] == ref
                 and data["observation"] == obs
                 and data["target"]["artifact_version"] == self.site.target_version,
                 "superseded or unconfirmed outcome",
@@ -332,11 +316,7 @@ class Host:
             "stopped or changed",
         )
         require(
-            not self.db.execute(
-                """SELECT 1 FROM fanren_outcome_units
-            WHERE json_extract(snapshot,'$.prior_registration_id')=?""",
-                (self.source,),
-            ).fetchone(),
+            successor_id(self.db, self.source) is None,
             "a successor already exists",
         )
         require(
@@ -357,10 +337,16 @@ class Host:
             )
 
     def attempt(self):
+        return dispatch_once(self)
+
+    def lookup(self):
         require(self.agent == self.policy["lead"], "wrong lead role")
         old = self.slots.get(self.source)
         if old and old["state"] != "intent":
             return self.reconcile(old)
+        return None
+
+    def authorize(self):
         prior = (
             self.slots.get(self.site.prior_registration_id)
             if self.site.prior_registration_id
@@ -370,7 +356,7 @@ class Host:
         if not known and prior:
             known = self.plans(prior["data"]["plan"]["root"])
         if not known:
-            return {"status": "no_proposal"}
+            return Hold({"status": "no_proposal"})
         row, plan = known[0]
         self.eligible()
         ctx = self.source_check(True)
@@ -391,28 +377,32 @@ class Host:
             run=self.run,
             parent=self.parent,
         )
+        return Permit(self.source, proof, plan["limit"], (data, previous))
+
+    def reserve(self, permit):
         self.eligible()
+        data, previous = permit.payload
         slot = self.slots.reserve(
-            self.source,
-            digest(plan),
-            plan["limit"],
-            ctx["assets"]["original"]["sha256"],
-            previous,
-            data,
+            self.source, digest(data["plan"]), permit.limit,
+            data["context"]["assets"]["original"]["sha256"], previous, data,
         )
         if not self.slots.sending(self.source, data):
-            return self.reconcile(slot)
-        post = self.post(
-            dispatch_text(self.policy, data, slot["round"]),
+            return Hold(self.reconcile(self.slots.get(self.source)))
+        return slot
+
+    def submit(self, intent):
+        return self.post(
+            dispatch_text(self.policy, intent["data"], intent["round"]),
             "cover-revise-" + self.source,
         )
-        self.slots.posted(self.source, post["id"])
-        return dict(
-            status="posted",
-            dispatch=post["id"],
-            version=ctx["next_version"],
-            round=slot["round"],
-        )
+
+    def receipt(self, intent, response, error):
+        if error:
+            # The local thread may predate the send. Leave sending for fresh readback.
+            raise error
+        self.slots.posted(self.source, response["id"])
+        return dict(status="posted", dispatch=response["id"],
+                    version=intent["data"]["context"]["next_version"], round=intent["round"])
 
     def reconcile(self, slot):
         body = dispatch_text(self.policy, slot["data"], slot["round"])
@@ -534,7 +524,6 @@ def cli(root):
         str(root / settings["runtime"]),
     ]
     from warm import overlay_env
-    from audio_cycle import checked_json, ReadClient
     import cover_outcome as runtime
 
     if args.action == "status":

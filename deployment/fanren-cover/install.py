@@ -79,6 +79,10 @@ def quiet():
 
 
 def deploy(action):
+    sys.path.insert(0, str(HERE.parent))
+    from production_cycle.install import bootstrap, legacy_guard
+    if legacy_guard(ROOT, action):
+        return
     check(
         ROOT.resolve() == ROOT
         and not COVER.is_symlink()
@@ -105,6 +109,7 @@ def deploy(action):
                 "existing release",
             )
             put(active, (HERE / "policy.json").read_bytes())
+        bootstrap(ROOT)
         for name in FILES:
             put(COVER / name, (HERE / name).read_bytes())
         if not (COVER / "slots.sqlite3").exists():

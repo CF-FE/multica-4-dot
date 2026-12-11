@@ -26,7 +26,7 @@ class Handoff(unittest.TestCase):
         h.db = sqlite3.connect(":memory:")
         self.addCleanup(h.db.close)
         h.db.executescript(
-            """CREATE TABLE fanren_outcome_units(snapshot);
+            """CREATE TABLE fanren_outcome_units(snapshot, id);
             CREATE TABLE outbox(site_id, receipt);
             CREATE TABLE fanren_outcome_outbox(id, operation, revision, receipt);"""
         )

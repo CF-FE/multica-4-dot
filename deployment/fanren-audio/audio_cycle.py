@@ -13,13 +13,10 @@ from pathlib import Path
 from uuid import UUID
 
 
-class Conflict(ValueError):
-    pass
-
-
-def require(condition, message):
-    if not condition:
-        raise Conflict(message)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from production_cycle.engine import (Conflict, Hold, Permit, current_failure, dispatch_once,
+                                     original_parent, require, successor_id)
+from production_cycle.transport import ReadClient, checked_json
 
 
 def successor(prior, registration, permit, review, direction):
@@ -53,78 +50,44 @@ def advance(host, prior, direction):
     return host.resume(host.freeze(plan))
 
 
-def dispatch(host, coords):
-    """Never redispatch a native intent after an interrupted or unknown submission."""
-    state = host.check(coords)
-    if state["status"] != "unclaimed":
+class AudioDispatch:
+    def __init__(self, host, coords):
+        self.host, self.coords = host, coords
+
+    @property
+    def source(self):
+        return self.coords["registration_id"]
+
+    def lookup(self):
+        state = self.host.check(self.coords)
+        return None if state["status"] == "unclaimed" else state
+
+    def authorize(self):
+        ticket = self.host.ticket(self.source)
+        require(ticket, "no live managed ticket")
+        window = self.host.open_window(self.coords)
+        if not window:
+            return Hold(dict(self.coords, status="waiting_window"))
+        # A verified one-slot ticket allows one execution, enforced again on Win.
+        return Permit(self.source, ticket, 1, window)
+
+    def reserve(self, permit):
+        return self.host.dispatch_marker(self.coords, permit.payload)
+
+    def submit(self, intent):
+        return self.host.execute(self.coords, intent)
+
+    def receipt(self, intent, response, error):
+        state = self.host.check(self.coords)
+        if error and state["status"] != "complete":
+            return dict(state, status="reconcile", dispatch=intent, error=str(error)[:320])
+        if state["status"] == "unclaimed":
+            return dict(state, status="reconcile", dispatch=intent)
         return state
-    require(host.ticket(coords["registration_id"]), "no live managed ticket")
-    window = host.open_window(coords)
-    if not window:
-        return dict(coords, status="waiting_window")
-    comment = host.dispatch_marker(coords, window)
-    try:
-        host.execute(coords, comment)
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        recovery = host.check(coords)
-        if recovery["status"] != "complete":
-            return dict(recovery, status="reconcile", dispatch=comment, error=str(exc)[:320])
-        return recovery
-    result = host.check(coords)
-    if result["status"] == "unclaimed":
-        return dict(result, status="reconcile", dispatch=comment)
-    return result
 
 
-def checked_json(command, data=None, timeout=60, *, check_ledger=False):
-    proc = subprocess.run(command, input=data, text=True, capture_output=True, timeout=timeout)
-    if proc.returncode and not (check_ledger and proc.returncode == 2):
-        # Never copy a credential-bearing subprocess command or raw stderr into a comment.
-        reason = next((marker for marker in (
-            "pilot service connection failed; retry the original checkpoint",
-            "the pilot registration was already frozen with a different input",
-            "prior result was not current and available before this decision",
-            "the prior failure already has a successor registration",
-            "registration receipt is pending", "prior result is outside the accepted pilot project",
-            "the project launcher could not read the original speed ticket",
-            "no current speed execution ticket for the exact registration",
-            "SSH Mac authority readback timed out",
-            "native Issue, Run or scheduling read failed",
-            "the current original GPU window is closed",
-            "the original GPU window has no explicit lifetime, has not started or expired",
-            "timed out after 25 seconds", "Connection timed out", "Permission denied",
-            "inactive, unavailable or inconsistent native Run context",
-        ) if marker in proc.stderr), "verify original receipt")
-        raise Conflict(f"{Path(command[0]).name} exited {proc.returncode}, {reason}")
-    raw = proc.stdout.strip()
-    if raw.startswith("Comment added to issue "):
-        raw = raw.partition("\n")[2]
-    result = json.loads(raw)
-    if proc.returncode:
-        require(result.get("status") in ("reconcile", "terminal_rejected"), "unverified ledger reply")
-    return result
-
-
-class ReadClient:
-    """Bound a connection failure before an authenticated read. No write transport."""
-    def __init__(self, client):
-        self.client = client
-
-    def get(self, url, **kwargs):
-        return self.request("GET", url, **kwargs)
-
-    def request(self, method, url, **kwargs):
-        import httpx
-        require(method == "GET", "write through original registrar only")
-        for attempt in range(2):
-            try:
-                return self.client.request(method, url, **kwargs)
-            except (httpx.ConnectTimeout, httpx.ConnectError, httpx.ReadTimeout,
-                    httpx.ReadError, httpx.RemoteProtocolError) as error:
-                if attempt:
-                    raise Conflict(f"Decision Service GET {type(error).__name__}; check original registration") from error
-            except httpx.RequestError as error:
-                raise Conflict(f"original service read failed ({type(error).__name__}); reconcile original registration") from error
+def dispatch(host, coords):
+    return dispatch_once(AudioDispatch(host, coords))
 
 
 class Owner:
@@ -141,17 +104,7 @@ class Owner:
         self.assert_run()
 
     def assert_run(self):
-        runs = self.native("issue", "runs", self.issue, "--active")
-        current = next((r for r in runs if r["id"] == self.run), None)
-        require(current and (current["agent_id"], current["issue_id"], current["status"]) ==
-                (self.agent, self.issue, "running"), "original active owner Run required")
-        trigger = current.get("trigger_comment_id")
-        self.parent = trigger or self.site.origin.parent_comment_id
-        row = self.thread.comments.get(self.parent)
-        require(row and self.thread.in_scope(row), "Run trigger outside original thread")
-        card = self.native("issue", "get", self.issue)
-        require(card["project_id"] == self.site.project_id and not card.get("archived_at")
-                and card["status"] not in ("done", "cancelled", "canceled"), "inactive or moved card")
+        self.parent = original_parent(self)
 
     def select(self, registration):
         with self.pilot.rules.transaction() as conn:
@@ -190,11 +143,7 @@ class Owner:
 
     def find_successor(self, prior):
         with self.pilot.rules.transaction() as conn:
-            items = conn.execute("""SELECT id FROM fanren_outcome_units
-                                    WHERE json_extract(snapshot,'$.prior_registration_id')=?""",
-                                 (prior,)).fetchall()
-        require(len(items) <= 1, "ambiguous successor: reconcile the original unit")
-        return items[0]["id"] if items else None
+            return successor_id(conn, prior)
 
     def plan(self, prior, direction):
         profile = self.profile("managed_speed_renewal")
@@ -208,7 +157,7 @@ class Owner:
                 "waiting for confirmed independent failure")
         reference = state["reference"]
         exact = self.pilot.current(prior, "/outcome/observations/" + str(reference["revision"]))
-        require(exact["current"] is True and exact["reference"] == reference, "observation superseded")
+        require(current_failure(exact, reference, prior), "observation superseded")
         review = self.thread.reference(exact["observation"]["verification"]["event_id"])
         permit = self.pilot.policy["audio_speed_renewal"]
         source = f"multica:{self.site.origin.instance_id}:{permit['issue_id']}:comment:{permit['comment_id']}"
@@ -395,7 +344,7 @@ class Owner:
             self.profile("managed_speed_renewal")
             ref = state["reference"]
             item = self.pilot.current(reg, "/outcome/observations/" + str(ref["revision"]))
-            if not item["current"] or item["reference"] != ref or item["observation"]["outcome"] != "not_met":
+            if not current_failure(item, ref, reg):
                 return {"status": "outdated"}
             if self.runtime.instant(item["observation"]["recorded_at"]) <= self.runtime.instant(
                     self.cutover()):
@@ -470,13 +419,13 @@ def load_runtime(root, settings, scripts):
     return runtime, bridge
 
 
-def main():
+def main(root=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("after", "renew", "resume", "inspect"))
     parser.add_argument("registration", type=UUID)
     parser.add_argument("--direction-file", type=Path)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parent.parent
+    root = root or Path(__file__).resolve().parent.parent
     # Deployment holds this path in a release-owned file, not in Issue input.
     settings = json.loads((root / "cycle/settings.json").read_bytes())
     require(settings["enabled"] is True, "owner automation disabled")

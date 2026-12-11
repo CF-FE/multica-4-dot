@@ -1,6 +1,7 @@
 """Install the original Run post-hook last. Rollback never alters ledgers or in-flight grants."""
 import argparse
 import os
+import sys
 import subprocess
 import tempfile
 from hashlib import sha256
@@ -28,6 +29,10 @@ def put(path, body, mode):
 
 
 def deploy(root, mode, base=BASE):
+    sys.path.insert(0, str(HERE.parent))
+    from production_cycle.install import bootstrap, legacy_guard
+    if legacy_guard(root, mode):
+        return
     run, saved = root/"run", root/"run.before-clou164"
     if any(p.is_symlink() for p in [run,saved,root/"cycle",root/"audio-cycle"]) or root.resolve()!=root:
         raise ValueError("non-physical target")
@@ -64,6 +69,7 @@ def deploy(root, mode, base=BASE):
         if p.is_symlink() or (p.exists() and p.read_bytes()!=body and not prior_wrapper and not prior_cycle):
             raise ValueError(f"unreviewed file or upgrade at {p}")
     if mode=="install":
+        bootstrap(root)
         (root/"cycle").mkdir(mode=0o700,exist_ok=True)
         if not saved.exists():
             put(saved,before,0o600)
