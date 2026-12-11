@@ -11,6 +11,16 @@
 
 ### 给独审的交件要求
 
+给 win-work-review 审核员的听核交接必须附上同版原执行、按先后排列的前句／目标／后句附件 ID、文件名和各自 SHA-256，并写清可用范围。先查同版回件和在途，同一缺项只办一次。可用原本机 Qwen2.5-Omni CPU 离线盲听，普通会话在当前工作目录核原附件摘要，按顺序传三对文件名和摘要。24 kHz 单声道 PCM16，合计最多 30 秒，不截短。单听为原件全长，直连无新增停顿，仅作接话参考。
+
+```powershell
+$py = 'D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts\python.exe'
+$listen = "$HOME\.multica\integrations\dsh\review_listen.py"
+& $py -I -B -X utf8 $listen --clip $before $beforeSha --clip $target $targetSha --clip $after $afterSha
+```
+
+仅当既有回件漏评声线、语气或听感瑕疵且该补项在授权内时，才单独用 `--voice-only --clip $target $targetSha` 替换三对参数。检查工作目录 listen-* 或 voice-* 下的原始回包、实际编码日志、输入摘要及 Job 退出记录；异常、超时、已有尝试只核原件，不另起或转付费。按实际覆盖区分模型听辨、真人听核和纯技术测量。模型转写遗漏、听辨冲突或身份不明应保留待证，禁止代签。已有历史验证的补听只在原线程发普通补记并交还负责人，不再写一份原验证。
+
 在发起审核的原评论里写明以下要求，不能假定独审岗已挂载本 Skill。先发带 WAV 的 execution，确认首次执行已入账并读回登记修订，再由同一生产 Run 沿本次触发评论允许的父帖具名交原审核者，在正文引用刚发的执行帖。评论触发的 Run 用原 trigger_comment_id 作父评论，让审核请求与执行帖同父，不能把新执行帖当作可回复父帖。附实际登记修订、执行评论号、原基准和前后接话材料。前序目标修订不能代替已记载执行的修订。
 
 请独审本人核原件，在原线程发不可编辑的初版原始回执。正文末尾独占一行写 FANREN-ADR005，下一行起只放一个 JSON 对象，不加代码围栏。kind 为 verification，逐项填写 unit_id、artifact_version、registration_id、registration_revision、execution_comment_id、audio_scope（逐字段复用原执行范围）、outcome、reason、evidence_refs（含 sha256:原WAV摘要）。checks 必须列 transcript、voice、target_defect、seams、technical，每项只取 pass、fail、pending。已冻结测速基准且作出明确速度结论时，按原方法附 speed_measurement，包括原基准、实测帧数、采样率、字数依据、摘要和各槽分项。未取到的资料和实际听审时长如实记录。仅在证据充分时判 met 或 not_met；未足以判断时明确待核缺项，保留原任务。回执后另帖具名交还原负责人核收。不得代评。

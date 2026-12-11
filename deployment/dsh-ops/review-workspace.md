@@ -70,3 +70,28 @@ node "$HOME\.multica\integrations\dsh\review-wav.cjs" .\original.wav .\execution
 主机文件为专用 profile 下的 start-review.ps1（SHA-256 前缀 3fa02b20ffe5）及原 integrations/dsh 目录下的 review-wav.cjs（f410e4ea1d73）。审核岗的 DSH 仍使用原 multica profile 与模型。回程若要求读取 measurement.json，用 JSON 解析器按 BOM 识别原字节，不覆盖原附件。
 
 [工程验收原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-166#comment-01a2647e-147f-7cf3-9c42-7823365b9c93) 已附双 Run 与部署依据。125 的 [r6 结果报告](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a2647c-fe65-700f-ac56-0ef92d138602) 对应原 observe r1 已确认，回执指向独审本人评论。通用引擎生成一次原生 renew 唤醒 01a2647d-8c25-738c-a20f-d46764287525，绑定源 Run 01a26478-3969-71a3-8476-d73b5c8c1910。唤醒本身不作为领用与新 Job 的证据。
+
+## Win 本地音频听核
+
+仅在原卡已指明同版候选、前后对白和审核范围时，使用普通 win-work-review 身份。先沿原登记、WAV SHA-256 和原帖排查已听、在途及未确认的结果。只补缺项。原音和直连已经分别核过时，不得为了刷新状态重跑。原先的 review-wav.cjs 负责测量，不能出具听辨结论。
+
+review_listen.py 使用 Win 已有 Qwen2.5-Omni 7B Q4_K_M、配套投影和 llama.cpp b12098 的多模态 CLI。离线、CPU、无常驻端口。运行前检查原资源控制模块和固定模型文件、会话、共享资源互斥和可用内存。每次推理在受限 Job 内运行，保留本次进程和监测回执。模型只读取单段或顺序直连的匿名 WAV 以及固定提示，不给台词、角色、发音答案。模型输出属于待独审的材料，不能作为自动验收决定。
+
+下载已核摘要的原卡附件到本 Run 工作目录，按前段、目标、后段提供三对文件名和 SHA-256。使用同一台机器的 CPU 语音质检环境，脚本装在既有 DSH 集成目录。命令示例中的变量须由原卡原件填写。
+
+```powershell
+$py = 'D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts\python.exe'
+& $py -I -B -X utf8 "$HOME\.multica\integrations\dsh\review_listen.py" --clip $previous $previousSha --clip $target $targetSha --clip $following $followingSha
+```
+
+输入须为同工作目录的 24 kHz、单声道 PCM16 WAV，合计不超过 30 秒。保留目标原文件全部字节。连听用三份源文件的全部采样，不加停顿，不裁切，不改速，不改音量。超限时报告需要合适的已授权上下文，不自动截短。监听结果按三份输入摘要的顺序确定工作目录 listen-*。同目录遇既有记录即停，跨 Run 先核原帖，切勿换目录重试。
+
+审核者需核对 inputs.json、两条 begin 和 return、Job 退出与零残留、实际音频编码日志、原始输出及摘要。未编码音频、失败或未知时只报已证范围。区分实际模型输入时长、真人听核时长、逐字疑点和技术测量。原词同音歧义保留；声纹身份不能仅靠模型自述确认。直连只作接话参考，正式接缝须核同版装配片或准确时序。沿原帖补普通回件，不重发原 verification，负责人另行核收。停用时先核进程及原件，停用该单独脚本即可，既有测速入口保持可用。
+
+### 125 实卡证据与补项
+
+首版工具 c9d250ba 经 [原审核岗 Run 01a264ce-9ae5-71dc-9b94-c887f3b4b097](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264d4-2be6-7354-8939-9da3068e6085) 在普通会话输入 P028 r6 原音 7.12 秒及三段直连 27.5497 秒各一次。两次编码完成、退出 0、残留子进程 0。原卡返回的两组 stdout 和 stderr 摘要已核，Mac 用三份原附件重建直连，165120 + 170880 + 325192 帧，SHA-256 为 82507e9b58463ad8ae904497654cb73eda750c49661d6b84b34d1b6354943437，与 Win 返回一致。P028 单段回答的 22 个汉字与冻结文本一致，直连回答出现地名分歧。保留原始分歧，不据此自动验收。
+
+版本 7ad7a321fec66c850c097717c4e66154639740dc6d7a478defb5ff231ad75c74 增加独立的 `--voice-only --clip $target $targetSha`。用于已获准、原单听未给出声音表现的补项，每次只对原始目标 WAV 作一轮声音描述。禁止将模型音色评价解释为声纹鉴定。仍须核实际模型回包和音频编码完成日志。该模式结果在 voice-*。回退前核空闲、原始摘要和未决回件，按摘要复原 integrations/dsh/backups/review_listen.c9d250ba.py；旧版不接受声音补项参数，应同步撤回 Skill 中对应说明。
+
+声音补项 [委托](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264d4-b747-7712-8c10-5c84b19eaa9b) 对应 DSH Run 01a264d4-b75f-7adb-8859-8f3990db7a0b，模型只接收同一 7.12 秒原音和不含台词、人物或预期答案的声音问题。Win PID 42160 退出 0、残留进程 0，输入、标准输出、错误日志摘要以及实际编码记录均核对。模型描述为年轻男声、问感不明显、首尾无明显生硬截断或异常噪声。感知年龄仅为模型主观听感，不能据此推翻原声线绑定。两版工具均为本地推理。单听、直连和声音补项重复覆盖目标，不能将三次时长相加作为独立素材覆盖度。原始音频和回复归原卡，是否采用由负责人另行核收。
