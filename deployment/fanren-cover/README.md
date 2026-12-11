@@ -37,3 +37,41 @@ python3 -B -m unittest discover -s deployment/fanren-cover
 2026-12-11 北京时间 16:48 启用。准入时间下界为工程卡建立时刻 16:32:43，期间无封面 pilot 登记。启动器 33d01a3f，登记器 ad27ccfd，接续 6850b5bf，Skill xianxia-yanyi-storytelling 修订 23，仅更新 references/fanren/15-series-cover-consistency.md。实测两岗均 ready，原负责人历史读取 HTTP 200，设计师无项目身份。43 笔历史普通登记保持原样，新链登记、领用及待送均为 0。
 
 隔离测试覆盖连续三版、并发、丢响应、错目标、撤回、超额、停新回程与回退。用 CLOU-125 候选 A 和 CLOU-123 旧交件的六张 PNG 只读核对。历史资产不计作新版本生产。本轮未生成新图。下一笔真实授权下核准原提案、真实制作次数、三图交件、同版验收及去重。
+
+## 同一登记补证
+
+已有单版制作委托，明确只允许原候选 revise，冻结目标时还没有成品和独审的自然封面，可由原负责人在交件后沿原号补证。本入口只记录已发生的事实。它不签发下一版授权，不核销制作额度，不把制作方案的采用解释为成品采用。常规初次登记及已有回执的原件仍走各自路径。
+
+1. 先核原卡、未编辑的准备与采用、同版设计执行、同一条交件评论及其三图和分层源、原审核员同版 JSON、负责人重导回证。独审附件需指向原登记、执行及实图；当时没有含执行修订时保留 null 和说明。若已有正式验证正文先查现有回账。未实测的分项不得补成通过。
+2. 负责人在原线程发一条新评论，注明范围、实测结论及限制。末尾独占一行 FANREN-ADR005，随后一个 JSON 对象。字段见 [WITNESS_FIELDS](supplement_evidence.py) 和 [122 原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26485-065e-7adc-a416-6da97ce8cbda)。负责人须实核来源、同源重导和系列依据，不能从客户输入直接采信。设计师、负责人、审核员必须各自具名。命令的两个参数依次是原登记 UUID 和该补证评论 UUID。
+3. 负责人在本卡原生 Run 中先执行以下预检。核 ready、缺项为空、实际 outcome 与范围无误后，才以相同参数加 --apply。审核原件不符或结果不确定时保留原件，先核账。
+
+```sh
+root="$HOME/.config/decision-service/fanren-cover"
+"$root/cover-evidence" "$registration" "$witness"
+"$root/cover-evidence" "$registration" "$witness" --apply
+```
+
+4. r1 和原 target 只读保留。按原规则提交重新求值，唯一合法候选仍须为 revise。r2 使用受限补证请求，r3 记录原方案采用，r4 记录原审核节点，r5 记录原执行与结果。各节点使用原评论时间，补证另留真实接收时间。每步使用原 outbox 和服务端确认，只发送该登记。写者只有 outcome 读取和相应写入权限时，沿原冻结目标及每次写入返回的完整修订核对。若网络中断，按原评论和原登记重入；无权读全量登记时只允许同号同体重放，由服务端比对原回执。冲突、错版本或新证据停在核查，不改键。
+5. 直接观测是单独回执。由原审核员依据原附件补同版 verification 正文，引用已确认的含执行修订和原结论，不重审或编辑旧帖。负责人沿原 result_report、run flush --registration-id 或 pilot-observe 核到 current、独审引用及结果。没有独立可用额度、新授权和有效提案时不得派发新一轮。
+
+### 安装、复验与退出
+
+先部署 Decision Service 同版本的受限 POST 入口，核健康及未授权拒绝。在两个相邻检出中保留同版代码，以下从 multica-4-dot 根目录执行。回放只从生产读取原卡、原字节及 r1 资料，写入临时数据库，服务请求走内存模拟。回放包含丢确认、重复调用和变更证据拦截。
+
+```sh
+py=../decision-service/.venv/bin/python
+"$py" -B -m unittest discover -s deployment/fanren-cover
+"$py" -I -B deployment/fanren-cover/registrar/check.py
+"$py" -I -B deployment/fanren-cover/replay_evidence.py eda0ab31-d0d0-5c58-851f-da7f88e2fb8f 01a26485-065e-7adc-a416-6da97ce8cbda
+"$py" -I -B deployment/fanren-cover/install_evidence.py install
+"$py" -I -B deployment/fanren-cover/install_evidence.py verify
+```
+
+退出先对 install_evidence.py 执行 stop，核在途和原 outbox。无补证记录才可 rollback 恢复旧规则模块。已有补证后保留兼容读取和恢复能力。不能回滚共享数据库或删除原凭据、修订、评论。与通用引擎的安装及回退分开操作。2026-12-11 部署的 Mac 入口 SHA-256 前缀 01dcee5a，旧登记器和接续引擎入口保留。
+
+### CLOU-122 回账实测
+
+12 月 11 日北京时间 18:04:55–18:04:57，原登记 `eda0ab31-d0d0-5c58-851f-da7f88e2fb8f` 递增至 r5。服务端复核 r1 仍含七项缺证，target 仍冻结在 r1。r2 新增同版凭据，r3 采用 revise 方案，r4 关联 17:25:51 原审核节点，r5 记录 17:10:59 原执行及 not_met。首次预检读全量登记返回 403，已改用原有权限读 outcome，未扩大授权。
+
+[原审核员补充引用](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26492-6a5d-7570-b892-d43bde9cf420) 和 [负责人结果报告](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26492-de6d-7aaa-bf34-12fd8758811e) 均指向 r5 与原执行。直接观测 revision 1 返回 current=true、duplicate=false、not_met，云端仅有一条，引用原独审附件。该观测没有额外的 report_source 签名归因，报告作者按原卡查证。登记待送与观测待送均为零。引擎返回 no_proposal，未发起下一轮。r13 的 JPEG 首读未达标；无损首读仍待核；内部装配保留 r12。

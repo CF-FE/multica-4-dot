@@ -33,3 +33,40 @@ exit /b %errorlevel%
 用原审核 Agent 的原触发评论启动一次 fresh Run。核实际工具传参仍为 `workspace-write`，从原卡读实际附件并计算 SHA-256，按原标准留下具名结论及覆盖范围。独立核对原 Run、原产物和回评。验证同项目连续三版、旧路由、错项目、错身份、错原件及目录边界的测试用 `node --test deployment/dsh-ops/review-workspace.test.cjs`。宿主端比对改前改后的生产根 ACL。
 
 确需停用时，先核原审核 Run 已结束，再用改前备份复原路由脚本和原 JSON 并核摘要。启动器若未改动，保持原样。审核目录与已发回执仍由原任务核收。
+
+## 凡人独立审核运行环境与断流恢复（2026-12-11）
+
+Win 0.14.2 在启动 DSH 前对 in_place 的真实路径持锁。17:12:30 的 daemon.log 记录 CLOU-122 等待的锁由 CLOU-125 持有，17:17:44 才获得。调整 DSH 子进程的 cwd 只能隔离工具，不解除这把锁。保留原生产资源和执行端锁。
+
+1. 专用 profile 为 fanren-review，登录使用同一工作区原账号。Mac 执行 `python3 -I -B deployment/dsh-ops/login-review.py` 后在本机打开 http://127.0.0.1:18479/ 。页面仅在点击后沿原内网 SSH 发起原生登录并转发回调。登录成功后关闭转发。不要转发回调链接、复制原配置或把凭据放进仓库。
+2. 核设备身份、工作区和目标审核岗，再启用用户交互会话下的 MulticaFanrenReview（Limited）。启动脚本为 start-review.ps1。显式指定独立 daemon ID，避免普通 profile 与生产合并。原目录和原 daemon 均不重启。只允许 DSH，核服务端实际发现的运行时与 owner。使用空白本地 Git 仓库作为审核 worktree 来源，不把 D 盘生产目录初始化为仓库。
+3. 在原项目为该 daemon 单独挂 local_directory/worktree。先核新资源的 project_id、daemon_id、execution_mode、目录，再核原生产资源仍为 in_place。切换前按 agent tasks 核 running、queued、dispatched、waiting_local_directory 均为空，并核在途回执。只改原审核员 runtime_id，读回岗位、模型、权限、挂载。未通过时保留原运行时。排空后可切回原 runtime 35748483-688b-4376-9cf9-6e1aa0f18d72，核绑定后停专用任务。保留已生成的 worktree 和业务证据。禁止单独用无显式 daemon ID 的 daemon start 启动这个 profile。
+4. 并发验收要有两个不同 Issue 的 Running 区间实际重叠、目录不同、来自同一原审核员及各自的原卡回执。单个任务成功不足以证明并发。
+
+### 中断时沿原证据恢复
+
+每次先查精确触发、审核员、未完成 Run、已交件、原附件和原项目登记。已有回件只补回账，已经排队或执行时不再派发。网络错误不代表业务退件。连续断流后暂停重复请求，检查运行环境和原调度人的恢复安排，仅由原负责人沿原触发做一次有依据的恢复。
+
+Win 可在本次审核目录保存原执行帖 FANREN-ADR005 的单一 JSON 为 execution.json。对来自原卡、同一登记的单槽 WAV 可执行以下命令，最后一项为可选的新文件，直接保存 UTF-8，已有同名文件时不覆盖。避免通过 Windows PowerShell 5 的重定向把附件转成 UTF-16。只有原冻结口径为单声道 PCM16、24 kHz、10 ms RMS、−40 dBFS 时使用。工具绑定原摘要和槽，保留句中静音，只计算测速字段。回执由本人核对原稿、听感及实际覆盖后填写。
+
+```powershell
+node "$HOME\.multica\integrations\dsh\review-wav.cjs" .\original.wav .\execution.json .\measurement.json
+```
+
+[125 原审查帖](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a26437-555d-78ba-8dbd-679cd5aa4b9f) 的三个流请求在约 15 分钟后中断。代理记录有上游 HTTP 200、HTTP/2 INTERNAL_ERROR、最终 408，未见 response.completed。Win 原审核目录与 Mac 原卡附件分别算得 162960 帧，实际比率 75.4865%，写入字段按冻结规则向下取整为 7548 基点。仅用于复核测量，不代替独审。测试命令为 `node --test deployment/dsh-ops/*.test.cjs`。
+
+### 上线证据与切回
+
+12 月 11 日现场，原 Win daemon 继续在原 PID 29352 运行。新 daemon `4d2635f9-d2c7-425e-97de-960fd2c7464d` 使用独立配置、原账号和 0.14.2。登录任务采用 Interactive / Limited，未提升生产根权限。首次发现的额外 OMP 已在专用进程排除，删除了该进程产生的无绑定离线注册；常规 OMP 不受影响。新 daemon 只提供私有 DSH，沿原账号可见工作区发现，新增项目目录绑定只在 fanren-work。原启动器精确路由的临时兼容项只覆盖 r13 原触发；配置备份为 review-workspace.json.before-122r13。
+
+- 新资源 `f5e1b259-1fa3-4bc9-ba2b-6f5226bbc0df` 对应用户自有的空白本地种子 `%LOCALAPPDATA%\MulticaReview\review-input`，无 remote。原资源 `bab408e6-2d47-4b42-bb10-1c226a145536` 仍是 `D:\fanren-workspace`。
+- 原审核岗 `57fee1c5-429c-4f28-86a6-1194def8b3bd` 读回 idle、无在途后仅更新 runtime_id 为 `0a8c9a53-f0ba-4d4e-b872-89ba55d8a1ec`。对比除 runtime_id 及更新时间外没有其他字段变化。切换针对整个岗位，在其他项目同样使用新运行时，其他岗位未变。
+- 北京时间 17:34:55 [125 复核](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a26474-9d01-7c68-92aa-4d7f08c332b4) 启动 `01a26474-9d16-7668-843f-4fd5255cb3dc`，17:34:57 [122 补核](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26474-a5c7-7ac7-8fa7-2039eca4ec5f) 启动 `01a26474-a5da-7f09-88e2-2bb35469458d`。两者重叠，宿主 git worktree list、原生 Run 和工具输出均确认不同工作区。125 的工具取回原 T028 WAV，122 的工具能从用户所有的目录读原线程。运行与业务结论分开验收。
+
+若需退回原岗，在原生 agent tasks 和两卡 runs --active 核清后，执行 `multica agent update 57fee1c5-429c-4f28-86a6-1194def8b3bd --runtime-id 35748483-688b-4376-9cf9-6e1aa0f18d72`，读回同一岗位。核专用 daemon 无其他在途再在 Win 停用任务 MulticaFanrenReview 并执行 `multica --profile fanren-review daemon stop`。保留工作区、配置和回件。切回会恢复共享目录排队，不能假定所有新触发都具备原目录权限。
+
+两条审核 Run 均已完成，同时运行约 149 秒。[122 无损工具核查](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26476-b3ab-795a-bb1e-a0f541dd0a39) 已能正常执行命令，但因无法核证输入无损仍为 pending，未重复首读。[125 正式独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a26478-3942-71b0-abb3-eebf06754846) 使用原 WAV 复算，结论为未达标。原 measurement.json 带 FF FE，按 UTF-16LE 解码后与正文实测一致。现场工具已增加直接保存 UTF-8 的可选参数，Win 用相同 WAV 验得 162960 帧与 7548 基点，原证据未修改。此次恢复不证明供应端不会再次断流。
+
+主机文件为专用 profile 下的 start-review.ps1（SHA-256 前缀 3fa02b20ffe5）及原 integrations/dsh 目录下的 review-wav.cjs（f410e4ea1d73）。审核岗的 DSH 仍使用原 multica profile 与模型。回程若要求读取 measurement.json，用 JSON 解析器按 BOM 识别原字节，不覆盖原附件。
+
+[工程验收原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-166#comment-01a2647e-147f-7cf3-9c42-7823365b9c93) 已附双 Run 与部署依据。125 的 [r6 结果报告](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a2647c-fe65-700f-ac56-0ef92d138602) 对应原 observe r1 已确认，回执指向独审本人评论。通用引擎生成一次原生 renew 唤醒 01a2647d-8c25-738c-a20f-d46764287525，绑定源 Run 01a26478-3969-71a3-8476-d73b5c8c1910。唤醒本身不作为领用与新 Job 的证据。

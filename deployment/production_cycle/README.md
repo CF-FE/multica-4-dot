@@ -55,3 +55,41 @@ root=$HOME/.config/decision-service/fanren-cover
 2026-12-11 北京时间 17:06:50，mac-work 启用 173e226a92246b035d8ec26fd2a67816b2a83f7181be8d6b421a98ff1d9e80b5。run 摘要前缀 c50a603c6225。切换前后 13 条音频、1 条封面，待送均为 0，封面槽为空。CLOU-122 的 eda0ab31-d0d0-5c58-851f-da7f88e2fb8f 路由封面，CLOU-125 的 8294fa9e-a603-5c9d-a2e7-70e61167beb4 路由音频。两个原 Run 01a2645a-48b3-78c7-ad04-f7a701dbfd5c 和 01a26456-bef4-7772-9c63-a76b0ebeecb0 切换后仍在运行。
 
 隔离通过引擎 7、音频 14、封面 17、登记器 19+8 项。额外用安装包复跑两适配器的 31 项，未重复计数。跨版交件、丢响应、切回和三版音频均用隔离账演练。线上只核原卡、原账、路由及正常入口。自然退件后的实际新领用和交件仍须按原号核实，不以在途或历史样本替代。
+
+## 决策检索超时后的恢复
+
+服务端正常判断先给检索单独的时间上限。旧请求如果全部检索超时、判断预算耗尽且模型未调用，可以在原卡由负责人沿已经授权的原单显式恢复一次。原服务回执、原目标版本和原动作键保留。此入口不会替换候选，不能签发授权或替代审核。
+
+在两个相邻检出中先验证服务端、部署对应版本，再安装 Mac 入口。安装器核已启用的引擎与原登记器；不会覆盖音频、封面、Win 入口。现场恢复必须在原项目负责人本人受管 Run 内完成。下列最后一条会在符合条件时提交真实工作，不用于探活。
+
+```sh
+py=../decision-service/.venv/bin/python
+"$py" -I -B deployment/production_cycle/replay_decision.py
+"$py" -I -B deployment/production_cycle/install_recovery.py install
+"$py" -I -B deployment/production_cycle/install_recovery.py verify
+"$HOME/.config/decision-service/fanren-cover/recover-decision" "$registration_id" "$decision_id"
+```
+
+入口沿原冻结快照核对 Decision Service、原审核失败、授权和 Win 原槽。已用、在途及未知只按原号查证。明确建议 retake-segment 并确认原登记更新后，直接调用原音频 resume。未取得合法实窗时返回 waiting_window，负责人在同一 Run 走原排程，然后以 audio-cycle resume 和同一登记号继续。候选为 hold-for-listening、无建议或未知时不执行。已有采用或已派发的动作由原 audio-cycle 和 Win 对账，不重复发起决策。
+
+停新使用 install_recovery.py stop。先核正在处理的尝试、Mac 既有回执和 Win 实际领用。保留历史数据和已签回程；不得清除首次失败回执、修改执行目标版本或通过重开问题取得第二次推理。
+
+### CLOU-125 同号恢复实测（2026-12-11）
+
+原负责人 Run 01a2649e-5b01-7466-b60d-85c9ab8899f7 启动一次恢复。原登记 eb6515e9-6c85-5dc2-8074-0f50d591d18e、原决策 b2e218be-1612-4afa-826a-085c307ee7a9 均未更换。建议、采用按 r3、r4 写回，执行目标保持 r2。原负责人在 [CLOU-120](http://10.207.56.3:3000/cloud-work/issues/CLOU-120#comment-01a264a1-c63d-7858-b490-b5f477eedfdc) 领到 GPU0 窗后，由受管入口继续。Win 实际动作键为 eb6515e9-6c85-5dc2-8074-0f50d591d18e/r2/T028_000_026/generate_custom_voice/1。PID 27292，调用一次，退出 0，[归窗](http://10.207.56.3:3000/cloud-work/issues/CLOU-120#comment-01a264a4-7fef-7c3f-80a2-43b1c3e8dc6e)。
+
+[原卡执行附件](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264a4-853f-7d19-b5b1-fc601e3aa083) 与 Win 文件均为 372524 字节，SHA-256 为 48728bf9dbedd2929f97ac8b7f12665e849f20d08b9772e4cf0f8d7c7287c004。总长 7.76 秒，有效 7.50 秒，语速 68.3404%，低于 80%。r6 记首个实际动作，result 首次 ConnectTimeout，原事件补送成功，r7 已读回，无待送。验证范围为显式同号恢复、原负责人领窗、原票单次执行和回账。质量另验，不因语速不合格自动放宽标准或复用已耗额度。
+
+## CLOU-166 工程验收收尾（2026-12-11）
+
+[工程卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-166) 验收共用引擎、原账连续性和受管入口。Decision Service 提交 28762cd5d6abe2ee10e29b6f478429d066b55b43。mac-work 读回活动引擎 173e226a92246b035d8ec26fd2a67816b2a83f7181be8d6b421a98ff1d9e80b5，原账共 14 笔音频、1 笔封面，两处待送均为 0，未见占用槽。Win 独审并发实测见 [DSH 记录](../dsh-ops/review-workspace.md)。
+
+- [125 独审及回账](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264ac-6fec-7919-bfdf-248a99b8b77f) 已核登记 r7、当前观测 r1、not_met。独审核实测量，未听核。按暂停重录安排停用单次 renew 唤醒 01a264ab-864d-73c7-9b4f-19bfea3c9105，触发 0 次。
+- [122 封面回账](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26493-f33b-7bb2-b565-0f921617a1bb) 已核 r13 沿原登记补证至 r5、当前观测 r1、not_met。160px JPEG 首读未达标，无损 PNG 首读待核，内部仍用 r12。
+- 服务测试 254 项、接续及适配器测试 7+14+21 项、审核工具测试 4 项通过。同号恢复四组回放、切换及回退演练通过。上述业务退件保留原结论。
+
+### 后续 TODO
+
+- 音频语速优化策略，评估实测偏差和调整效果。
+- 封面下一版自动接续实卡验证，沿下一笔有权任务办理。
+- 视频适配器接入。
