@@ -1,0 +1,86 @@
+# 凡人音频版本接续
+
+[工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用[接续说明](skill-section.md)，线上入口为 qwen-tts-skill 的 references/v2-audio-continuation.md。
+
+## 业务边界
+
+一次接入对应一个原卡、台本、整槽和可信声线。首批为 CLOU-122 的 11-07 P005 Ryan 和 CLOU-125 的 11-10 P028 Dylan。每一槽同时支持原项目受信单次私批和常设语速续额。前者按正式回执逐项验真，后者要求同版原执行、独审实测、冻结标准及当前直接结果均符合[原决定](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a23669-358e-7726-bc06-67fbfa90ab4c)。缺冻结测速基准时只接受已核验的历史原件。卡号、角色、台本、原声线和本机声线来源受保护，任务输入只承载批准内的演绎调整。新能力、换声、改词或超额不得借用旧授权。121 的原票和 123 的关闭态保持原样。
+
+每个新版本由原业务 Run 沿原登记器办理。确认采用后，或独审未达标并已确认原回执后，原 run 入口调用 audio-cycle after。只有当前项目负责人身份、原线程和启用范围匹配，才挂一次原生 Run 结束事件。命中同一来源的既有唤醒即复用。负责人的原生 Run 读取新结果、给出调整方向和处理共享排程。没有新增后台计时器，也没有为新版本维护许可表。若注册或回报中断，先读同一来源的登记和出站状态；若已投递且执行未知，只核原评论和 Win 原键。核到已完成时优先返回原 Job。不可清理认领账来重试。
+
+Mac 原来源账对同一失败件查重，Win 依项目、卡、工作单元、前序登记、原音频摘要和槽确定同一份额度。两种授权路径不能各消费一次。提交时继续复核在任负责人、原生 Run、原线程、动态票、11-05 GPU0 窗和 Win 互斥。每版必须有本版可核的证据。通过后停止；退件只有满足下一次授权和额度才续办。独审目录见[审核工作区](../dsh-ops/review-workspace.md)。
+
+## 发布与撤回
+
+1. 读取原卡、待发账、负责人在途和 GPU0 原窗。禁止用空账替代。release/manifest.json 按宿主列出原文件与投影 SHA-256。在隔离副本中按各自目录执行 patch -p1，分别应用 registrar.patch、mac.patch、win.patch。三者使用各自原基线。common/audio_managed_profiles.py 供两端执行桥共用，登记器读取同一宿主执行桥的目录。Win 另配 audio_managed_voice.py 和受保护的 audio-managed-cast-profiles.json。不得复制运行令牌或将业务卡输入用作模块路径。
+2. 保留同卷回退件，经原受管签发通道安装兼容文件，逐项核验文件摘要和 ACL。在 Mac 原 Python 下执行 install_owner.py install 再 verify。入口最后原子替换，保留 run.before-clou164。核对 Skill 原 ID、修订、附件差异与挂载。复验 pending、mac profiles、mac probe 和历史 mac check，确认无新增领用。
+3. 首次放行前将 common 的两份目录增量置于对应启用脚本旁，逐端审核脚本及原配置哈希，Win 脚本必须经原签发并传入已核签名件摘要。Win Enable 在前，Mac enable 在后。目录时间是资格下界，实际生效以双端读回为准。再次比对临界登记和在途。已有新批准只沿原卡交原负责人。
+4. 回退先在 Mac 停新（enable_clou164_audio_profiles.py stop-new），再在 Win 用已签 enable-clou164-audio-profiles.ps1 的 StopNew。核原窗、原认领、Job 和回程，保留已提交动作的核账能力。排空后才可用 install_owner.py rollback 还原原 launcher，并按发布逆序从受保护备份恢复原配置和程序。若恢复 Skill，按当前 revision 只移除本次新增段落。停新后重启须重新核边界，禁止把历史件纳入新批次。
+
+## 复验
+
+从 multica-4-dot 根目录运行，使用本机原安装的登记器依赖。重放使用临时 SQLite、模拟批准与 HTTP 证据、真实出票和认领代码，不访问模型或生产写入。
+
+```sh
+../decision-service/.venv/bin/python -B -m unittest discover -s deployment/fanren-audio
+node --test deployment/dsh-ops/review-workspace.test.cjs
+../decision-service/.venv/bin/python -I -B deployment/fanren-audio/install_owner.py verify
+../decision-service/.venv/bin/python -I -B deployment/fanren-audio/check_registrar.py
+../decision-service/.venv/bin/python -I -B deployment/fanren-audio/replay_cycle.py
+python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py "$HOME/.config/decision-service/fanren-cover/audio-speed-bridge"
+```
+
+隔离验收覆盖三次连续换版、无实窗等待、撤权、错误版本/声线/归属、抢占、回执丢失后查原账、关闭后只读恢复。实卡须另查原登记、原生触发、生产窗、认领、Job、WAV、具名独审、结果读回和后续去重。不可为凑三次实绩而额外录音。
+
+## 本轮生产留档
+
+| 组件 | 已核 SHA-256 前缀或版本 |
+| --- | --- |
+| Mac 登记器、负责人启动器、接续代码 | a916892f、5dea28b2、ba386b8e |
+| Mac 执行桥、Win 执行桥、Win 监督器 | 60d076ae、14b3c1fd、439dcad3 |
+| 共享目录校验、Win 声线适配 | 543fad38、7f1642a7 |
+| Skill | b0d5f029-f129-4a87-a692-84d73d677595，revision 19，26 份附件中只更新一份 |
+| 双端已启用的受管目录 | Mac 16e6f400、Win 12a63b43。停新投影为 b046c47c、7fa28328 |
+
+2026-12-11 14:15:00 北京时间为新目标冻结资格下界。边界前的 P028 Dylan1/2/3 和 P005 r1 按登记号和版本双重排除。Dylan3 可作为下一轮的来源，原认领不得再次执行。已签 Win 修复脚本将 File.Replace 引入的重复显式 ACL 还原为原继承 ACL，已比对原 SDDL、文件内容和同卷回退件。生产维护脚本的签名件另由原发布入口保管，仓库保留可审源码。
+
+
+14:33:47 Win 启用，14:34:06 Mac 启用。已从两台原宿主独立读回配置。Mac 对照受保护的原文件，除新增目录外其余字段相同，原四笔目标与排除清单逐一吻合，原出站账和结果出站账均无待发。Win 目录签名件 3aee442b。原 P005 r1 只读查回 PID 39196、WAV 6cf112aa…，r2 当时未认领。14:34:35 用[原批准线程维护回证](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263cf-876a-7bbf-ad44-648f8b536459)接回既有一次性规则 01a26351-558f-79b7-a847-9aff5011ec54，原负责人 Run 01a263cf-8bb2-7090-a188-c4ca23a4f2a3，触发计数 1、规则已自动关闭。本次切换有一次人工触发，不能计为无人介入的自然样本。
+
+### 复用会话身份
+
+122 的原负责人首次在复用会话调用 inspect 时，仅凭进程环境缺少当前任务身份。现由两个原入口调用 warm.py（067f387f），按原生 MULTICA_TASK_ENV_FILE 的 active 标记读取当次 Run 的四个任务字段，仅传给原入口子进程。拒绝不一致的 Run、过期状态和不完整凭据，不写入任务脚本、配置或日志。旧版 launcher 7e44b0e2 已替换为 5dea28b2。核验时用原 Run 的直接入口，禁止固化任务身份。
+
+[125 原独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a263d1-124c-7673-8c33-a2b595824325) 在已接入目录取回历史 Dylan3 的同一 WAV，直接测量为 76.2728%，低于 80%。同版结构化执行、独审与登记范围一致，原生产未重做。结论仅针对该缺陷，其他听核项仍以原件为准。
+
+### 原卡回程核验
+
+- CLOU-122 原批准 f08ef61f-41ad-5b4b-99f2-beeafb587ada，经负责人原 Run 验证为 managed_private_retake，前序 ef3dcd25-eca2-576d-973d-44e2c2a310ce。目标 9c9c8243-7e7b-5c38-b92c-d9538afdd2be 的采用事件 cf1421b1-3e60-543a-bdd9-bcdafa41ae32 已入账，原生 resume 唤醒 01a263d5-ba1e-7705-aaf3-a309905864a4。
+- CLOU-125 原 DSH 交回负责人 Run 01a263d2-1e30-7178-af2c-be75024093bf。14:41:01 服务端登记 69eebf50-8369-5dcb-83c0-31164245dfbe 验证修订 6 的直接结果第 1 版为 not_met。原生 renew 唤醒 01a263d5-99b4-77a5-86d2-bdc31257d2aa。
+- 两个唤醒的 source_task_id 均等于 filter_task_id，对应同卡原生产者 Run；发起和接收身份均为凡人负责人，模式 once。唤醒只承接原流程，不能单独证明新授权或已消耗额度。
+
+### 已发生的恢复
+
+122 首次请求进入 reconcile，错误输出只保留退出码，具体原因未能确定。Win 原键未领，未见在途、产物或残留互斥，原负责人核清后在原 Run 和有效窗内，复用同一调度评论及完整参数补办。[Job 42584](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263dc-3f9a-7516-9f18-5a8a904761f7) 退出成功，单次额度已领、原窗已还，WAV 426284 字节，SHA-256 083bc8bf4d3e62fec4c0c5d36dfd7c1dd85bf02c7e4f1cc38e580c4ce2c51fb4。负责人初测 53.4626%，未达到 80%。业务质量与接续技术分别验收。新入口仅输出已知安全错误类别，不输出完整调用参数或凭据。
+
+125 的上一 Run 结束后原订阅尚无触发，人工调整同一唤醒的期限后，平台在到期前沿原任务启动一次 01a263da-30c2-7a3e-8316-75c9d4efb4c1。此次不能计为无人干预的自然唤醒。正式入口对新规则保留原任务过滤，十分钟到期时同一规则最多唤醒一次，仍须核源 Run、在途和原账。原决定只读查询首次发生 TLS 握手超时，未写入。负责人只读 GET 遇连接或读取中断时向同一服务重查一次。写入及录制均不自动重发。登记器子进程同样对原 GET 限一次恢复，拒绝、写入、普通业务请求不重试。
+
+
+[122 独审回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263df-b83d-7e03-be2f-9fd030f2c0b8) 已独立确认同一 WAV 及 8.715583 秒有效时长。回件未完整引用实际执行修订与冻结范围，且缺基准音和实际听核，不能签发正式未达标回执。Skill 修订 18 要求生产者将核验格式与完整输入随交件发给审核者。该改动不改写已发生的独审结论。
+
+[125 新版本原准备](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a263df-02bd-71cc-872b-8d9600fdfef7) 归属前序 Dylan3，沿用同一输入、声线、检查项与额度上限。运行时只允许沿同一份准备续办。15:00 前两端已读回；现场原链路存在间歇 TLS 超时，直接登记的 GET 独立恢复已补到 b5e168df。复查沿原唤醒，不新下发。
+
+
+[122 结构化补正](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263ee-fcb3-7215-ba2f-b99c5c33db6b) 已由原 DSH 绑定 r6，技术项 pass，其余 pending。[负责人结果 r2](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263f3-0032-770a-8886-66712b6799e8) 保留 pending。未因此再次领额。
+
+15:06 原定复查自动触发一次。原结果、观察和历史检索均出现间歇超时，同一服务无凭据健康检查直接连接三次有一次读取超时，另两次为 12.56s、4.66s。通过 Daemon 已配的本机代理连续成功，分别为 0.92s、2.47s、0.96s。登记器 a916892f 只在原 Decision Service HTTPS 地址和现有 HTTPS_PROXY 精确匹配时使用原本机代理，保留证书验证，忽略其他环境代理、不跟随重定向。原接口、身份和内网地址不变。b5e168df 同卷回退保留。原负责人在核实无在途和无后继后，沿同一冻结恢复。
+
+### 125 常设许可的实卡执行
+
+15:15 沿同一冻结恢复原负责人 Run 01a263f5-2053-7944-95ca-151f0e4d4ca6。原判定、观测和历史查询恢复，首次接入后未给新版本追加名单或更改声线配置。由原独审 r1 和常设许可派生唯一后继 01bc7e63-9eb4-5dc1-8adf-4e68f9c74aad，原准备 01a263df-02bd-71cc-872b-8d9600fdfef7，原调度 01a263fb-93d1-79c7-8b1c-7aa37a5cff34。第 4 修订曾超时，原服务收到时间 15:19:02。云端逐字段复核与冻结提交一致，三处时间只差零微秒的显示。原登记器已补齐确认，待送 0。
+
+[生产执行及原 WAV](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a263fe-1bf6-734c-97fc-f64a17e133e7) 对应 Job 45076，单次领用 1/1，互斥已释放并[归还原窗](http://10.207.56.3:3000/cloud-work/issues/CLOU-120#comment-01a263fd-b0cf-705c-abca-238b7b9692dc)。原附件、Win 文件和执行回执均为 9464f7319a016b422906d2be968ec9795b12dd4d9ad3646069c80f9df6dfbf95。以冻结稿 22 字、24 kHz、10 ms RMS −40 dBFS 只去首尾复算，区间 [2640,191760) 共 7.88 秒，原基准的 65.0448%。该值是技术估算，不能代替真人听审或产品采用。上一版的退件未移作本版结论。
+
+两笔真实新版本均有恢复干预。它们证明已有授权可原号执行且不需要按目标版本配置白名单，不足以证明连续三次自然换版完全无人干预。三版连续验收限于隔离重放。后续仍由原卡按真实独审、授权和可用额度续接，不为验收而造单。
+
+[125 具名交审](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a26403-a21f-75a7-999d-7480aad1deb2) 与执行均由 01a263f5-2053-7944-95ca-151f0e4d4ca6 在同一父评论下发布，执行修订 6 已读回。平台曾拒绝向本 Run 自己新发的执行帖直接回复。Skill 修订 19 说明同父关联方式。原 DSH Run 01a26403-a247-7aa2-a44e-4a402eaf1a37 已启动。后续审核以原卡签名回执为准。

@@ -1,0 +1,49 @@
+{
+  "audio_managed_profiles": {
+    "enabled_at": null,
+    "bindings": [
+      {
+        "issue_id": "01a22d2f-91a3-7ce5-908e-9a151b907bb9",
+        "unit_id": "11-10:P028",
+        "slot_id": "T028_000_026",
+        "transcript_revision": "v2",
+        "transcript_sha256": "bcb3d6aecad6c4f6d39c56421e5ee989ab282dac458936c26a15ed7f524ffeb2",
+        "line_sha256": "d75e3ae1e26e58e586ef591013cbfc37d9450ff1c861ffd53ef496be80ba3eba",
+        "voices": {
+          "managed_speed_renewal": "CLOU125-XU-ELDER / Dylan / Chinese / seed=990004 / temperature=0.8 / top_p=0.9",
+          "managed_private_retake": "CLOU125-XU-ELDER / Dylan / Chinese / seed=990004 / temperature=0.8 / top_p=0.9"
+        },
+        "profile": "project_cast",
+        "excluded_registrations": [
+          "dc3bc8b5-8106-51d0-ad6c-7f491f06d98d",
+          "8454c2b1-bdf6-517a-a618-f628e5e25ed1",
+          "69eebf50-8369-5dcb-83c0-31164245dfbe"
+        ],
+        "excluded_versions": [
+          "v2-P028-dylan1",
+          "v2-P028-dylan2",
+          "v2-P028-dylan3"
+        ]
+      },
+      {
+        "issue_id": "01a22d2f-87b0-7b0e-a023-b9154df34c60",
+        "unit_id": "11-07:P005",
+        "slot_id": "T005_000_023",
+        "transcript_revision": "v1",
+        "transcript_sha256": "9e6617f8aaa24728a6accd2c2da604cc7d98723c3ada05eb6f634dc732a98973",
+        "line_sha256": "49782ad7045eff55a2f8feb72614108adc34509c3f3c59cd2d7d3efbec25fd27",
+        "voices": {
+          "managed_speed_renewal": "C139/Ryan/Chinese/seed=960901/{\"do_sample\":true,\"max_new_tokens\":480,\"non_streaming_mode\":true,\"repetition_penalty\":1.05,\"subtalker_dosample\":true,\"subtalker_temperature\":0.7,\"subtalker_top_k\":50,\"subtalker_top_p\":0.9,\"temperature\":0.8,\"top_k\":50,\"top_p\":0.9}",
+          "managed_private_retake": "C139/Ryan/Chinese/seed=960901/{\"do_sample\":true,\"max_new_tokens\":480,\"non_streaming_mode\":true,\"repetition_penalty\":1.05,\"subtalker_dosample\":true,\"subtalker_temperature\":0.7,\"subtalker_top_k\":50,\"subtalker_top_p\":0.9,\"temperature\":0.8,\"top_k\":50,\"top_p\":0.9}"
+        },
+        "profile": "episode",
+        "excluded_registrations": [
+          "ef3dcd25-eca2-576d-973d-44e2c2a310ce"
+        ],
+        "excluded_versions": [
+          "v1-p005-r1"
+        ]
+      }
+    ]
+  }
+}

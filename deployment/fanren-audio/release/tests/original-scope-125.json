@@ -1,0 +1,42 @@
+{
+  "episode_id": "11-10",
+  "segment_id": "P028",
+  "transcript_revision": "v2",
+  "line_text": "血灵大人，咱们举家去投圣皇，论安稳，玄武城岂不更好？",
+  "voice_reference": "CLOU125-XU-ELDER / Dylan / Chinese / seed=990004 / temperature=0.8 / top_p=0.9",
+  "defect_ref": "multica:tencent:01a22d2f-91a3-7ce5-908e-9a151b907bb9:comment:01a26047-ebb3-7075-b2df-715e543931ed",
+  "action_authorization_ref": "multica:tencent:01a22d2f-8464-7f12-a083-6c92e2bb12c9:comment:01a23669-358e-7726-bc06-67fbfa90ab4c",
+  "required_checks": [
+    "target_defect"
+  ],
+  "preservation_checks": [
+    "seams",
+    "technical",
+    "transcript",
+    "voice"
+  ],
+  "transcript_sha256": "bcb3d6aecad6c4f6d39c56421e5ee989ab282dac458936c26a15ed7f524ffeb2",
+  "segments": [
+    "血灵大人，咱们举家去投圣皇，论安稳，玄武城岂不更好？"
+  ],
+  "max_generation_per_segment": 1,
+  "retake_instruction": "普通话，沉稳年长的男声恭敬发问。称呼短而清楚，接上“咱们举家去投圣皇”一气说完。在“圣皇”后留一次自然短顿，“论安稳”轻点即带入“玄武城岂不更好”。略提推进速度，重音靠轻重变化，字尾不延长；末句保持完整问意，问完利落收声。",
+  "speed_adjustments": {
+    "0": "普通话，沉稳年长的男声恭敬发问。称呼短而清楚，接上“咱们举家去投圣皇”一气说完。在“圣皇”后留一次自然短顿，“论安稳”轻点即带入“玄武城岂不更好”。略提推进速度，重音靠轻重变化，字尾不延长；末句保持完整问意，问完利落收声。"
+  },
+  "speed_standard": {
+    "method": "rms-dbfs-minus40-10ms-trim-outer-silence",
+    "reference_id": "C001-contract-v2:sha256:afd31de5c9cde95a6bc9491059deeed45812988fecbc1c24cc97d01a97309dee",
+    "measurement_unit": "pronounced_han_characters/second",
+    "reference_characters": 47,
+    "reference_effective_frames": 262800,
+    "reference_sample_rate_hz": 24000,
+    "minimum_ratio_bps": 8000,
+    "slots": [
+      {
+        "slot_id": "T028_000_026",
+        "pronounced_han_characters": 22
+      }
+    ]
+  }
+}

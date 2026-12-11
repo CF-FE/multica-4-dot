@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "runtime": "runtime-8af20462cd56",
+  "scripts": "releases/audio-independent-fa0a158/scripts",
+  "service": "https://mcp.aojiang.online/decision-service"
+}

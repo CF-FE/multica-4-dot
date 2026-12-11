@@ -1,0 +1,162 @@
+--- a/audio_speed_bridge.py
++++ b/audio_speed_bridge.py
+@@ -31,6 +31,7 @@
+ 
+ 
+ import clou123_p005_hooks as _p005
++import audio_managed_profiles as managed
+ 
+ def need(ok, reason):
+     if not ok:
+@@ -186,7 +187,7 @@
+     native_retake = policy.get("audio_native_whole_retake")
+     private = policy.get("private_approval") or {}
+     issue = site["issue_id"]
+-    need(policy.get("enable_execution") is True
++    need(managed.entry_enabled(policy, site) or policy.get("enable_execution") is True
+          or issue in private.get("execution_issues", ())
+          or (permits_native_whole_retake(native_retake, native_retake)
+              and all(native_retake[key] == site[key] for key in ("workspace_id", "project_id", "issue_id", "slot_id")))
+@@ -194,10 +195,13 @@
+          "new audio execution tickets are closed on this host")
+ 
+ 
+-def allow_execution(policy, issue, ticket):
++def allow_execution(policy, issue, ticket, *, site=None):
+     if issue == _p005.ISSUE:
+         return _p005.enforce_win(policy, _p005.ticket_site(ticket), ticket)
+     kind = ticket.get("ticket_kind", "speed_renewal")
++    if kind in managed.KINDS:
++        need(site is not None and issue == site["issue_id"], "managed ticket needs the original dispatch site")
++        return managed.checked_ticket(policy, site, ticket)
+     need(kind in ("speed_renewal", "private_retake", "native_whole_retake"), "unknown supervised audio authority type")
+     if kind == "private_retake":
+         scoped = policy.get("private_approval") or {}
+@@ -253,7 +257,7 @@
+     project_issue(cli, site, site["issue_id"])
+ 
+     def authorize(_, ticket):
+-        allow_execution(policy, site["issue_id"], ticket)
++        allow_execution(policy, site["issue_id"], ticket, site=site)
+         win_spec_path = (policy.get("private_approval") or {}).get("win_policy_file")
+         if win_spec_path and ticket.get("ticket_kind") == "private_retake":
+             win_spec = load_spec(win_spec_path)
+@@ -373,7 +377,7 @@
+ def main(argv=None):
+     p = argparse.ArgumentParser(description=__doc__)
+     p.add_argument("peer", choices=("mac", "win"))
+-    p.add_argument("action", choices=("probe", "check", "run", "_worker"))
++    p.add_argument("action", choices=("probe", "profiles", "check", "run", "_worker"))
+     p.add_argument("issue", nargs="?")
+     p.add_argument("registration", nargs="?")
+     p.add_argument("revision", nargs="?", type=int)
+@@ -384,6 +388,11 @@
+     try:
+         need(sys.flags.isolated and sys.dont_write_bytecode, "use managed Python with -I -B")
+         policy = json.loads((HERE / "audio-speed-bridge.json").read_text(encoding="utf-8"))
++        if args.action == "profiles":
++            need(args.peer == "mac" and not any((args.registration, args.revision, args.slot, args.comment, args.run)),
++                 "use mac profiles with at most the original Issue UUID")
++            print(json.dumps(managed.catalog(policy, args.issue), ensure_ascii=False))
++            return 0
+         need(args.action == "probe" or all((args.issue, args.registration, args.revision, args.slot)),
+              "provide the exact Issue, registration, target revision and native slot")
+         bridge = transport(policy["authority_bridge"])
+--- a/audio_speed_supervisor.py
++++ b/audio_speed_supervisor.py
+@@ -17,10 +17,24 @@
+ 
+ 
+ import clou123_p005_hooks as _p005
++import audio_managed_profiles as managed
++import audio_managed_voice
+ 
+ def private_voice_reference(unit):
+     generation = json.dumps(unit["generation"], sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+     return f'{unit["identity_note"]}/{unit["preset"]}/{unit["language"]}/seed={unit["seed"]}/{generation}'
++
++
++def checked_managed_voice(unit, reference):
++    # Historical private and speed paths use different textual formats for the
++    # same local cast. Neither format supplies the actual model parameters.
++    identity, preset, seed = unit["identity_note"], unit["preset"], unit["seed"]
++    settings = unit["generation"]
++    readable = (f'{identity} / {preset} / {unit["language"]} / seed={seed} / '
++                f'temperature={settings["temperature"]} / top_p={settings["top_p"]}')
++    need(reference in (private_voice_reference(unit), f"{identity}/{preset}/{seed}", readable),
++         "managed voice reference does not resolve to the pinned local cast")
++    return reference
+ 
+ 
+ class Supervisor:
+@@ -38,6 +52,10 @@
+         need(self.directory.resolve() == self.directory, "the exact speed slot directory must not be redirected")
+ 
+     def profile(self, held=None):
++        enrolled = managed.profile_for(self.policy, self.site)
++        if enrolled and enrolled["profile"] == "project_cast":
++            return audio_managed_voice.profile(self.workspace, enrolled, ENTRY.with_name("audio-managed-cast-profiles.json"),
++                                               held, pinned, need)
+         binding = self.policy["episodes"].get(self.site["issue_id"])
+         need(isinstance(binding, dict), "no pinned episode supervisor binding for this native Issue")
+         entry = (self.workspace / binding["continuation"]).resolve()
+@@ -58,11 +76,17 @@
+         original, row = ctx.units[turn], ctx.rows[turn]
+         episode_id = episode.SCOPE["episode"]
+         kind = ticket.get("ticket_kind", "speed_renewal")
+-        need(kind in ("speed_renewal", "private_retake", "native_whole_retake"), "unknown supervised audio authority type")
++        need(kind in {"speed_renewal", "private_retake", "native_whole_retake"} | managed.KINDS,
++             "unknown supervised audio authority type")
++        enrolled = managed.profile_for(self.policy, self.site)
++        need(not enrolled or enrolled["profile"] != "project_cast" or kind in managed.KINDS,
++             "the protected local cast requires an approved managed ticket")
+         if kind == "private_retake":
+             need(scope["segments"] == [scope["line_text"]] and request["adjustment"] == scope.get("retake_instruction"),
+                  "private retake differs from the original slot and fixed instruction")
+             voice = private_voice_reference(original)
++        elif kind in managed.KINDS:
++            voice = checked_managed_voice(original, request["voice_reference"])
+         else:
+             voice = f'{original["identity_note"]}/{original["preset"]}/{original["seed"]}'
+         need(voice == request["voice_reference"] and episode.engine.selection(ctx, turn)["character_id"] == original["identity_note"]
+@@ -101,7 +125,9 @@
+             **base.provenance(c), **c.units[key], "schema": "fanren.speed-supervised-slot.v1", "dispatch": binding,
+             "versions": c.versions, "character_id": original["identity_note"],
+             "purpose": {"private_retake": "private_approved_retake", "speed_renewal": "same_role_speed_renewal",
+-                        "native_whole_retake": "native_whole_retake"}[kind],
++                        "native_whole_retake": "native_whole_retake",
++                        "managed_private_retake": "private_approved_retake",
++                        "managed_speed_renewal": "same_role_speed_renewal"}[kind],
+             "method": "generate_custom_voice", "max_generation_calls": 1,
+             "output": str(folder / (key + ".wav")),
+         }
+@@ -157,7 +183,7 @@
+                 if observed["status"] != "unclaimed":
+                     return observed
+                 ticket = read_live_ticket()
+-                allow_execution(self.policy, issue, ticket)
++                allow_execution(self.policy, issue, ticket, site=self.site)
+                 claim = {**slot_request(ticket, self.site["registration_id"], self.site["slot_id"]),
+                          "execution": execution, "ticket": ticket, "action_key": action_key(self.site)}
+                 ctx, serial = self.job_context(profile, claim)
+@@ -196,12 +222,18 @@
+         need(os.environ.get(NONCE), "worker requires the original supervised parent")
+         record = self.slots.lookup_execution(self.site)
+         need(record is not None and record.get("job_id") is None, "no outstanding exact native claim for this worker")
+-        allow_execution(self.policy, self.site["issue_id"], record["ticket"])
++        allow_execution(self.policy, self.site["issue_id"], record["ticket"], site=self.site)
+         _, serial = self.job_context(self.profile(), record)
+         original = serial.generate_once
+ 
+         def generate_once(*args):
+-            allow_execution(self.policy, self.site["issue_id"], record["ticket"])
++            ticket = record["ticket"]
++            policy = self.policy
++            if ticket.get("ticket_kind") in managed.KINDS:
++                policy = json.loads(ENTRY.with_name("audio-speed-bridge.json").read_bytes())
++                need(managed.profile_for(policy, self.site) == managed.profile_for(self.policy, self.site),
++                     "the original managed audio profile changed before the real call")
++            allow_execution(policy, self.site["issue_id"], ticket, site=self.site)
+             check_window(record["ticket"]["window"], record["execution"]["run_id"])
+             return original(*args)
+ 

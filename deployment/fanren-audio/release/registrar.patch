@@ -1,0 +1,324 @@
+--- a/cover_outcome.py
++++ b/cover_outcome.py
+@@ -3,6 +3,7 @@
+ from hashlib import sha256
+ import json
+ import os
++from runpy import run_path
+ import sqlite3
+ import subprocess
+ import tempfile
+@@ -23,12 +24,15 @@
+ from audio_authorization import verify as verify_authorization
+ from audio_speed_renewal import (
+     authorization as speed_authorization, checked_audio_receipts, policy_receipt as speed_policy_receipt,
+-    retained_review_scope,
++    retained_review_scope, valid_hash,
+ )
+ 
+ 
+ COVER_SCENE = "cover.internal_review"
+ MARKER = "FANREN-ADR005"
++# The formal launcher uses <registrar>/releases/<release>/scripts. Resolve
++# against that installation so caller HOME cannot select a trusted module.
++MANAGED_AUDIO_BRIDGE_DIR = Path(__file__).resolve().parents[3] / "audio-speed-bridge"
+ 
+ 
+ def uuid(value):
+@@ -48,13 +52,25 @@
+             # The service shares 45 seconds between recall and inference.
+             request.extensions["timeout"]["read"] = 55.0
+ 
+-    return httpx.Client(base_url=url, headers={"Authorization": f"Bearer {os.environ['DECISION_PROJECT_TOKEN']}"},
++    # Only the installed daemon's loopback CONNECT route for the original HTTPS service.
++    # Never use arbitrary proxy, CA or redirect settings from a task.
++    proxy = None
++    if (str(url) == "https://mcp.aojiang.online/decision-service"
++            and os.environ.get("HTTPS_PROXY") == "http://127.0.0.1:7897"):
++        proxy = "http://127.0.0.1:7897"
++    return httpx.Client(base_url=url, proxy=proxy, headers={"Authorization": f"Bearer {os.environ['DECISION_PROJECT_TOKEN']}"},
+                         timeout=15, follow_redirects=False, trust_env=False,
+                         event_hooks={"request": [allow_decision_budget]})
+ 
+ 
+ def response(client, method, path, **kwargs):
+-    answer = client.request(method, path, **kwargs)
++    try:
++        answer = client.request(method, path, **kwargs)
++    except (httpx.ConnectTimeout, httpx.ConnectError, httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError):
++        # Only the audio continuation subprocess may repeat a side-effect-free read.
++        if method != "GET" or os.environ.get("FANREN_CYCLE_INNER") != "1":
++            raise
++        answer = client.request(method, path, **kwargs)
+     if answer.status_code != 200:
+         raise ValueError(f"pilot service {method} returned HTTP {answer.status_code}")
+     result = answer.json()
+@@ -319,8 +335,13 @@
+ 
+     def audio_approval_check(self, raw):
+         snapshot = raw["snapshot"]
+-        if snapshot.get("scene") != AUDIO_SCENE or "speed_adjustments" in snapshot["facts"]:
+-            raise ValueError("audio approval preflight is for one-off audio targeted rework")
++        renewal = "speed_adjustments" in snapshot["facts"]
++        if snapshot.get("scene") != AUDIO_SCENE:
++            raise ValueError("audio approval preflight is for audio targeted rework")
++        catalog = self._managed_audio_catalog()
++        if renewal and catalog is None:
++            return {"status": "blocked", "reason_code": "managed_closed",
++                    "reason": "the protected project audio catalog is missing or closed"}
+         audio_budget(snapshot["facts"])
+         try:
+             site, prep = self.prepare(raw)
+@@ -334,8 +355,33 @@
+                     return {"status": "recover_existing", "registration_id": conflict}
+         except AudioApprovalError as error:
+             return {"status": "blocked", "reason_code": error.code, "reason": str(error)}
+-        return {"status": "verified", "proof_role": proof["role"], "origin_ref": proof["origin"]["ref"],
+-                "prepare_comment_id": prep["comment_id"], "scope_sha256": approval_digest(render_approval_scope(proof["scope"]))}
++        scope_text = canonical(audio_scope(site.facts)) if renewal else render_approval_scope(proof["scope"])
++        result = {"status": "verified", "proof_role": proof["role"], "origin_ref": proof["origin"]["ref"],
++                  "prepare_comment_id": prep["comment_id"], "scope_sha256": approval_digest(scope_text)}
++        if catalog is not None:
++            helper, policy, enabled_at = catalog
++            try:
++                slots = self._managed_audio_slots(identifier, site, proof)
++                coordinates = self._managed_coordinates(identifier, site, slots)
++                try:
++                    if prep["producer_id"] != policy.get("owner_id"):
++                        raise ValueError("the native producer is outside the managed execution role")
++                    helper["checked_scope"](policy, coordinates, site.target_version, slots["ticket_kind"],
++                                            audio_scope(site.facts))
++                except ValueError as error:
++                    raise AudioApprovalError("managed_profile", str(error)) from error
++            except AudioApprovalError as error:
++                result["managed_ticket"] = {"status": "not_eligible", "reason_code": error.code, "reason": str(error)}
++            else:
++                result["managed_ticket"] = {
++                    "status": "eligible_before_registration", "ticket_kind": slots["ticket_kind"],
++                    "slot_ids": slots["slot_ids"], "source_registration_id": slots["source_registration_id"],
++                    "enabled_at": enabled_at,
++                }
++        elif raw.get("managed_ticket") is True:
++            result["managed_ticket"] = {"status": "not_eligible", "reason_code": "managed_closed",
++                                        "reason": "the protected project audio catalog is missing or closed"}
++        return result
+ 
+     def business_input(self, snapshot, source=None):
+         site = Site.model_validate(snapshot)
+@@ -468,6 +514,125 @@
+                         origin["ref"], origin["proposal"]["ref"], proof["scope"]["defect_ref"],
+                     ])))
+ 
++    def _managed_audio_catalog(self):
++        config = MANAGED_AUDIO_BRIDGE_DIR / "audio-speed-bridge.json"
++        module = MANAGED_AUDIO_BRIDGE_DIR / "audio_managed_profiles.py"
++        try:
++            if config.is_symlink() or module.is_symlink():
++                return None
++            policy = json.loads(config.read_bytes())
++            # The bridge owns the only catalog and cutover for managed tickets.
++            if not isinstance(policy, dict) or "audio_managed_profiles" not in policy:
++                return None
++            helper = run_path(str(module))
++            if not all(callable(helper.get(name)) for name in ("settings", "checked_scope", "checked_ticket")):
++                return None
++            enabled_at, _ = helper["settings"](policy)
++            return (helper, policy, enabled_at) if enabled_at is not None else None
++        except (OSError, ValueError, KeyError, ImportError, TypeError, SyntaxError):
++            return None
++
++    @staticmethod
++    def _managed_coordinates(identifier, site, slots):
++        return {"workspace_id": site.workspace_id, "project_id": site.project_id, "issue_id": site.task_id,
++                "registration_id": identifier, "slot_id": slots["slot_ids"][0]}
++
++    def _managed_audio_slots(self, identifier, site, proof):
++        scope = audio_scope(site.facts)
++        if (site.scene != AUDIO_SCENE or site.sample_kind != "natural" or site.origin is None
++                or (site.workspace_id, site.project_id, site.origin.instance_id, site.owner_ref) != (
++                    self.policy["workspace_id"], self.policy["project_id"], self.policy["instance_id"],
++                    f"agent:{self.policy['lead_id']}")
++                or not site.prior_registration_id or site.prior_registration_id == identifier
++                or scope.get("segments") != [scope["line_text"]] or scope.get("max_generation_per_segment") != 1):
++            raise AudioApprovalError("managed_scope", "managed audio requires one approved whole slot and its predecessor")
++        slot = f"T{scope['segment_id'][1:]}_000_{len(scope['line_text']):03d}"
++        instruction = scope.get("retake_instruction")
++        if proof["role"] == "speed_renewal":
++            original_adjustments = scope.get("speed_adjustments")
++            tuned = original_adjustments.get("0") if isinstance(original_adjustments, dict) else None
++            if instruction is not None and instruction != tuned:
++                raise AudioApprovalError("managed_scope", "the two original speed instructions differ")
++            instruction = tuned
++        if not isinstance(instruction, str) or not instruction.strip() or len(instruction) > 4096:
++            raise AudioApprovalError("managed_scope", "the approved instruction does not fit the managed whole slot")
++        adjustments = {"0": instruction}
++        with self.rules.transaction() as conn:
++            if conn.execute("""SELECT 1 FROM fanren_outcome_units
++                WHERE id<>? AND json_extract(snapshot, '$.prior_registration_id')=?""",
++                (identifier, site.prior_registration_id)).fetchone():
++                raise AudioApprovalError("managed_conflict", "the original predecessor already has another registered successor")
++
++        if proof["role"] == "speed_renewal":
++            renewal = proof["renewal"]
++            if (renewal.get("slot_ids") != [slot] or canonical(renewal.get("indexes")) != "[0]"
++                    or renewal.get("reuse") != {} or renewal.get("adjustments") != adjustments
++                    or scope.get("speed_adjustments") != adjustments
++                    or renewal.get("source_registration_id") != site.prior_registration_id
++                    or not valid_hash(renewal.get("artifact_sha256"))):
++                raise AudioApprovalError("managed_scope", "the confirmed speed renewal does not freeze this exact whole slot")
++            return {**{key: renewal[key] for key in (
++                        "source_registration_id", "artifact_sha256", "slot_ids", "indexes", "adjustments", "reuse")},
++                    "ticket_kind": "managed_speed_renewal"}
++
++        if proof["role"] != "private_approval" or "speed_adjustments" in scope:
++            raise AudioApprovalError("managed_scope", "the role does not support a managed audio ticket")
++        private = self.policy.get("audio_private_approval") or {}
++        if site.unit_id in private.get("protected_units", {}).get(site.task_id, ()):
++            raise AudioApprovalError("managed_scope", "the source is protected from the private approval execution route")
++        origin = proof["origin"]
++        approval_id = origin["request_id"]
++        # verified private approval IDs are scoped strings, not necessarily UUIDs
++        if not isinstance(approval_id, str) or origin["ref"] != f"decision-service:{site.project_id}:approval:{approval_id}":
++            raise AudioApprovalError("source_unverified", "the private approval is outside this original project")
++        artifact = self._managed_private_predecessor(site)
++        return {"ticket_kind": "managed_private_retake", "approval_request_id": approval_id, "approval_ref": origin["ref"],
++                "slot_ids": [slot], "indexes": [0], "adjustments": adjustments, "reuse": {},
++                "source_registration_id": site.prior_registration_id, "artifact_sha256": artifact}
++
++    def _managed_private_predecessor(self, site):
++        """Read an executed predecessor. A new private approval carries its own decision."""
++        previous_id = site.prior_registration_id
++        try:
++            with self.rules.transaction() as conn:
++                prep, _, snapshot = self.state(conn, previous_id)
++            applied = self.confirmed_registration(previous_id)
++        except ValueError as error:
++            raise AudioApprovalError("managed_predecessor", str(error)) from error
++        prior = Site.model_validate(snapshot)
++        keys = ("episode_id", "segment_id", "transcript_revision", "transcript_sha256", "line_text", "voice_reference",
++                "segments", "max_generation_per_segment")
++        if (prior.identity()[:5] != site.identity()[:5] or prior.target_version == site.target_version
++                or instant(prior.observed_at) > instant(site.observed_at)
++                or any(prior.facts.get(key) != site.facts[key] for key in keys)):
++            raise AudioApprovalError("managed_predecessor", "the prior registration differs from the frozen same-slot scope")
++        action = applied.get("first_effective_action") or {}
++        application = applied.get("application") or {}
++        if ((applied.get("registration_id"), applied.get("artifact_version")) != (previous_id, prior.target_version)
++                or (application.get("effective_candidate_id"), application.get("artifact_version")) != (
++                    "retake-segment", prior.target_version)
++                or not action.get("occurred_at") or not application.get("observed_at")
++                or not (instant(application["observed_at"]) <= instant(action["occurred_at"]) <= instant(site.observed_at))):
++            raise AudioApprovalError("managed_predecessor", "the previous action is not confirmed as executed in this version")
++        thread = self.thread(prior)
++        matches = [cid for cid, item in thread.matching("execution", prep["producer_id"])
++                   if item.get("artifact_version") == prior.target_version and thread.reference(cid) in action["evidence_refs"]]
++        if len(matches) != 1:
++            raise AudioApprovalError("managed_predecessor", "the previous action needs one original same-version execution")
++        execution, occurred = thread.receipt(matches[0], "execution", prep["producer_id"])
++        if (instant(occurred) != instant(action["occurred_at"]) or execution.get("audio_scope") != audio_scope(prior.facts)
++                or execution.get("registration_id", previous_id) != previous_id
++                or thread.reference(execution["adoption_comment_id"]) not in application["evidence_refs"]):
++            raise AudioApprovalError("managed_predecessor", "the original execution does not match the previous registration")
++        refs = execution.get("evidence_refs") or []
++        hashes = {value[7:] for value in refs if isinstance(value, str) and value.startswith("sha256:") and valid_hash(value[7:])}
++        artifact = execution.get("speed_artifact_sha256")
++        if artifact is None and len(hashes) == 1:
++            artifact, = hashes
++        if not valid_hash(artifact) or artifact not in hashes:
++            raise AudioApprovalError("managed_predecessor", "the original execution needs one confirmed main WAV digest")
++        return artifact
++
+     def speed_ticket(self, identifier):
+         identifier = uuid(identifier)
+         with self.rules.transaction() as conn:
+@@ -482,6 +647,9 @@
+             return None
+         site = Site.model_validate_json(row["snapshot"])
+         private = proof["role"] == "private_approval"
++        frozen = json.loads(target["receipt"])["target"]
++        catalog = None
++        managed = False
+         successor = None
+         if private:
+             config = self.policy.get("audio_private_approval") or {}
+@@ -498,7 +666,7 @@
+                            approval_request_id=approval_id, slot_id=slot, artifact_version=site.target_version,
+                            limit=bound["max_generation_per_segment"])
+             if not permits_private_retake(config, request):
+-                return None
++                managed = True
+             grant_id = stable_id("fanren-private-retake-slot", [*site.identity()[:5], site.target_version, slot])
+             slots = {"ticket_kind": "private_retake", "approval_request_id": approval_id, "slot_ids": [slot], "indexes": [0],
+                      "adjustments": {"0": bound["retake_instruction"]}}
+@@ -516,23 +684,42 @@
+                 if (not isinstance(selected, dict)
+                         or (selected.get("registration_id"), selected.get("artifact_sha256"), selected.get("slot_ids")) != (
+                             slots["source_registration_id"], slots["artifact_sha256"], authorized)):
+-                    return None
++                    managed = True
++            elif catalog := self._managed_audio_catalog():
++                managed = instant(frozen["frozen_at"]) > instant(catalog[2])
+         elif slots := self._native_whole_ticket(site, proof):
+             if reserved is None or reserved["origin_ref"] != slots["approval_ref"]:
+                 return None
+             grant_id = stable_id("fanren-native-whole-retake", [*site.identity()[:5], slots["approval_ref"], slots["slot_ids"][0]])
+         else:
+             return None
++        if managed:
++            catalog = catalog or self._managed_audio_catalog()
++            if (catalog is None or instant(frozen["frozen_at"]) <= instant(catalog[2])
++                    or reserved is None or reserved["origin_ref"] != proof.get("authority_key", proof["origin"]["ref"])):
++                return None
++            try:
++                slots = self._managed_audio_slots(identifier, site, proof)
++            except AudioApprovalError:
++                return None
++            slots["frozen_at"] = frozen["frozen_at"]
++            grant_id = stable_id("fanren-managed-source-slot", [
++                site.workspace_id, site.project_id, site.task_id, site.unit_id,
++                slots["source_registration_id"], slots["artifact_sha256"], slots["slot_ids"][0],
++            ])
+         applied = self.confirmed_registration(identifier)
+         application = applied["application"]
+         if not application or application["effective_candidate_id"] != "retake-segment" or applied["first_effective_action"]:
+             return None
+         self.check_audio_application(identifier, {"kind": "application", **application})
+-        frozen = json.loads(target["receipt"])["target"]
+         current = self.current(identifier, "/outcome")
+         fields = ("registration_id", "project_id", "registration_revision", "frozen_at")
+         if current["status"] != "pending" or any(current["target"][k] != frozen[k] for k in fields):
+             raise ValueError("the exact live target no longer matches this unexecuted speed registration")
++        if managed and (applied.get("artifact_version") != site.target_version
++                        or application.get("artifact_version") != site.target_version
++                        or current["target"].get("artifact_version") != site.target_version):
++            raise ValueError("the managed ticket must keep the same live and adopted artifact version")
+         if slots.get("ticket_kind") == "native_whole_retake":
+             explicit = json.loads(target["body"]).get("target")
+             if (not explicit or any(current["target"].get(key) != value for key, value in explicit.items())
+@@ -558,12 +745,20 @@
+                          prepare_comment_id=preparation["comment_id"], scope_sha256=scope_sha)
+             if canonical(successor) != canonical(exact):
+                 return None
+-        return {"registration_id": identifier, "registration_revision": applied["revision"],
+-                "target_revision": frozen["registration_revision"],
+-                "workspace_id": site.workspace_id, "project_id": site.project_id, "issue_id": site.task_id,
+-                "thread_id": site.origin.parent_comment_id, "producer_id": preparation["producer_id"],
+-                "unit_id": site.unit_id, "artifact_version": site.target_version, "grant_id": grant_id,
+-                "scope": scope, **slots}
++        ticket = {"registration_id": identifier, "registration_revision": applied["revision"],
++                  "target_revision": frozen["registration_revision"],
++                  "workspace_id": site.workspace_id, "project_id": site.project_id, "issue_id": site.task_id,
++                  "thread_id": site.origin.parent_comment_id, "producer_id": preparation["producer_id"],
++                  "unit_id": site.unit_id, "artifact_version": site.target_version, "grant_id": grant_id,
++                  "scope": scope, **slots}
++        if managed:
++            helper, policy, _ = catalog
++            coordinates = self._managed_coordinates(identifier, site, slots) | {"target_revision": ticket["target_revision"]}
++            try:
++                helper["checked_ticket"](policy, coordinates, ticket)
++            except ValueError:
++                return None
++        return ticket
+ 
+     def recover_outcomes(self, identifier=None):
+         if identifier is None:

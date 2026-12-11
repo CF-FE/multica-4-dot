@@ -1,0 +1,64 @@
+--- a/audio_speed_bridge.py
++++ b/audio_speed_bridge.py
+@@ -31,6 +31,7 @@
+ 
+ 
+ import clou123_p005_hooks as _p005
++import audio_managed_profiles as managed
+ 
+ def need(ok, reason):
+     if not ok:
+@@ -186,7 +187,7 @@
+     native_retake = policy.get("audio_native_whole_retake")
+     private = policy.get("private_approval") or {}
+     issue = site["issue_id"]
+-    need(policy.get("enable_execution") is True
++    need(managed.entry_enabled(policy, site) or policy.get("enable_execution") is True
+          or issue in private.get("execution_issues", ())
+          or (permits_native_whole_retake(native_retake, native_retake)
+              and all(native_retake[key] == site[key] for key in ("workspace_id", "project_id", "issue_id", "slot_id")))
+@@ -194,10 +195,13 @@
+          "new audio execution tickets are closed on this host")
+ 
+ 
+-def allow_execution(policy, issue, ticket):
++def allow_execution(policy, issue, ticket, *, site=None):
+     if issue == _p005.ISSUE:
+         return _p005.enforce_mac(policy, _p005.ticket_site(ticket), ticket)
+     kind = ticket.get("ticket_kind", "speed_renewal")
++    if kind in managed.KINDS:
++        need(site is not None and issue == site["issue_id"], "managed ticket needs the original dispatch site")
++        return managed.checked_ticket(policy, site, ticket)
+     need(kind in ("speed_renewal", "private_retake", "native_whole_retake"), "unknown supervised audio authority type")
+     if kind == "private_retake":
+         scoped = policy.get("private_approval") or {}
+@@ -256,7 +260,7 @@
+         if site["issue_id"] == _p005.ISSUE:
+             _p005.enforce_mac(policy, site, ticket)
+             return live_proof(bridge, policy, site, cli, ticket)
+-        allow_execution(policy, site["issue_id"], ticket)
++        allow_execution(policy, site["issue_id"], ticket, site=site)
+         win_spec_path = (policy.get("private_approval") or {}).get("win_policy_file")
+         if win_spec_path and ticket.get("ticket_kind") == "private_retake":
+             win_spec = load_spec(win_spec_path)
+@@ -373,7 +377,7 @@
+ def main(argv=None):
+     p = argparse.ArgumentParser(description=__doc__)
+     p.add_argument("peer", choices=("mac", "win"))
+-    p.add_argument("action", choices=("probe", "check", "run", "_worker"))
++    p.add_argument("action", choices=("probe", "profiles", "check", "run", "_worker"))
+     p.add_argument("issue", nargs="?")
+     p.add_argument("registration", nargs="?")
+     p.add_argument("revision", nargs="?", type=int)
+@@ -384,6 +388,11 @@
+     try:
+         need(sys.flags.isolated and sys.dont_write_bytecode, "use managed Python with -I -B")
+         policy = json.loads((HERE / "audio-speed-bridge.json").read_text(encoding="utf-8"))
++        if args.action == "profiles":
++            need(args.peer == "mac" and not any((args.registration, args.revision, args.slot, args.comment, args.run)),
++                 "use mac profiles with at most the original Issue UUID")
++            print(json.dumps(managed.catalog(policy, args.issue), ensure_ascii=False))
++            return 0
+         need(args.action == "probe" or all((args.issue, args.registration, args.revision, args.slot)),
+              "provide the exact Issue, registration, target revision and native slot")
+         bridge = transport(policy["authority_bridge"])

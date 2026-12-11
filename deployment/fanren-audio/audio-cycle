@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+root=/Users/ghy/.config/decision-service/fanren-cover
+export FANREN_CYCLE_INNER=1
+exec /Users/ghy/work/github-ghy/decision-service/.venv/bin/python -I -B "$root/cycle/warm.py" cycle "$@"

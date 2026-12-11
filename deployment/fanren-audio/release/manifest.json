@@ -1,0 +1,26 @@
+{
+  "mac/audio_speed_bridge.py": {
+    "before": "d3ed06291f208e3d3aa02bc83327adc1f237b9a09c2ba1ebf06a5cc9990f52aa",
+    "after": "60d076ae0fcd8f94c1f679c4c4a0f1f28d76de674e5dea7a96cce253140f5624"
+  },
+  "mac/audio_speed_slots.py": {
+    "before": "bdad9b9aea5d2d2753ae0dac62306b2b1213e2a5ed382fc464210d353edda280",
+    "after": "bdad9b9aea5d2d2753ae0dac62306b2b1213e2a5ed382fc464210d353edda280"
+  },
+  "win/audio_speed_bridge.py": {
+    "before": "3f52e55b1b6ce2bbd7fc19d1c815075c5926c10ea7d8b138c96e5a9ba73e8217",
+    "after": "14b3c1fde0cc397767c76ab8422e738856f96b5e0755c8fc021b041abff2c1c0"
+  },
+  "win/audio_speed_slots.py": {
+    "before": "bdad9b9aea5d2d2753ae0dac62306b2b1213e2a5ed382fc464210d353edda280",
+    "after": "bdad9b9aea5d2d2753ae0dac62306b2b1213e2a5ed382fc464210d353edda280"
+  },
+  "win/audio_speed_supervisor.py": {
+    "before": "e7e8613d6763a47c90f74f9101cf6ca25e3a8179275bc8abfb07a6504b0d7177",
+    "after": "439dcad34d4bc5181efd8697c1e11cc89a49ac30c83beb3d8244e010acaa7170"
+  },
+  "registrar/cover_outcome.py": {
+    "before": "b9b151405a64a976fcbcb0bf727539287657a2947e39bda859f8e0b4ab3c90a2",
+    "after": "a916892f6ac37f7cd30d3cd75abcdc845905a74be8b1bc1b718967699ca59e76"
+  }
+}

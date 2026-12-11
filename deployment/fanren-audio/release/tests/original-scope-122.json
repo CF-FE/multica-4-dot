@@ -1,0 +1,24 @@
+{
+  "episode_id": "11-07",
+  "segment_id": "P005",
+  "transcript_revision": "v1",
+  "line_text": "方才这地方动过手？人都走了，怎么气息还这样怪？",
+  "voice_reference": "C139/Ryan/Chinese/seed=960901/{\"do_sample\":true,\"max_new_tokens\":480,\"non_streaming_mode\":true,\"repetition_penalty\":1.05,\"subtalker_dosample\":true,\"subtalker_temperature\":0.7,\"subtalker_top_k\":50,\"subtalker_top_p\":0.9,\"temperature\":0.8,\"top_k\":50,\"top_p\":0.9}",
+  "defect_ref": "multica:tencent:01a22d2f-87b0-7b0e-a023-b9154df34c60:comment:01a25d64-2829-7dda-8ac8-0c95ca1d28f4",
+  "action_authorization_ref": "multica:tencent:01a22d2f-87b0-7b0e-a023-b9154df34c60:comment:01a25e0c-30e9-7059-a38e-999c61bcf63f",
+  "required_checks": [
+    "target_defect",
+    "technical"
+  ],
+  "preservation_checks": [
+    "seams",
+    "transcript",
+    "voice"
+  ],
+  "transcript_sha256": "9e6617f8aaa24728a6accd2c2da604cc7d98723c3ada05eb6f634dc732a98973",
+  "segments": [
+    "方才这地方动过手？人都走了，怎么气息还这样怪？"
+  ],
+  "max_generation_per_segment": 1,
+  "retake_instruction": "灰袍老人音色苍老沉稳、低厚略哑。整轮按正常对白速度连贯接话，问号处短换气，逗号轻带，“动过手”和“怪”轻重分明，句尾收住。"
+}

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "issue_id": "01a22d2f-91a3-7ce5-908e-9a151b907bb9",
+      "unit_id": "11-10:P028",
+      "slot_id": "T028_000_026",
+      "cast_file": "clou125-1110/tools/cast_episode.py",
+      "cast_sha256": "885e1e42b0b5517923052d93afeb53f89a17f94a15f75488bbaa300ac58bb756",
+      "turn": "028",
+      "reference_turn": "033",
+      "character_id": "CLOU125-XU-ELDER",
+      "voice_character_id": "C013",
+      "voice": {
+        "preset": "Dylan",
+        "seed": 990004,
+        "language": "Chinese",
+        "temperature": 0.8,
+        "top_p": 0.9,
+        "preset_voice_dialect": "beijing_dialect"
+      },
+      "receipt": {
+        "run_id": "01a235e7-8e8e-7615-aba6-d1c56070eb63",
+        "request_sha256": "60a066f4dccaf91226c0b871702fdfca41cf4e5aa4a617ca35a3551e4fc5c2ef",
+        "sha256": "ef09391f275693014eb1dab0f10146c941f98d9480c4549affb0832c43352832",
+        "slot_id": "T033_000_028"
+      }
+    }
+  ]
+}
