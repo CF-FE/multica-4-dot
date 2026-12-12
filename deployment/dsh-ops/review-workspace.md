@@ -95,3 +95,13 @@ $py = 'D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts
 版本 7ad7a321fec66c850c097717c4e66154639740dc6d7a478defb5ff231ad75c74 增加独立的 `--voice-only --clip $target $targetSha`。用于已获准、原单听未给出声音表现的补项，每次只对原始目标 WAV 作一轮声音描述。禁止将模型音色评价解释为声纹鉴定。仍须核实际模型回包和音频编码完成日志。该模式结果在 voice-*。回退前核空闲、原始摘要和未决回件，按摘要复原 integrations/dsh/backups/review_listen.c9d250ba.py；旧版不接受声音补项参数，应同步撤回 Skill 中对应说明。
 
 声音补项 [委托](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264d4-b747-7712-8c10-5c84b19eaa9b) 对应 DSH Run 01a264d4-b75f-7adb-8859-8f3990db7a0b，模型只接收同一 7.12 秒原音和不含台词、人物或预期答案的声音问题。Win PID 42160 退出 0、残留进程 0，输入、标准输出、错误日志摘要以及实际编码记录均核对。模型描述为年轻男声、问感不明显、首尾无明显生硬截断或异常噪声。感知年龄仅为模型主观听感，不能据此推翻原声线绑定。两版工具均为本地推理。单听、直连和声音补项重复覆盖目标，不能将三次时长相加作为独立素材覆盖度。原始音频和回复归原卡，是否采用由负责人另行核收。
+
+## 单段补听与回程恢复（2026-12-12）
+
+DSH 原岗在 [岗位指令](audio-review-instructions.md) 直接取得只读入口，无需挂载制作权限。将该段附在原有指令后，核已有指令、运行时和挂载未变。脚本位于原 Win 集成目录，版本 db115b613ac0e68a817558e4f757326a21b2bc7f76c775655df69f87a5d50d54。缺邻句时用 `--single-only --clip 目标文件名 摘要`。已做单听后不得为补接话而重复单听。回退先核无在途，移除新增指令并恢复 backups/review_listen.7ad7a321.py，不动历史附件。
+
+原生具名回复自动触发负责人。审核岗当轮核触发与回件，遗漏时只补引用。Run 已退出的情形，由统筹在原卡核版、核原授权与跨线程在途后执行下列只读检查。只在 missing 且无后续采用、替代审查或其他交接时用同一参数加 `--recover` 补一次定向核收。命令只发送核收请求，稳定键按 Issue 和审核回件生成。返回未知时查原帖，不换键重发。read_back 核实际结果，reconcile 查后续来源，hold 不投递。这里没有后台轮询。
+
+    python3 -IB deployment/dsh-ops/review_return.py 原卡UUID 审核回件UUID 现任负责人AgentUUID
+
+[122 审核回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a267f3-761d-7056-af78-e9e5ede39c0f) 的 8.88 秒单段盲听转写覆盖 20 字，模型未回声音判断。[负责人原生核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a267f6-e29d-79d4-8849-98d719149120) 为 pending。旧回件检查为 reconcile，新回件为 read_back，均不补发。真人覆盖、邻句、声线对照、采用分别核证。

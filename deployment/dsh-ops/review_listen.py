@@ -49,8 +49,9 @@ def save(path, obj):
         os.fsync(f.fileno())
 
 
-def prepare(pairs, voice_only=False):
-    check(len(pairs) == (1 if voice_only else 3), "supply target only for voice, otherwise previous, target and following")
+def prepare(pairs, voice_only=False, single_only=False):
+    check(not (voice_only and single_only), "choose one mode")
+    check(len(pairs) == (1 if voice_only or single_only else 3), "wrong clip count for review mode")
     inputs, chunks = [], []
     for name, expected in pairs:
         check(Path(name).name == name and name.lower().endswith(".wav"), "workspace WAV basename required")
@@ -68,6 +69,8 @@ def prepare(pairs, voice_only=False):
         if len(inputs) == 2:
             single = raw
     check(sum(x["frames"] for x in inputs) <= 30*24000, "over 30s: select an authorized shorter context")
+    if single_only:
+        return inputs, {"single":raw}
     if voice_only:
         return inputs, {"voice":raw}
     buf = io.BytesIO()
@@ -91,8 +94,8 @@ def controls():
     return c
 
 
-def run(pairs, voice_only=False):
-    inputs, clips = prepare(pairs, voice_only)
+def run(pairs, voice_only=False, single_only=False):
+    inputs, clips = prepare(pairs, voice_only, single_only)
     prefix = "voice-" if voice_only else "listen-"
     root = Path.cwd() / (prefix + sha(b"".join(bytes.fromhex(x["sha256"]) for x in inputs)))
     check(not root.is_symlink() and root.resolve() == root, "invalid output")
@@ -144,7 +147,9 @@ def run(pairs, voice_only=False):
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--voice-only", action="store_true", help="One missing voice assessment; no transcript or sequence replay")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--single-only", action="store_true", help="Blind target only, no sequence claim")
+    modes.add_argument("--voice-only", action="store_true", help="One missing voice assessment; no transcript or sequence replay")
     parser.add_argument("--clip", nargs=2, action="append", required=True, metavar=("FILE","SHA256"))
     args=parser.parse_args()
-    run(args.clip, args.voice_only)
+    run(args.clip, args.voice_only, args.single_only)

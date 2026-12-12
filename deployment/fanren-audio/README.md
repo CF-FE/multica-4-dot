@@ -106,3 +106,15 @@ python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py 
 CLOU-125 的只读复测 Run 01a264bc-ad19-76ac-8b47-8986373a2f47 从 eb6515e9-6c85-5dc2-8074-0f50d591d18e 返回 listening_required，命中 8294fa9e-a603-5c9d-a2e7-70e61167beb4。两份原音分别为 180000 帧（68.3404%）和 162960 帧（75.4865%）。当前项目下限 75%，目标仍为 95%–105%。实卡只读复测与隔离续录拦截分开验收，不在生产用真续录试错。
 
 [原卡复测附件与具名听核交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a264c0-6a39-7abd-b05a-eaffe70473df) 已触发原 DSH 审核员 Run 01a264c0-6a5d-7219-a570-6e607709b431。交接时 P028 登记仍为 7，音频授权使用记录仍为 13，最新版后继为 0，两处待送为 0。原两份 WAV 的 Win 生成回执各一次。听核结论与采用另看原卡。
+
+### 凡人音频听核和专用发行核对
+
+审核岗离线入口、原生回件及漏交接恢复见 [DSH 运行手册](../dsh-ops/review-workspace.md#单段补听与回程恢复2026-12-12)。122 P005 r2 的原件听辨和卡片采用分别核收。
+
+[123 的 P005](http://10.207.56.3:3000/cloud-work/issues/CLOU-123) 仅绑定登记 54b8ff25-14fc-5069-8931-35a2cf1d19df、r1、T005_000_046、v2-P005-fresh1。2026-12-12 发布实物如下，启用状态每次读原卡控制和两本 Win 审计，勿从文件存在推断。
+
+- [Mac 原岗安装回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a267fe-1038-7ef8-b38e-4887cf47a619)。原目录 clou123-p005-r5 保留两份审阅清单、绑定 CLI、回退源码 before.py。登记器 22b3b6c5 仅对本卡分流，同目录需有清单锁定的三个依赖。两份配置仅增同一专用控制。Mac 使用原生运维身份验证实际控制，替换受管 CLI 需重新核绑定。
+- Win 用 [修订后原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a267fe-cb84-7905-9ce2-04aa8500b4f1)，不得用前两稿。创建文件时设置权限，避免事后设置引入额外 ACL 标志。签发端保持原始源码与签名块边界检查。原工作区签发入口核签后 SHA-256 40df034ed4cdf546cab2a1779b65fd691dc5cc542a971a8c0cd972464a46b35b，win-release.json 为 62796ce448000628fbbf03ce09e87d85b8e63f554cfbdf0ef40d8f3b6ad3ddc8。[Win 普通令牌实测](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26801-c84d-723d-9597-629e3ba6e2aa)。保留原 122 配置和凭据。仅用专用 FANREN_CLOU123_P005_OPS_KEY，禁止把内容放进回件。
+- 回退先由原岗撤回 Mac、Win exact 与 episode，读回控制、审计及在途，未清先对账。Mac 原运维按对应审阅清单执行 mac_policy_install.py rollback，先核没有后续改动，再按原摘要恢复登记器，不回退共享桥。Win 由发布人核签后脚本、清单与基线，经原签后安装器 Rollback 同卷保全 active 下五文件和两审计，留存保护资料。现场只做同卷临时副本移动验证，不以生产回滚试错。控制验权不调用生产入口。
+
+[统筹发布回证](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26806-ea2a-754d-a985-119a26402432) 时 Mac r4、Win episode r3、exact r2 均已发布。两端实际桥只允许原槽原版，错槽、错版、错批准拒绝，Win 两项陈旧修订拒绝。按原登记查 Win 认领 0。验权没有消耗原生产额度。

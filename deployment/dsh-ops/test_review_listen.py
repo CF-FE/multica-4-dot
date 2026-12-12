@@ -46,6 +46,16 @@ class ListenTests(unittest.TestCase):
             self.assertEqual(args[args.index("--audio")+1], mode+".wav")
             self.assertNotIn("血灵", args[-1])
 
+    def test_single_without_neighbors(self):
+        target = self.pairs[1:2]
+        _, clips = tool.prepare(target, single_only=True)
+        self.assertEqual(clips, {"single": Path("2.wav").read_bytes()})
+        for pairs in (self.pairs, [], [("2.wav", "0"*64)]):
+            with self.assertRaises(ValueError):
+                tool.prepare(pairs, single_only=True)
+        with self.assertRaises(ValueError):
+            tool.prepare(target, voice_only=True, single_only=True)
+
     def test_bad_digest_or_foreign_file_cannot_acquire_resources(self):
         with patch.object(tool, "controls") as controls:
             for invalid in (self.pairs[:2], [("../1.wav", self.pairs[0][1]), *self.pairs[1:]],
