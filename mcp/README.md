@@ -7,6 +7,7 @@
 | [multica_api.py](multica_backend/multica_api.py) | 绑定服务端配置的实例、调用身份与目标范围，核对原生项目、Issue 和指定 Run 的读取契约 |
 | [delivery.py](multica_backend/delivery.py) · [原生派发](multica_backend/native_dispatch.py) | 在 SQLite 中认领稳定请求，以一次原生请求同事务写入关联属性，超时后回查 |
 | [服务入口](multica_backend/server.py) · [Gateway](multica_backend/gateway.py) | OAuth、Streamable HTTP 工具发现、实例目录、项目/Run 读取、稳定请求与操作结果 |
+| [唤醒查询](multica_backend/wakeup_read.py) · [计划](multica_backend/wakeup_plan.py) · [受管操作](multica_backend/wakeup_write.py) | 按原卡核查唤醒覆盖，和腾讯端共用写前认领。[操作与回退](../docs/native-wakeup-cloud.md) |
 | [业务操作](multica_backend/native_operations.py) · [信箱适配](multica_backend/mailbox.py) | 工作区及负责人、项目、Issue、静默备注、定向引导、复审、取消/重跑与原 job 结果的关联 |
 
 ## 读取原卡推进清单

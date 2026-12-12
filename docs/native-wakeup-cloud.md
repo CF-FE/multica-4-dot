@@ -1,0 +1,58 @@
+# 云端 Dot 与腾讯共用原生唤醒
+
+原生唤醒由 Multica 保存，到时或指定 Run 结束时可新建或合并协调员 Run。腾讯原定时轮继续识别漏交接。云端 Dot 只为已获准又缺可靠回程的检查点安排核查。两边共用腾讯原库的写前认领，分别以各自的原生身份办理。无需新增定时任务、代理岗位或自定义命令。
+
+## 正常入口
+
+在原 Multica Backend Cloud 连接选准实例、工作区、项目和原卡。所有修改带稳定请求 UUID。重放必须保留原身份、原参数和原 UUID。
+
+| 场景 | 正常处理 |
+|---|---|
+| 巡查 | `list_issue_wakeups` 配合 `list_issue_runs`。按 `get_issue_wakeup` 核父评论与版本，按 `list_issue_wakeup_runs` 查最近至多 10 次直接触发。合并的 Run 沿 `last_run_id` 查原卡。不可见、截断或待发只核账。 |
+| 安排复查 | `create_issue_wakeup` 必须绑定原父评论，目标取配置中的现任协调员。重点只允许 `handoff`、`delivery`、`dependency`。禁用自由指令。 |
+| 定时或等回件 | `plan.kind=at` 配带时区的 `at`。或用 `task_terminal` 指定同卡同评论在途的 `task_id` 与 `events`，可选 task.completed、task.failed、task.cancelled。默认等一天，超时静默结束。 |
+| 周期 | 默认关闭。另行授权后在指定工作区配置 `periodic_wakeup_projects`。仅允许 `every`，间隔至少 900 秒，必须显式给出 1–4 次上限。 |
+| 调整 | 仅能管理本云端主体创建且未消费的有效规则，核 `wakeup_id` 与 `expected_revision`。`update_issue_wakeup` 只改核查重点。`trigger_issue_wakeup` 仅把三分钟以外的一次性定时提前。`disable_issue_wakeup` 停止后续触发，已启动的 Run 另核。 |
+
+## 防重边界
+
+两边各查一次再写仍有竞态。原生创建会分配新 ID，故两端先在腾讯 `checkpoints.sqlite3` 的 `unblock_wakeup_reservations` 以 Issue 为单位事务认领，再复核权限、规则及 Run。仅首次 `won` 可尝试。未决认领无自动过期，换项目也不能越过。已确认后跨端保留三分钟冷却。云端对同父评论已覆盖的检查点拒绝换号再建。
+
+云端普通定向交接、重跑、送审和启动式改派也走认领。T5 的专用写入方和登记父评论保留原边界。历史独立登记不接管。普通备注、只读查询、现有 Run 补充不另开 Run。原生网页、CLI 或其他直连写者仍可独立操作，操作前要查原卡。手工新卡无法自动判断与旧卡业务语义是否相同。
+
+## 发布与回退
+
+1. 按[腾讯复查手册](unblock-operations.md)切到 drain 并核空在途。用 `deployment/unblock/build-pickup.py` 打包，核 SHA256SUMS，原子切换 pickup-current。保留 since 和原账本。用 preview 复查，再恢复 active。
+2. 在 Vultr 单独生成仅供 multica-backend 使用的密钥。腾讯端用 root 管理的 `/usr/local/sbin/multica-wakeup-gate`（[受限入口](../deployment/unblock/gate-entry.py)）作同名专用账号的登录 shell 和强制命令。authorized_keys 仅接收 Vultr 内网源并加 restrict。sudoers 仅许该账号以 multica-unblock 执行 `/usr/bin/python3 -IB /opt/multica-unblock/pickup-current/gate-apply.py`。不传递 PAT、凭据或原帖正文。
+3. Vultr 的 `MULTICA_WAKE_GATE=/etc/multica-wakeup-gate/ssh.conf` 固定别名 multica-wakeup-gate、内网地址、来源、主机指纹及专用身份，关闭转发和密码登录。先用 status 验连，核无效命令拒绝。按[网关手册](../deployment/multica-backend/README.md)备份和换版，按范围将四项写工具加入 enabled_writes。发布同一私有插件，刷新原连接，在目标会话核对工具发现、原卡与实际回件。
+4. 故障先停新。保留网关保护和原生规则，核腾讯未决认领、Vultr actions.sqlite3 与原生规则、历史、原父帖。已尝试写入的未知结果只能沿原号复核，禁止换号重发。仅可对确认未尝试写入的认领执行 abort。停用规则后另查原 Run 和漏接信号，单停一条规则不会停止腾讯的独立检查。
+5. 回退先冻结两端涉事写入并排空已受理请求。恢复上一版网关指针及配套配置，确认旧程序不会越过尚存的预约后再回退腾讯端。保留新账本。插件回退用原插件的上一版内容重新发版，保留原 App 和连接。
+
+## 2026-12-12 发布与复验（北京时间）
+
+| 组件 | 实测 |
+|---|---|
+| 腾讯 | `pickup-fc1742efb22ee416`，沿原定时轮、账号、账本及 since。原发行 `pickup-1406ff79a99e9379`。从 Vultr 走内网，正确 status 可读，非法命令返回 64。 |
+| Vultr | 最终 `0.1.0-wake-074fc5835666`，原发行 `0.1.0-t56-2ad6f4baa83d`，初始备份 `/var/backups/multica-backend.wake.VJQKqm2h`。中间包补齐旧 T5 父评论保护后已替换。健康正常，未认证 MCP 返回 401。原 T5 恢复轮游标 125，匹配 9。 |
+| 云端 | [同一私有插件](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 1.0.3，发行 `pluginrel_6b1d1f73986c819190a0a994cb0d6e75`。读回 6 份文件与预期逐字一致，保留原 App。旧 OAuth 连接可读原卡及实际 Run。 |
+| 隔离测试 | MCP 165 项，pickup 35 项，认领及受限入口 15 项，unblock 125 项。覆盖多写者竞争、进程中断、未知结果、伪标记、已解决评论、撤销、周期权限、普通派工与 T5 专用边界。 |
+
+[CLOU-168](http://10.207.56.3:3000/cloud-work/issues/CLOU-168#comment-01a269c4-1a76-742c-ad87-6f8f60afe502) 属于协作路由隔离验证。Vultr 使用已安装包、独立本机验收主体与独立操作账，进程内调用 MCP，原 Backend 服务账号经真实内网和真实原生 API 办理。请求 `9459eb74-904e-482b-a6f1-76d67af431e6` 换进程重放仍返回 `01a269c4-5aba-7ecf-aeb7-a1fa0e8ceba9`。18:23:02、18:24:03、18:25:06 腾讯原定时轮识别同一附件及父评论，均记录 `deferred / wakeup_exists`。18:25:10 到时，18:25:14 现任协调员 Mike 启动 Run `01a269c9-0cf3-72f4-8e15-168450749cbd`，原生触发依据为 `time.due`。本次未用 G8 私聊身份写入，未在业务卡做故障注入。
+
+18:26:10 腾讯原轮读到在途。18:26:32 [Mike 在原父评论下静默回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-168#comment-01a269ca-419d-746f-8acd-7d4689bc6418)，作者、父评论、source_task_id、文件名、55 字节和 SHA-256 `869fb74c147b1f3bea9aac9575f298b0fb19ec2e671b08fc974cf0910ce6da46` 均一致。18:26:39 Run 完成。18:27:11 原轮无新动作，关卡后的 18:28:13 原轮检查亦无新增或未知项。已沿原清单核收并以 no-start 关闭，云端原连接读回 done、delivery_items_ready=true、一个 completed Run。受管账本一条 cloud 认领且已结清，原生规则 fire_count=1、enabled=false，零追加派工。此验收只覆盖受控定时核查。终态事件、周期、提前触发、变更与停用按隔离测试记录。
+
+## 刷新后的云端只读复核
+
+公子确认已刷新原连接并转达 G8。腾讯 Multica 后端在 18:56:30–18:56:38 记录到原 Backend 专属账号对 CLOU-168 的三次规则列表读取、一次上述规则的 Run 历史读取，四个 GET 均为 HTTP 200。此处统计的是原生请求，单次 MCP 查询可以发起多次 GET。18:56:59 本机另以操作员身份复核，仍为一条已停用规则、一次触发、一个已完成 Run、一条具名回件。云端原连接读回清单已完成。原卡未见新增派工。
+
+本 Codex 会话已加载 1.0.3 Skill，仍枚举 41 个旧工具。原生日志能确认 Backend 账号及读取目标，无法单独确认具体 G8 对话、七项工具的完整可见性或 G8 端写入。回查时使用 tencent / cloud-work，项目 `89b40951-f5ce-4e55-9764-93e1fc6b42b3`，卡 `01a269c1-76be-74e1-9df0-d39a00f9159a`，禁止再次触发。
+
+在仓库根目录复跑（使用项目 Python 3.11+ 和 MCP 测试依赖）。
+
+```sh
+PYTHONPATH=mcp python -B -m unittest discover -s mcp/tests -t mcp/tests -p 'test_wakeup*.py' -q
+for pattern in 'test_pickup*.py' 'test_wakeup*.py' 'test_unblock*.py'; do
+  PYTHONPATH=mcp python -B -m unittest discover -s tests -p "$pattern" -q || exit 1
+done
+bash deployment/multica-backend/build-release.sh /tmp/new-multica-wakeup-release
+```

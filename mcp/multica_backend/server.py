@@ -68,7 +68,7 @@ def build_app(gateway, tool_catalog, oauth, *, t5_reply_fence=None, t5_routing=N
 
     def dispatch(caller, action, arguments, required):
         writer_rejected = {"error": {"code": "t5_reply_writer_rejected"}}
-        if t5_routing is not None and action in {"reply_issue_thread", "get_t5_binding"}:
+        if t5_routing is not None and action in {"reply_issue_thread", "get_t5_binding", "create_issue_wakeup"}:
             try:
                 with t5_routing.read(t5_reply_fence) as (records, load_standard_grant):
                     if action == "get_t5_binding":
@@ -99,6 +99,10 @@ def build_app(gateway, tool_catalog, oauth, *, t5_reply_fence=None, t5_routing=N
                         return {"t5_binding": binding.receipt(),
                                 "unresolved": pending_replies(gateway.state_dir, binding)}
                     binding = next((item for item in records if item.guards(arguments)), None)
+                    if action == "create_issue_wakeup":
+                        if binding is not None or not t5_reply_fence.allows(caller, action, arguments, write=True):
+                            return writer_rejected
+                        return gateway.call(caller.principal, action, arguments)
                     if binding is not None:
                         if (load_standard_grant is not None and binding.is_standard
                                 and caller.principal != t5_reply_fence.principal):

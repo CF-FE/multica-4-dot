@@ -83,6 +83,8 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 
 ## 工作区新增漏接复查
 
+云端 Dot 与本机复查共用原账本认领。部署顺序、跨端停写、检查未知预约与回退见[原生唤醒接入](native-wakeup-cloud.md)。不得在云端仍有写权时单独降级本机复查服务。
+
 2026-12-12 起，cloud-work 在原 multica-unblock.timer 每轮结束后调用 [pickup.py](../deployment/unblock/pickup.py)。这与逐卡登记的旧检查点共用一个 systemd 服务、原生身份及 SQLite 通知认领。旧登记卡（含已停提醒的登记）整卡让路。工作区规则只提醒现任协调员查原件，任何业务动作仍须核当前授权、实际承接与原卡约定。没有后台模型巡聊、循环重跑失败业务或业务许可继承。
 
 ### 项目如何继承

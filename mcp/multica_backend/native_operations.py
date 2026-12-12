@@ -1071,7 +1071,8 @@ def _thread_comment(value, issue_id):
             "parent_id": _uuid(row["parent_id"]) if row["parent_id"] is not None else None,
             "author_type": _text(row, "author_type"), "author_id": _uuid(row.get("author_id")),
             "type": _text(row, "type"), "content": row["content"] if deleted is None else "",
-            "revision": _revision(row), "created_at": created, "updated_at": updated, "deleted_at": deleted}
+            "revision": _revision(row), "created_at": created, "updated_at": updated, "deleted_at": deleted,
+            **({"resolved_at": row["resolved_at"]} if row.get("resolved_at") is not None else {})}
 
 
 def _check_content(value):

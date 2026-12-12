@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
 from urllib.parse import urlencode
@@ -11,8 +12,9 @@ from urllib.parse import urlencode
 from .appointment import bind_appointment, read_appointment
 from .ledger import NotificationNotSent, reconcile, reconcile_existing
 from .native import (NativeSource, NativeSourceError, NativeHTTP, NativeHTTPError, _id, _time,
-                     _INCOMPLETE_COMMENTS)
+                     _INCOMPLETE_COMMENTS, _MARKER)
 from .pickup_signals import ACTIVE, TERMINAL, _mentions, find_signal
+from .wakeup_gate import gate
 from .__main__ import scope_key
 
 try:
@@ -24,6 +26,8 @@ except ModuleNotFoundError as exc:
 
 GRACE = timedelta(minutes=3)
 CATEGORIES = {"in_progress", "in_review", "todo"}
+_CLOUD_MARKER = re.compile(r"dot-wakeup\.v1:[0-9a-f]{64}")
+_RUN_END_EVENTS = {"task.completed", "task.failed", "task.cancelled"}
 FIELDS = ("instance_id", "workspace_id", "expected_user_id", "origin", "cli_profile",
           "cli_path", "allow_private_http", "appointment_ssh_config")
 
@@ -140,8 +144,29 @@ def inspect(get, card, lead, user, since, now):
     return "candidate", signal
 
 
+def outstanding_wakeup(rule):
+    if rule["enabled"] or rule.get("last_task_status") in ACTIVE:
+        return True
+    # On registration against an already terminal Run, Multica consumes a
+    # once subscription before dispatch. Its next Run is still unassigned.
+    # The API can redact the source filter, so hold even without that ID.
+    return (rule.get("kind") == "event" and rule.get("mode") == "once"
+            and not _RUN_END_EVENTS.isdisjoint(rule.get("event_types") or ())
+            and rule.get("fire_count") == 0 and not rule.get("last_task_id")
+            and not any(rule.get(field) for field in ("disabled_at", "timed_out_at", "paused_reason")))
+
+
 class Pickup(NativeSource):
     """Use the original authority, POST, readback and ledger. Recheck the gap before POST."""
+
+    def __init__(self, registration, db_path, **options):
+        super().__init__(registration, **options)
+        self._db_path = db_path
+
+    def _reservation(self, action, marker):
+        require(isinstance(marker, str) and _MARKER.fullmatch(marker), "invalid_reminder_marker")
+        return gate(self._db_path, action, self._workspace, self._project, self._issue,
+                    marker.removeprefix("unblock.v1:"), "tencent")
 
     def _instruction(self, marker, *, coordinator=None):
         header = json.dumps(dict(self._scope, coordinator_id=coordinator or self._coordinator,
@@ -164,8 +189,16 @@ class Pickup(NativeSource):
             self.since, datetime.now(timezone.utc))
         require(status == "candidate" and found == self.signal, "pickup_changed")
         rules = self._wakeup_rows()
-        require(not any(w["enabled"] or w.get("last_task_status") in ACTIVE for w in rules),
-                "wakeup_exists")
+        require(not any(outstanding_wakeup(rule) for rule in rules), "wakeup_exists")
+        previous = [rule["last_task_id"] for rule in rules
+                    if rule["parent_comment_id"] == self._thread and rule.get("last_task_id")
+                    and _CLOUD_MARKER.fullmatch(rule["instruction"].partition("\n")[0])]
+        if previous:
+            runs = self._issue_runs()
+            # Start is checked on the Run, including when Multica merged a
+            # wakeup into an ordinary Run. Missing history cannot prove absence.
+            require(all(run_id in runs and runs[run_id].get("started_at") is None
+                        for run_id in previous), "wakeup_exists")
         return card, rules
 
     def _recheck_appointment(self):
@@ -173,15 +206,31 @@ class Pickup(NativeSource):
         if not self.guard():
             raise NotificationNotSent("pickup_stopped")
 
+    def _delivery(self, marker, rule):
+        if rule is not None:
+            # Matching was exact. The reservation protects registration. Our
+            # original ledger remains pending until a Run really starts.
+            self._reservation("complete", marker)
+        return super()._delivery(marker, rule)
+
     def send(self, marker):
+        reservation = self._reservation("claim", marker)
+        if reservation == "busy":
+            raise NotificationNotSent("wakeup_gate_busy")
+        if reservation != "won":
+            return None  # The ledger will look up the existing attempt by marker.
         try:
             return self.notify(marker)
-        except NativeSourceError as exc:
-            # Only known preflight failures release the claim. Network failures never do.
-            if exc.code in {"pickup_stopped", "pickup_changed", "lead_unconfirmed",
-                            "wakeup_exists", "issue_run_in_flight", "issue_closed_or_paused"}:
-                raise NotificationNotSent(exc.code) from None
-            raise
+        except (NativeSourceError, NativeHTTPError, NotificationNotSent) as exc:
+            # NativeSource records the attempt before entering the POST. A
+            # failure once it has done so must keep the durable reservation.
+            if self._poll_basis[1]["checkpoint_id"] in self._attempted:
+                raise
+            if self._reservation("abort", marker) != "released":
+                raise NativeSourceError("wakeup_gate_release_unconfirmed") from None
+            if isinstance(exc, NotificationNotSent):
+                raise
+            raise NotificationNotSent(exc.code) from None
 
 
 def pages(get, resource, **filters):
@@ -210,7 +259,8 @@ def _recover(db, path, base, report):
         instance, workspace, project, issue, post = json.loads(scope)
         if (instance, workspace) != (base["instance_id"], base["workspace_id"]):
             continue
-        source = Pickup(dict(base, project_id=project, issue_id=issue, thread_id=post), recovery_only=True)
+        source = Pickup(dict(base, project_id=project, issue_id=issue, thread_id=post), path,
+                        recovery_only=True)
         result = reconcile_existing(path, scope, key, source.lookup)
         report["checks"].append(dict(issue=issue, source=post, **result))
 
@@ -301,11 +351,11 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                         require(isinstance(rules, list) and all(
                             w["issue_id"] == issue and w["workspace_id"] == ws
                             and type(w["enabled"]) is bool for w in rules))
-                        if any(w["enabled"] or w.get("last_task_status") in ACTIVE for w in rules):
+                        if any(outstanding_wakeup(rule) for rule in rules):
                             row.update(status="deferred", reason="wakeup_exists")
                             continue
                         binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
-                        source = Pickup(bind_appointment(reg, binding), appointment_reader=read_appointment)
+                        source = Pickup(bind_appointment(reg, binding), db_path, appointment_reader=read_appointment)
                         source.lead, source.revision = lead, card["revision"]
                         source.signal, source.since, source.guard = signal, since, guard
                         source._poll_basis = (None, {"checkpoint_id": tag})

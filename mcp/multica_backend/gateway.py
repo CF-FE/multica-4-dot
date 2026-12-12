@@ -19,6 +19,8 @@ from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
 from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
 from .t5_routing import Binding, StandardGrant
+from .wakeup_read import WAKEUP_READ_TOOLS, read_wakeup
+from .wakeup_write import FOCUS, WRITE as WAKEUP_WRITES, dispatch_with_gate, write_wakeup
 
 
 class GatewayError(ValueError):
@@ -71,6 +73,29 @@ TOOL_CATALOG = [
     _tool("get_dispatch_result", "Read a linked Mailbox result version and its read acknowledgement.", _schema({**_RECEIPT, "version": {"type":"integer", "minimum":1}}, *_RECEIPT, "version")),
 ]
 
+_CARD = {**_SCOPE, "issue_id": _ID}
+_RULE = {**_CARD, "wakeup_id": _ID}
+_CHANGE = {**_RULE, "request_id": _ID, "expected_revision": {"type": "integer", "minimum": 1}}
+_FOCUS = {"type": "string", "enum": sorted(FOCUS)}
+_PLAN = _schema({"kind": {"type": "string", "enum": ["at", "task_terminal", "every"]},
+                 "at": _text(50), "task_id": _ID,
+                 "events": {"type": "array", "items": {"type": "string",
+                            "enum": ["task.completed", "task.failed", "task.cancelled"]},
+                            "minItems": 1, "maxItems": 3, "uniqueItems": True},
+                 "expires_in_seconds": {"type": "integer", "minimum": 60, "maximum": 31536000},
+                 "interval_seconds": {"type": "integer", "minimum": 900, "maximum": 31536000},
+                 "max_fires": {"type": "integer", "minimum": 1, "maximum": 4}}, "kind")
+_CREATE = {**_CARD, "request_id": _ID, "parent_id": _ID, "plan": _PLAN, "focus": _FOCUS}
+TOOL_CATALOG += [
+    _tool("list_issue_wakeups", "Read visible native reminders, pending status, next fire and coverage. Check existing Runs too.", _schema(_CARD, *_CARD)),
+    _tool("get_issue_wakeup", "Inspect one scoped reminder. Inactive alone does not prove no pending Run.", _schema(_RULE, *_RULE)),
+    _tool("list_issue_wakeup_runs", "Read at most 10 direct wakeup Runs. Check last_run_id separately for merged work.", _schema(_RULE, *_RULE)),
+    _tool("create_issue_wakeup", "Schedule one coordinator check on the source comment. Plan: at with RFC3339 at; task_terminal with task_id and events; or separately authorized every with interval_seconds and max_fires. Reuse request_id on uncertainty.", _schema(_CREATE, *_CREATE), read=False),
+    _tool("update_issue_wakeup", "Change only the review focus of an armed cloud rule. No reset or rearm.", _schema({**_CHANGE, "focus": _FOCUS}, *_CHANGE, "focus"), read=False),
+    _tool("disable_issue_wakeup", "Stop an owned cloud rule. Already dispatched Runs require separate reconciliation.", _schema(_CHANGE, *_CHANGE), read=False),
+    _tool("trigger_issue_wakeup", "Advance a still-unused cloud one-shot timer more than three minutes away. On uncertainty reconcile only with the original request_id.", _schema(_CHANGE, *_CHANGE), read=False),
+]
+
 # Native operation schemas own their arguments. The gateway owns instance selection.
 for _entry in OPERATION_TOOLS:
     _operation = deepcopy(_entry)
@@ -94,6 +119,7 @@ class Workspace:
     mailbox_property_id: str | None = None
     legacy_mailbox_property_id: str | None = None
     audit_thread_projects: frozenset[str] = frozenset()
+    periodic_wakeup_projects: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, repr=False)
@@ -141,6 +167,8 @@ def _instance(config):
                                                str(UUID(legacy_prop)) if legacy_prop else None,
                                                frozenset(str(UUID(value)) for value in _names(
                                                    ws.get("audit_thread_projects", []), "audit_thread_projects"
+                                               )), frozenset(str(UUID(value)) for value in _names(
+                                                   ws.get("periodic_wakeup_projects", []), "periodic_wakeup_projects"
                                                )))
     writes = _names(config.get("enabled_writes", []), "enabled_writes")
     if any(name not in _TOOLS or _TOOLS[name]["readOnly"] for name in writes):
@@ -345,6 +373,13 @@ class Gateway:
                 args["request_id"] = str(UUID(args["request_id"]))
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
+        if name in WAKEUP_READ_TOOLS | WAKEUP_WRITES:
+            ops = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
+            if name in WAKEUP_READ_TOOLS:
+                return read_wakeup(ops, name, args)
+            args["request_id"] = str(UUID(args["request_id"]))
+            self._bind_tool(principal, args["request_id"], name)
+            return write_wakeup(ops, principal, name, args, workspace.periodic_wakeup_projects)
         if not _TOOLS[name]["readOnly"]:
             self._bind_tool(principal, args["request_id"], name)
         if name in {"get_project", "get_issue", "list_issue_runs", "get_run"}:
@@ -405,6 +440,11 @@ class Gateway:
                 raise
         if t5_binding is not None:
             return operations.call(principal, name, args, require_reply_lead=True)
+        starts_run = (name in {"request_review", "rerun_run"}
+                      or (name == "reply_issue_thread" and args["target_type"] == "agent")
+                      or (name == "update_issue" and args.get("start_run")))
+        if starts_run and instance_id == "tencent" and os.getenv("MULTICA_WAKE_GATE"):
+            return dispatch_with_gate(operations, principal, name, args)
         return operations.call(principal, name, args)
 
     def recover(self, authorized_writers):

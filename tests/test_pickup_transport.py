@@ -16,9 +16,10 @@ from uuid import UUID
 
 from test_unblock_native import COORDINATOR, ISSUE, PROJECT, RULE, RUN, SUPPLIER, THREAD, USER, WS
 from unblock.pickup import sweep
+from unblock.wakeup_gate import gate
 
 
-LEAD, PREVIOUS_CASE, RETURN, ATTACHMENT = (str(UUID(int=i)) for i in range(31, 35))
+LEAD, PREVIOUS_CASE, RETURN, ATTACHMENT, OTHER_RULE = (str(UUID(int=i)) for i in range(31, 36))
 CHECKLIST = """<!-- coordination-checklist -->
 ### 推进清单
 交付主责：项目负责人
@@ -63,6 +64,7 @@ class PickupTransportTest(unittest.TestCase):
         )
         self.cut_comments = set()
         self.lose_ack = False
+        self.hide_saved_rules = False
         self.extra_projects = {}
         self.extra_issues = {}
         self.extra_leads = set()
@@ -175,7 +177,7 @@ class PickupTransportTest(unittest.TestCase):
                     suffix + "/comments": [c for c in comments
                                            if not query.get("roots_only") or not c["parent_id"]],
                     suffix + "/task-runs": runs,
-                    suffix + "/wakeups": rules,
+                    suffix + "/wakeups": [] if self.hide_saved_rules else rules,
                     suffix + f"/wakeups/{RULE}/runs": self.rule_runs,
                 })
             if addr in path_to_body:
@@ -196,8 +198,12 @@ class PickupTransportTest(unittest.TestCase):
         with sqlite3.connect(self.database) as db:
             return db.execute("SELECT marker, receipt_json FROM unblock_notifications").fetchall()
 
+    def reservation(self, action, token, owner="cloud"):
+        return gate(self.database, action, WS, PROJECT, ISSUE, token, owner)
+
     def test_native_write_and_loss_reconcile_same_fact_after_restart(self):
         self.lose_ack = True
+        self.hide_saved_rules = True
         self.tick()
         self.assertEqual(len(self.posts), 1)
         sent, = self.posts
@@ -208,6 +214,18 @@ class PickupTransportTest(unittest.TestCase):
         marker, receipt = self.claims()[0]
         self.assertIn(marker, sent["instruction"])
         self.assertIsNone(receipt)
+        token = marker.removeprefix("unblock.v1:")
+        self.assertEqual(self.reservation("status", token, "tencent"), "pending")
+        self.assertEqual(self.reservation("claim", "b" * 64), "busy")
+        self.tick(3)
+        self.assertEqual(len(self.posts), 1)
+
+        self.hide_saved_rules = False
+        self.settings["mode"] = "drain"
+        self.tick(5)
+        self.assertEqual(self.reservation("status", token, "tencent"), "done")
+        self.assertEqual(self.claims(), [(marker, None)])
+        self.assertEqual(self.reservation("claim", "b" * 64), "busy")
 
         started = (self.now + timedelta(seconds=1)).isoformat()
         self.rules[0].update(enabled=False, last_task_id=RUN, last_task_status="running")
@@ -310,6 +328,65 @@ class PickupTransportTest(unittest.TestCase):
         self.assertEqual(self.posts, [])
         self.assertEqual(self.claims(), [])
 
+    def test_cloud_reservation_blocks_only_the_current_pickup_attempt(self):
+        self.assertEqual(self.reservation("claim", "a" * 64), "won")
+        first = self.tick()["checks"]
+        self.assertEqual([(row["status"], row.get("reason")) for row in first],
+                         [("deferred", "wakeup_gate_busy")])
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+        self.assertEqual(self.reservation("abort", "a" * 64), "released")
+        self.tick(5)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_native_subscription_registered_after_reservation_stops_pickup(self):
+        captured = []
+
+        def reserve(path, action, workspace, project, issue, token, owner):
+            result = gate(path, action, workspace, project, issue, token, owner)
+            if action == "claim" and result == "won":
+                captured.append(token)
+                self.rules.append({"id": OTHER_RULE, "workspace_id": WS, "issue_id": ISSUE,
+                                   "agent_id": COORDINATOR, "enabled": False,
+                                   "parent_comment_id": THREAD, "instruction": "原生终态订阅",
+                                   "mode": "once", "kind": "event", "fire_count": 0,
+                                   "event_types": ["task.failed"], "filter_task_id": None,
+                                   "last_task_id": None})
+            return result
+
+        with patch("unblock.pickup.gate", side_effect=reserve):
+            first = self.tick()["checks"]
+        self.assertEqual([(row["status"], row.get("reason")) for row in first],
+                         [("deferred", "wakeup_exists")])
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+        [token] = captured
+        self.assertEqual(self.reservation("status", token, "tencent"), "absent")
+        self.tick(5)
+        self.assertEqual(self.posts, [])
+
+        self.rules[0]["disabled_at"] = self.now.isoformat()
+        self.tick(10)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_started_managed_cloud_wakeup_blocks_the_same_parent_only(self):
+        self.source.update(content=f"[@项目负责人](mention://agent/{LEAD}) 核原证。", attachments=[])
+        instant = self.source["created_at"]
+        self.runs.append({"id": RUN, "workspace_id": WS, "issue_id": ISSUE, "agent_id": LEAD,
+                          "status": "failed", "created_at": instant, "started_at": instant,
+                          "completed_at": instant, "trigger_comment_id": RETURN})
+        self.rules.append({"id": OTHER_RULE, "workspace_id": WS, "issue_id": ISSUE, "agent_id": LEAD,
+                           "enabled": False, "parent_comment_id": RETURN, "kind": "event",
+                           "mode": "once", "last_task_id": RUN, "last_task_status": "failed",
+                           "instruction": "dot-wakeup.v1:" + "b" * 64 + "\n原云端提醒"})
+        result = self.tick()
+        self.assertEqual([(row["status"], row.get("reason")) for row in result["checks"]],
+                         [("deferred", "wakeup_exists")])
+        self.assertEqual(self.posts, [])
+        self.rules[0]["parent_comment_id"] = THREAD
+        self.tick(5)
+        self.assertEqual(len(self.posts), 1)
+
     def test_in_flight_first_project_does_not_block_second_project(self):
         other_project, other_issue, other_lead, other_thread, other_return, other_attachment = (
             str(UUID(int=i)) for i in range(40, 46)
@@ -387,6 +464,8 @@ class PickupTransportTest(unittest.TestCase):
         self.assertEqual(guard.call_count, 3)
         self.assertEqual(self.posts, [])
         self.assertEqual(self.claims(), [])
+        self.assertEqual(self.reservation("status", result["checks"][0]["marker"].split(":")[1], "tencent"),
+                         "absent")
 
         self.settings["mode"] = "drain"
         self.tick()

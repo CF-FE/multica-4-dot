@@ -76,6 +76,8 @@ class T5ReplyFence:
     def allows(self, caller, action, arguments, *, write):
         if not write:
             return True
+        if action == "create_issue_wakeup" and reply_route(arguments) == self.route:
+            return False
         protected = action == "reply_issue_thread" and reply_route(arguments) == self.route
         if not protected:
             return not self.is_client(caller)

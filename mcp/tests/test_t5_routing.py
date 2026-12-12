@@ -125,6 +125,23 @@ class RoutingTests(unittest.TestCase):
     def assertRejected(self, caller, args, reason="t5_reply_writer_rejected"):
         self.assertEqual(reply(self.client, caller, args), {"error": {"code": reason}})
 
+    def test_wakeup_cannot_substitute_for_t5_or_use_the_worker_client(self):
+        def create(caller, source):
+            fields = {k: source[k] for k in ("instance_id", "workspace_id", "project_id", "issue_id", "parent_id")}
+            args = dict(fields, request_id=uid(927), focus="handoff", plan=dict(kind="at", at="2027-01-01T00:00:00Z"))
+            return request(self.client, "tools/call", {"name": "create_issue_wakeup", "arguments": args},
+                           bearer=caller).json()["result"]["structuredContent"]
+
+        rejected = {"error": {"code": "t5_reply_writer_rejected"}}
+        self.assertEqual(create("old", self.dynamic), rejected)
+        self.mode("managed", 2)
+        self.assertEqual(create("old", self.dynamic), rejected)
+        self.assertEqual(create("old", route()), rejected)
+        free = dict(self.dynamic, parent_id=uid(928))
+        self.assertEqual(create("worker", free), rejected)
+        self.assertEqual(self.backend.calls, [])
+        self.assertEqual(create("old", free)["action"], "create_issue_wakeup")
+
     def test_transitions_freeze_only_the_registered_scope_and_preserve_pilot(self):
         self.assertRejected("worker", self.dynamic)
         self.assertRejected("old", self.dynamic)
