@@ -80,3 +80,53 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 ```
 
 停用时先停止相应调度并关闭该登记的新通知，核对在途的原生唤醒及 Run。已存在的原生规则按[接入说明](unblock-native.md)核对或停用。保留账本和原回执，继续用 `recover` 或原生只读入口核对。项目负责人沿原卡续办，协调员协助落实对口，G8 沿原委托查询和收回结果。
+
+## 工作区新增漏接复查
+
+2026-12-12 起，cloud-work 在原 multica-unblock.timer 每轮结束后调用 [pickup.py](../deployment/unblock/pickup.py)。这与逐卡登记的旧检查点共用一个 systemd 服务、原生身份及 SQLite 通知认领。旧登记卡（含已停提醒的登记）整卡让路。工作区规则只提醒现任协调员查原件，任何业务动作仍须核当前授权、实际承接与原卡约定。没有后台模型巡聊、循环重跑失败业务或业务许可继承。
+
+### 项目如何继承
+
+在已启用的工作区，原生目录中面向工作区可见、未归档、未停用且已有 Agent 负责人任命的项目随原轮发现。新项目无需新增规则、名单或重启。不同项目的工作流状态按原生类别识别。没有授权、私有、不可见或没有 Agent 负责人的项目不自动唤醒。既有在途、排队、目录等待、启用中的唤醒和旧提醒主体优先。阶段前置未完时，仅核已经发生的独立交接回件，不启动下一阶段。普通依赖未清、明确暂缓、待外部许可等沿原等待。历史件仍按原路径处理。
+
+1. 原卡先走原生具名交接。退出时用[退出与空闲复查](../skills/workspace-coordination/references/continuation-triggers.md#退出与空闲复查)检查同父补帖、触发和补充评论。交付须另查原件。已签收、已采用、等待及未决原因分开记录。单一写者沿原号补缺。
+2. 腾讯定时器核对工作区及卡片变化。新回件先留三分钟给原执行链。原负责人实际委托的下游有回件却缺接手，或原操作者具名请求绑定的负责人 Run 失败且没有后续办理时，核有无真实缺口。仅带附件或只写在办不构成派发依据。漏提及时需有明确回程语义与实物，静默回件用下述标记。校验失败的卡保留待核。
+3. 原受派下游确需静默回件时，随附件在原委托下首行写 `/note continuation-return.v1`。受信操作者或现任项目负责人在原卡补交清单所需实物时，首行可写 `/note continuation-return.v1 <条目ID>`，替换为实际 ID。清单须前置齐备，待接、待办项也可在依据中直接引用该原评论或附件 ID。普通归档不加标记。不要在静默交件后为同件再部署第二个发送端。
+4. 仅有新事实才取当前协调员任命。发前再读权限、版本、原件、Run 及原生唤醒。原库先持久认领再发一次原生条件唤醒。按原派发与下游 Run、失败源评论或清单行摘要区分事项。后到的同项补件、回执丢失及重启均沿原通知核账。未证实受理的请求保留 unknown。协调员读原件核实，仅确认真实漏接且在既有授权内才沿原帖恢复一次。其他例外仍由原每日查漏处理，不按卡上没有 Run 的时长推断授权。
+
+### 发布和回退
+
+从仓库根目录运行以下检查及构建。包内只有清单列出的源文件，issue_checklist.py 取公共 Skill 同源正文。复核宿主原登记、单一发送端及当前权限，使用原服务账号和原凭据来源。其他工作区如需启用，先核该工作区的明确委托、原生操作者绑定和现任协调员读取入口，不复制本工作区配置或令牌。
+
+```sh
+py=../decision-service/.venv/bin/python
+PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_pickup*.py'
+PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_unblock*.py'
+PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_*continuation*.py'
+"$py" -B -m unittest discover -s tests -p test_issue_checklist.py
+"$py" -IB deployment/unblock/build-pickup.py "$NEW_DIRECTORY"
+```
+
+- 在腾讯 `/opt/multica-unblock/rollouts/pickup-<摘要前16位>` 解包，核 SHA256SUMS 及其完整摘要。系统管理目录由 root 持有。链接 `/opt/multica-unblock/pickup-current` 指向已核发行。沿原 systemd 服务加载 [20-workspace-pickup.conf](../deployment/unblock/20-workspace-pickup.conf)，daemon-reload 后核原定时器，不启动第二个计时器。
+- 原服务从 `/etc/multica-unblock/cases.json` 中提取当前实例与工作区唯一一致的操作者连接配置。新增 `/etc/multica-unblock/pickup.json` 仅含 instance_id、workspace_id、since（带时区的切换生效时点）与 mode，root:multica-unblock 0640。同目录原子替换，先 observe 预演，读回真实范围和异常，再取准确切换水位改 active。保留切换前边界单供人工对账。恢复原发行时沿用旧水位，不能靠前移水位跳过未决。
+- 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。未启用旧登记的日志与新检查结果各一行。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
+- 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒，也不停止旧登记。已确认排空后切回上个发行。首次发布需停用时只撤本次 drop-in 并 daemon-reload，保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
+
+### cloud-work 验收记录（2026-12-12 北京时间）
+
+工作区 `e25be43b-82b6-419d-9085-bb5c5700b1af`，原 workspace-coordination 修订 50 → 53（1.25.13），已读回全部十个文件和两位不同项目负责人的挂载。原腾讯 multica-unblock 服务 16:42:40 预演，三个项目、20 张在办／待办／审核类原卡，窗口内六张读原件，无异常、无提醒。另三张 backlog 只随每日查漏。16:42:55.814108 启用新增范围。原 Mike 每日 16:00 的计划与云端巡查未提频，旧登记和原确认账保留。
+
+| 受控原件 | 已核事实 |
+| --- | --- |
+| [CLOU-167 静默实物](http://10.207.56.3:3000/cloud-work/issues/CLOU-167#comment-01a2696b-b8b4-77b4-86b7-3368a8ecd9c1) | 16:43:17，协作路由隔离验证项目。无指派、无原生点名、初始 Run 和规则均零。附件 pickup-receipt.txt 71 字节，原清单 receipt 待接。 |
+| 原 timer | 16:43:41、16:44:43、16:45:44 处于宽限，四次本地目录读取／轮，无模型。16:46:50.993649 产生一次规则 `01a2696e-fc71-729d-a720-3b09bb83330d`，对应原补件。首次 receipt_pending，下一轮按同一 marker 确认，未重发。 |
+| 原生接手 | 现任协调员兼本项目负责人 Mike 的 Run `01a2696f-5426-7382-881d-10dabdeb67cd` 16:47:15 启动。消息 21、22 核当次挂载脚本运行 exit，下载原附件，按本次触发父帖回证。 |
+| [具名回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-167#comment-01a26970-9c37-766f-b7b6-153287543163) | 16:48:37，回件源 Run、作者、直接父帖、字节数和 SHA-256 `9352a786ebab8bb750e23cb67980dd15f2de84ec61a6b3f2b3ba1701a32b11c0` 均相符。16:48:43 完成。补件到启动 238 秒，到回件 320 秒。原件各一份，受控样本 n=1，不能推定长期 P95。 |
+
+实卡首次触发由发行 `cad3cc0e5929b33d` 完成。核到账中一笔已确认、无在途后，在 drain 下切到 `1406ff79a99e9379`，沿用原切换时点和原账。后者也识别原执行附件由负责人在同一 Run 另帖交付、委托和审核回件同时引用该原件的情形。两个版本均保留在 rollouts 下。
+
+**历史数据回放。** 在腾讯侧按原下游完成时点截取同卡真实评论及终态 Run，在内存重放漏接判定，再带齐后续实际交接复核。两次输入分别为 [121 技术核验](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a267eb-b570-7a5a-bfa8-b82a6c45b998) 引用同一执行帖实物、[123 独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2682f-65b6-79b0-be59-ae5a03c0f403) 自带附件。原点均能定位漏接，带齐回件后均无提醒。回放只验证信号判定，不替代现场核权和写前复查。未重开历史件，未调用任何录制、装配、业务审批或付费模型接口。
+
+**覆盖边界。** 单个工作区只需一份有效操作者绑定。实时核任命、授权和原生可见性。静默文字没有可绑定原件、任命缺失或同一动作证据冲突时不主动派发。具名发件人和接续人退出检查仍依赖真实 Run 执行 Skill。系统级硬拦截和无条件重派都未启用。实际样本是补件触发原项目负责人，两个不同岗位之间的自然漏交恢复仍需新原件核证。
+
+**最终读回。** 16:52:05 正式发行 `1406ff79a99e9379` 由原定时器再次核读仍开放的 CLOU-167，已过回件宽限。实查一张、无提醒、无异常，账本一笔且已确认。同一 Run 的 71 字节核验及明确回件已核。16:52:17 后由发起人回填清单并按原工作流关闭，关卡读回 done，仍为一个 Run、一条已消费规则。原三项目继续按新增事实接入。全量 tests 发现 463 项，458 项通过、5 项跳过。32 项新增信号及传输回归含并发、丢 ACK、换任、投递前停新、旧项回放和跨项目隔离，未另计入总数。

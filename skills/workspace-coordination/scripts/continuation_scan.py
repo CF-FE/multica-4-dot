@@ -1,0 +1,302 @@
+"""Read-only pre-exit and idle review. Signals are never permission to dispatch."""
+import argparse
+from collections import defaultdict
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from uuid import UUID
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from issue_checklist import parse, evaluate, visible_lines, START, END
+
+
+IN_FLIGHT = {"queued", "deferred", "dispatched", "running", "waiting_local_directory"}
+TERMINAL_RUNS = {"completed", "cancelled", "failed", "canceled", "timed_out", "stopped"}
+INACTIVE_CARDS = {"done", "closed", "cancelled", "canceled", "paused"}
+DIRECT_MENTION = re.compile(r"^ {0,3}\[@[^\]\n]+\]\(mention://agent/([0-9a-f-]{36})\)(?=\s|$|[，。；：])")
+INCOMPLETE = re.compile(r"truncat|next (?:thread|reply) cursor|incomplete", re.I)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("incomplete or inconsistent native records")
+
+
+def timestamp(s):
+    # The CLI emits RFC3339Nano. Older Python accepts only milliseconds or microseconds.
+    s = re.sub(r"\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), s, count=1)
+    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    require(dt.utcoffset() is not None)
+    return dt
+
+
+def checklist(description):
+    if not description or (START not in description and END not in description):
+        return {"checklist": "missing"}
+    try:
+        _, owner, review, items = parse(description)
+        view = evaluate(owner, review, items)
+    except ValueError:
+        return {"checklist": "invalid"}
+    # Waiting, deferred and blocked work must not become executable through a scan.
+    result = {"checklist": "present", "ready": view["ready_item_ids"]}
+    for item in view["items"]:
+        if item["status"] in ("完成", "待办") and not item["unmet_dependencies"]:
+            continue
+        key = "blocked" if item["unmet_dependencies"] else {
+            "待接": "handoff", "在办": "in_progress", "等待": "waiting", "后补": "deferred"
+        }[item["status"]]
+        result.setdefault(key, []).append(item["id"])
+    return result
+
+
+def related_runs(runs):
+    linked = defaultdict(list)
+    for run in runs:
+        comment_ids = set(run.get("delivered_comment_ids") or []) | set(run.get("supplement_comment_ids") or [])
+        if run.get("trigger_comment_id"):
+            comment_ids.add(run["trigger_comment_id"])
+        for comment_id in comment_ids:
+            linked[comment_id].append(run)
+    return linked
+
+
+def briefly(runs, limit=4):
+    return [[r["id"], r["agent_id"], r["status"]] for r in runs[-limit:]]
+
+
+def wakeup_state(row, now):
+    state = row.get("last_task_status")
+    if state in IN_FLIGHT:
+        return "run_in_flight"
+    if row.get("last_task_id") and state not in TERMINAL_RUNS:
+        return "unconfirmed_run"
+    if (row.get("timed_out_at") or row.get("expires_at") and timestamp(row["expires_at"]) <= now
+            or row.get("max_fires") and row.get("fire_count", 0) >= row["max_fires"]
+            or row.get("mode") == "once" and row.get("fire_count", 0) > 0):
+        return "spent"
+    if row.get("disabled_at") or row.get("paused_reason") or not row["enabled"]:
+        return "disabled"
+    if row.get("next_fire_at") and timestamp(row["next_fire_at"]) <= now:
+        return "due"
+    return "verify"
+
+
+def inspect(card, lead, runs, wakeups, comments, current=None, *,
+            lead_type="agent", actor=None, source=None, now=None):
+    issue, ws = card["id"], card["workspace_id"]
+    for row in [*runs, *wakeups]:
+        require(row["issue_id"] == issue and row["workspace_id"] == ws
+                and row.get("project_id", card["project_id"]) == card["project_id"]
+                and not row.get("restricted"))
+    require(all(row["issue_id"] == issue and not row.get("restricted")
+                and not row.get("content_truncated") and not row.get("thread_folded")
+                for row in comments))
+    require(all(isinstance(row["enabled"], bool) for row in wakeups))
+    by_comment = {row["id"]: row for row in comments}
+    by_run = {row["id"]: row for row in runs}
+    require(len(by_comment) == len(comments) and len(by_run) == len(runs)
+            and len({row["id"] for row in wakeups}) == len(wakeups))
+    require(all(row.get("parent_id") is None or row["parent_id"] in by_comment for row in comments))
+    summary = dict(issue=card["identifier"], id=issue, revision=card["revision"],
+                   issue_state=card["status_category"],
+                   **checklist(card.get("description")))
+    active = []
+    for run in runs:
+        require(isinstance(run["agent_id"], str) and bool(run["agent_id"]))
+        if run["status"] in IN_FLIGHT:
+            if run["id"] != current:
+                active.append(run["id"])
+        else:
+            require(run["status"] in TERMINAL_RUNS)
+    if current:
+        current_run = by_run.get(current)
+        require(current_run and current_run["status"] == "running"
+                and current_run["agent_id"] == (actor or lead))
+        received = set(current_run.get("delivered_comment_ids") or [])
+        received.update(current_run.get("supplement_comment_ids") or [])
+        trigger = current_run.get("trigger_comment_id")
+        if trigger:
+            received.add(trigger)
+        require(received.issubset(by_comment))
+        summary["current_run"] = {"id": current, "actor": current_run["agent_id"], "trigger": trigger,
+                                  "received": sorted(received)[-4:]}
+        if len(received) > 4:
+            summary["current_run"]["earlier_received"] = len(received) - 4
+    if active:
+        summary["in_flight"] = active
+    if card["status_category"] in INACTIVE_CARDS:
+        summary["ready"] = []
+        summary["hold"] = "inactive_issue"
+    now = now or datetime.now(timezone.utc)
+    states = {r["id"]: wakeup_state(r, now) for r in wakeups}
+    rules = [r["id"] for r in wakeups if states[r["id"]] not in ("spent", "disabled")]
+    if rules:
+        summary["verify_wakeups"] = rules
+    # Keep the original branch and the receiver to separate delivery from actual take-up.
+    rows = sorted(comments, key=lambda c: (timestamp(c["created_at"]), c["id"]))
+    runs = sorted(runs, key=lambda r: (timestamp(r["created_at"]), r["id"]))
+    deliveries = related_runs(runs)
+    owner_posts = [c for c in rows if c["author_type"] == lead_type and c["author_id"] == lead]
+    if owner_posts:
+        summary["last_owner_comment"] = owner_posts[-1]["id"]
+    owner_ids = {c["id"] for c in owner_posts}
+    outgoing = [c for c in rows if current and c.get("source_task_id") == current
+                and c["author_id"] == summary["current_run"]["actor"] and c["author_type"] == "agent"]
+
+    def reference(comment):
+        cid = comment["id"]
+        linked = deliveries[cid]
+        sent_by = by_run.get(comment.get("source_task_id"))
+        body = comment["content"].strip()
+        ref = {
+            "id": cid, "parent": comment.get("parent_id"),
+            "note": body.split(maxsplit=1)[:1] == ["/note"],
+            "owner_replies": [v["id"] for v in owner_posts if v.get("parent_id") == cid][-4:],
+            "linked": [r["id"] for r in linked[-4:]],
+            "delivery": briefly(linked),
+            "source_run": sent_by["id"] if sent_by and comment["author_type"] == "agent"
+                           and sent_by["agent_id"] == comment["author_id"] else None,
+        }
+        following = body.split(maxsplit=1)
+        if ref["note"] and len(following) == 2 and following[1].splitlines()[0].strip() == "continuation-return.v1":
+            ref["marked_return"] = True
+        return ref
+
+    returns = [c for c in rows if c["id"] not in owner_ids]
+    if returns:
+        summary["check_returns"] = [reference(c) for c in returns[-4:]]
+        if len(returns) > 4:
+            summary["earlier_returns"] = len(returns) - 4
+    if outgoing:
+        handoffs = []
+        for c in outgoing:
+            ref = reference(c)
+            if ref["note"]:
+                continue
+            targets = {m[1] for _, line in visible_lines(c["content"].splitlines())
+                       if (m := DIRECT_MENTION.match(line))}
+            if targets:
+                handoffs.append({"id": c["id"], "parent": c.get("parent_id"),
+                                 "mentioned_agents": sorted(targets), "delivery": ref["delivery"]})
+        if handoffs:
+            summary["outgoing_handoffs"] = handoffs[-4:]
+            if len(handoffs) > 4:
+                summary["earlier_handoffs"] = len(handoffs) - 4
+    if source:
+        require(source in by_comment and not by_comment[source].get("deleted_at"))
+        comment = by_comment[source]
+        parent = comment.get("parent_id")
+        branch = [c for c in rows if c.get("parent_id") == source]
+        siblings = [c for c in rows if parent and c.get("parent_id") == parent and c["id"] != source]
+        related = {source, *[c["id"] for c in branch], *[c["id"] for c in siblings]}
+        if parent:
+            related.add(parent)
+        related_wakeups = [r for r in wakeups if r.get("parent_comment_id") in related]
+        related_wakeups.sort(key=lambda r: (states[r["id"]] not in ("spent", "disabled"),
+                                            timestamp(r["created_at"]) if r.get("created_at") else now,
+                                            r["id"]))
+        summary["source"] = {
+            **reference(comment), "children": [reference(c) for c in branch[-4:]],
+            "siblings": [reference(c) for c in siblings[-4:]],
+            "earlier_related": max(0, len(branch) - 4) + max(0, len(siblings) - 4),
+            "wakeups": [{"id": r["id"], "agent": r.get("agent_id"), "parent": r.get("parent_comment_id"),
+                         "kind": r.get("kind"), "next_fire_at": r.get("next_fire_at"),
+                         "state": states[r["id"]]}
+                        for r in related_wakeups[-4:]],
+        }
+        if len(related_wakeups) > 4:
+            summary["source"]["earlier_wakeups"] = len(related_wakeups) - 4
+    if runs:
+        newest = runs[-1]
+        summary["latest_run"] = [newest["id"], newest["status"]]
+    return summary
+
+
+def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None):
+    p = read("project", "get", project)
+    require(p["id"] == project and p["workspace_id"] == ws and not p["archived_at"])
+    lead = p.get("lead_id")
+    require(not lead or p.get("lead_type") in ("agent", "member"))
+    cards = []
+    if issue:
+        cards.append(issue)
+    else:
+        seen = set()
+        total = None
+        while True:
+            page = read("issue", "list", "--project", project, "--limit", "100",
+                        "--offset", str(len(seen)), "--sort", "created_at",
+                        "--fields", "id,workspace_id,project_id,status_category")
+            if total is None:
+                total = page["total"]
+            require(page["offset"] == len(seen) and page["total"] == total)
+            for row in page["issues"]:
+                require(row["workspace_id"] == ws and row["project_id"] == project
+                        and row["id"] not in seen and row["status_category"])
+                seen.add(row["id"])
+                if row["status_category"] not in INACTIVE_CARDS:
+                    cards.append(row["id"])
+            if not page["has_more"]:
+                require(len(seen) == total)
+                break
+            require(page["issues"] and len(seen) < total)
+    result = {"read_only": True, "project": project, "lead": lead,
+              "mode": "exit" if current else "inspect" if issue else "idle",
+              "cards": [], "unknown": []}
+    for cid in cards:
+        try:
+            c = read("issue", "get", cid)
+            require(c["id"] == cid and c["workspace_id"] == ws and c["project_id"] == project)
+            comments = read("issue", "comment", "list", cid, "--full")
+            rules = read("issue", "wakeup", "list", cid)
+            runs = read("issue", "runs", cid)
+            require(all(isinstance(x, list) for x in (comments, rules, runs)))
+            result["cards"].append(inspect(c, lead, runs, rules, comments, current,
+                                           lead_type=p.get("lead_type"), actor=actor, source=source))
+        except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+            result["unknown"].append([cid, type(exc).__name__])
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace-id", type=UUID, required=True)
+    parser.add_argument("--project", type=UUID, required=True)
+    parser.add_argument("--issue", type=UUID)
+    parser.add_argument("--current-run", type=UUID)
+    parser.add_argument("--source-comment", type=UUID)
+    args = parser.parse_args()
+    if args.current_run and not args.issue:
+        parser.error("--current-run requires --issue")
+    if args.source_comment and not args.issue:
+        parser.error("--source-comment requires --issue")
+    ws = str(args.workspace_id)
+
+    def read(*parts):
+        cli = os.getenv("MULTICA_CLI_PATH") or "multica"
+        reply = subprocess.run([cli, "--workspace-id", ws, *parts, "--output", "json"],
+                               capture_output=True, encoding="utf-8", timeout=30, check=True)
+        require(not INCOMPLETE.search(reply.stderr))
+        return json.loads(reply.stdout)
+    try:
+        current = args.current_run and str(args.current_run)
+        actor = os.getenv("MULTICA_AGENT_ID") if current else None
+        native_current = os.getenv("MULTICA_TASK_ID")
+        require(not current or not native_current or native_current == current)
+        if actor:
+            actor = str(UUID(actor))
+        result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
+                      actor=actor, source=args.source_comment and str(args.source_comment))
+    except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        result = {"read_only": True, "unknown": [[str(args.project), type(exc).__name__]]}
+    print(json.dumps(result, ensure_ascii=False))
+    return 2 if result["unknown"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

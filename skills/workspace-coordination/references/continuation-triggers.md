@@ -28,6 +28,21 @@ python3 scripts/issue_checklist.py update --issue "$ISSUE_ID" --item draft \
 
 `inspect` 返回前置齐备的待办项 `ready_item_ids` 和整卡送审准备 `review_ready`。主责结合授权、原件和在途 Run 办理。更新时用该项的 `item_sha256`，写后读回结果。遇并发改动先重读原卡、核实仍需变更，再合并本项。实际交接按下节绑定原评论和 Run。
 
+## 退出与空闲复查
+
+从本次加载的 Skill 目录执行 [continuation_scan.py](../scripts/continuation_scan.py)，传入实际 UUID。第一条用于原 Run 退出前复查，只从在途列表排除同卡、同执行身份的当前 Run。第二条用于既有查漏轮。第三条核原评论及其直接回件、同父补帖、相关 Run 和唤醒，也可在退出检查时加同一参数。脚本只读取原件和状态。跨会话使用操作者身份时，退出检查默认按现任项目负责人校验。审核岗和执行岗在自己获准的 Run 中使用运行时注入的身份。
+
+```sh
+python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJECT" --issue "$ISSUE" --current-run "$RUN"
+python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJECT"
+python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJECT" --issue "$ISSUE" --source-comment "$COMMENT"
+```
+
+1. 逐项比对本轮约定与实物、核收或有据阻断。`ready` 只列前置齐备的待办，同时看 `handoff` 和 `in_progress`。有新证据或到期才复核 `waiting`、`deferred` 和 `blocked`。清单状态按约定填写，未达标等业务结果写入依据或下一步，暂缓填等待并标明恢复人及条件。
+2. `check_returns` 列最近四条非主责评论，`earlier_returns` 提示还有较早评论。用 `--source-comment` 对账具体版本和动作。`delivery` 给出对应的 Run、接收身份和状态，`source_run` 指可核到的评论作者 Run，`owner_replies` 指主责直接回帖。交件人可用 `outgoing_handoffs` 核本 Run 内以行首原生点名交办的评论。另对照已保存正文、授权、实物和具名接手。引用关系本身仅证明关联。清单缺失、`unknown`、无权限或分页不完整时沿原号补核。
+3. 同一原事已有在途 Run 就跟原号。核 `verify_wakeups` 时打开具体规则，确认作用域、动作、接收人和日期。定向检查所列 `due` 或 `unconfirmed_run` 优先查原生触发记录，`spent` 或 `disabled` 只作历史依据。已有交接或有效规则先核原回执。确认未受理且仍可办时，由原派发者[沿原帖办理一次](#交回件时触发下一步)并读回实际接手。已登记唯一提醒的检查点沿原入口。
+4. 退出时给每个未完动作留一个可核状态。已办的引用实际交付，仍可办的在本 Run 办理或核下一手，等待的写清谁从哪个入口接回及何时复查。明确暂停、原前置未齐或授权未变化时，沿既有等待安排。有回件对不上版本或派发结果不明时先对账，同一事项沿原编号。
+
 ## 从已核原件预览接续
 
 从运行时本次加载的 [workspace-coordination Skill 目录](../SKILL.md)执行，win-work 的 Python 可用 `D:/Hindsight/app/.venv/Scripts/python.exe`；先核路径与版本，历史导出模式沿常规脚本入口导入同目录的适配器。把截止时点已核的原件按一项一项写入 UTF-8 JSON 临时文件。
@@ -70,6 +85,12 @@ multica issue runs "$ISSUE_ID" --output json
 3. Run 结束时对照约定交付逐项找实物、测试或签认。仍缺交付，连同已有结果及下游在途原号按上一步交回负责人。若上游失败前已交下游，读回下游实际接手，不重跑上游；下游交件后另核谁收到该件并办理下一步。
 
 ## 接续事实缺失时唤醒协调员
+
+工作区启用现有定时器的通用查漏后，可证的新漏接由该定时器沿原帖安排一次协调员核收。不需为每个项目建独立计划。协调员收到提醒先核现任负责人、原评论、在途、等待条件和授权，由原派发者补确实缺失的接续。旧登记、已在途事项和已有明确写入方各自沿既有入口。
+
+普通回复发送实物并原生点名仍是日常入口。确需静默交付时，原受派下游 Agent 在实际原 Run 随实物附件回原委托线程，首行单写 `/note continuation-return.v1`。负责人真实 Run 或工作区已绑定的操作者补交实物时，首行可写 `/note continuation-return.v1 清单项ID`，替换为前置齐备的实际条目 ID。待接或待办项已有原评论或附件 ID 引用时可直接核对。普通归档不加标记。标记仅帮助定位，不能授予权限。
+
+已启用快速复查的工作区沿原腾讯定时器核新增漏接。先留三分钟让原通知和在途接手。满足条件时只给现任协调员一次原卡核对提醒，写入结果未知按原号查账。原生交接、已启用唤醒或已登记检查点继续沿原路。协调员先查原动作、真实接手、同父新回件、暂停及权限；有据未接才在原授权内补交一次。已有核收或明确外部等待不发催办。
 
 负责人回程仍待接手时，发件人约定最迟复查时刻，核原线程同一动作及期限的有效安排。已登记腾讯唯一提醒入口的检查点沿原入口；其余普通原卡缺到点复查时，为现任协调员登记一次定时唤醒。指令附原回件、负责人、目标、余项、原 Run 和期限。到点先核原账；同一动作已接、已交齐或已有具名有效等待安排就收回提醒。只有排队或在途时跟原 Run 核到接手。确认无人办理才沿原线程落实负责人；协调员履行跟进，生产放行和签认仍归原岗位。
 

@@ -1,0 +1,143 @@
+from datetime import datetime, timezone
+from pathlib import Path
+import runpy
+import unittest
+
+module = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                             "skills/workspace-coordination/scripts/continuation_scan.py"))
+scan, inspect = module["scan"], module["inspect"]
+TEXT = """<!-- coordination-checklist -->
+### 推进清单
+交付主责：甲
+| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| a | 审核 | 在办 | - | - | 核收 | 帖 |
+| b | 包 | 待办 | - | a | 交件 | - |
+| c | 暂缓 | 等待 | - | - | 等决定 | - |
+<!-- /coordination-checklist -->"""
+CARD = dict(id="i", workspace_id="ws", project_id="p", identifier="A-5", revision=2,
+            status_category="in_progress", description=TEXT)
+AT = "2026-12-12T00:00:00Z"
+NOTE = dict(issue_id="i", author_id="x", author_type="member", id="note",
+            created_at=AT, content="/note new material")
+RUN = dict(id="r", agent_id="lead", workspace_id="ws", issue_id="i",
+           status="running", created_at=AT)
+REVIEWER = "83979b71-364a-4790-a81e-662183c14880"
+
+
+class Scan(unittest.TestCase):
+    def test_ready_empty_with_work_and_wait(self):
+        a = inspect(CARD, "lead", [], [], [NOTE])
+        self.assertEqual([a[k] for k in ("ready", "in_progress", "blocked", "waiting")],
+                         [[], ["a"], ["b"], ["c"]])
+        self.assertTrue(a["check_returns"][0]["note"])
+        self.assertNotIn("material", str(a))
+
+    def test_malformed_is_not_empty(self):
+        bad = dict(CARD, description=TEXT.replace("在办", "未达标"))
+        self.assertEqual(inspect(bad, "lead", [], [], [])["checklist"], "invalid")
+        self.assertEqual(inspect(dict(CARD, description=""), "lead", [], [], [])["checklist"], "missing")
+
+    def test_separate_threads_and_supplement(self):
+        post = dict(NOTE, id="other", author_id="lead", author_type="agent",
+                    parent_id="elsewhere", created_at="2026-12-12T00:01:00Z")
+        elsewhere = dict(NOTE, id="elsewhere", author_id="lead", author_type="agent")
+        run = dict(RUN, delivered_comment_ids=["note"], status="completed")
+        a = inspect(CARD, "lead", [run], [], [post, NOTE, elsewhere])
+        self.assertEqual(a["check_returns"][0]["linked"], ["r"])
+        self.assertFalse(a["check_returns"][0]["owner_replies"])
+
+    def test_exit_excludes_only_own_active_run(self):
+        for state in ("running", "queued", "deferred", "dispatched", "waiting_local_directory"):
+            other = dict(RUN, id="other", status=state)
+            a = inspect(CARD, "lead", [RUN, other], [dict(RUN, id="rule", enabled=True)], [], "r")
+            self.assertEqual(a["in_flight"], ["other"])
+            self.assertEqual(a["verify_wakeups"], ["rule"])
+        with self.assertRaises(ValueError):
+            inspect(CARD, "new", [RUN], [], [], "r")
+
+    def test_scope_and_unknown(self):
+        for run in (dict(RUN, issue_id="else"), dict(RUN, status="future"),
+                    dict(RUN, project_id="else"), dict(RUN, restricted=True)):
+            with self.assertRaises(ValueError):
+                inspect(CARD, "lead", [run], [], [])
+
+    def test_old_source_can_be_selected_and_links_do_not_cross_threads(self):
+        parent = dict(NOTE, id="parent")
+        sibling = dict(NOTE, id="sibling", parent_id="parent", author_id="lead", author_type="agent")
+        source = dict(NOTE, parent_id="parent", author_id=REVIEWER, author_type="agent",
+                      source_task_id="review", content="/note continuation-return.v1\nApproved deliverable")
+        reviewer = dict(RUN, id="review", agent_id=REVIEWER, status="completed", trigger_comment_id="parent")
+        owner = dict(RUN, id="owner", status="completed", supplement_comment_ids=["sibling", "sibling"])
+        rows = [dict(NOTE, id=f"arrival{i}", created_at="2026-12-12T01:00:00.123456789Z") for i in range(5)]
+        a = inspect(CARD, "lead", [owner, reviewer], [], [parent, source, sibling, *rows], source="note")
+        self.assertTrue(all(ref["id"] != "note" for ref in a["check_returns"]))
+        self.assertEqual(a["source"]["source_run"], "review")
+        self.assertTrue(a["source"]["marked_return"])
+        self.assertEqual(a["source"]["owner_replies"], [])
+        self.assertEqual(a["source"]["siblings"][0]["delivery"], [["owner", "lead", "completed"]])
+        self.assertEqual(a["source"]["delivery"], [])
+        self.assertNotIn("Approved deliverable", str(a))
+
+    def test_current_reviewer_handoff_and_unknown_source(self):
+        reviewer = dict(RUN, agent_id=REVIEWER, trigger_comment_id="note")
+        output = dict(NOTE, id="out", parent_id="note", author_id=REVIEWER, author_type="agent",
+                      source_task_id="r",
+                      content="[@原岗位](mention://agent/3611affa-e26d-4524-88ab-808887083be8) 核收")
+        silent = dict(output, id="silent", content="/note\n" + output["content"])
+        quoted = dict(output, id="quoted", content="> " + output["content"])
+        recorded = inspect(CARD, "lead", [reviewer], [], [NOTE, output, silent, quoted], "r", actor=REVIEWER)
+        self.assertEqual(recorded["current_run"]["received"], ["note"])
+        self.assertEqual([c["id"] for c in recorded["outgoing_handoffs"]], ["out"])
+        with self.assertRaises(ValueError):
+            inspect(CARD, "lead", [reviewer], [], [], "r", actor=REVIEWER)
+        with self.assertRaises(ValueError):
+            inspect(CARD, "lead", [reviewer], [], [NOTE], source="missing")
+
+    def test_expired_spent_due_rules_and_pause(self):
+        row = dict(RUN, enabled=True, parent_comment_id="note")
+        rules = [dict(row, id="expired", expires_at=AT),
+                 dict(row, id="spent", enabled=False, mode="once", fire_count=1,
+                      last_task_id="historical", last_task_status="completed"),
+                 dict(row, id="queued", enabled=False, last_task_id="still", last_task_status="queued"),
+                 dict(row, id="unknown", enabled=False, last_task_id="pending"),
+                 dict(row, id="due", next_fire_at=AT)]
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        a = inspect(dict(CARD, status_category="paused"), "lead", [], rules, [NOTE], source="note", now=now)
+        self.assertEqual(a["ready"], [])
+        self.assertEqual(a["hold"], "inactive_issue")
+        self.assertEqual(a["verify_wakeups"], ["queued", "unknown", "due"])
+        linked = {w["id"]: w["state"] for w in a["source"]["wakeups"]}
+        self.assertEqual(linked, {"due": "due", "queued": "run_in_flight",
+                                  "unknown": "unconfirmed_run", "spent": "spent"})
+        self.assertEqual(a["source"]["earlier_wakeups"], 1)
+
+    def test_member_lead_and_incomplete_comments(self):
+        owner = dict(NOTE, id="member", author_id="member")
+        visible = inspect(CARD, "member", [], [], [NOTE, owner], lead_type="member")
+        self.assertEqual(visible["last_owner_comment"], "member")
+        with self.assertRaises(ValueError):
+            inspect(CARD, "member", [], [], [dict(NOTE, content_truncated=True)], lead_type="member")
+        with self.assertRaises(ValueError):
+            inspect(CARD, "member", [], [], [dict(NOTE, parent_id="missing")], lead_type="member")
+
+    def test_paging_read_failure_does_not_hide_other_cards(self):
+        def read(*args):
+            self.assertIn(args[:2], {("project", "get"), ("issue", "list"), ("issue", "get"),
+                                     ("issue", "runs"), ("issue", "wakeup"), ("issue", "comment")})
+            if args[0] == "project":
+                return dict(id="p", workspace_id="ws", lead_id="lead", lead_type="agent", archived_at=None)
+            if args[1] == "list":
+                offset = int(args[args.index("--offset")+1])
+                return dict(issues=[dict(CARD, id="missing") if not offset else CARD],
+                            offset=offset, total=2, has_more=offset == 0)
+            if args[1] == "get":
+                if args[2] == "missing":
+                    raise OSError()
+                return CARD
+            return []
+        result = scan(read, "ws", "p")
+        self.assertEqual(result["unknown"], [["missing", "OSError"]])
+        self.assertEqual(result["cards"][0]["id"], "i")
+        with self.assertRaises(ValueError):
+            scan(read, "ws", "other")

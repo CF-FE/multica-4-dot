@@ -1,0 +1,394 @@
+"""Verify workspace pickup recovery through the same native HTTP boundary as production."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
+
+from test_unblock_native import COORDINATOR, ISSUE, PROJECT, RULE, RUN, SUPPLIER, THREAD, USER, WS
+from unblock.pickup import sweep
+
+
+LEAD, PREVIOUS_CASE, RETURN, ATTACHMENT = (str(UUID(int=i)) for i in range(31, 35))
+CHECKLIST = """<!-- coordination-checklist -->
+### 推进清单
+交付主责：项目负责人
+| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| inspect | 核对原始附件 | 待接 | - | - | 交给既有原卡负责人核对两份文本 | - |
+<!-- /coordination-checklist -->"""
+
+
+@unittest.skipIf(os.name == "nt", "the profile fixture uses a POSIX shell")
+class PickupTransportTest(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.cutover = (self.now - timedelta(minutes=10)).isoformat()
+        moment = (self.now - timedelta(minutes=4)).isoformat()
+        self.issue = {
+            "id": ISSUE, "workspace_id": WS, "project_id": PROJECT, "status": "in_progress",
+            "status_category": "in_progress", "revision": 7, "blocked_count": 0,
+            "assignee_type": "agent", "assignee_id": LEAD, "description": CHECKLIST,
+            "last_activity_at": moment, "created_at": self.cutover, "updated_at": moment,
+            "archived_at": None, "deleted_at": None, "blocked_by": [],
+        }
+        self.project = {"id": PROJECT, "workspace_id": WS, "visibility": "workspace",
+                        "lead_type": "agent", "lead_id": LEAD, "archived_at": None, "status": "in_progress"}
+        self.source = {"id": RETURN, "issue_id": ISSUE, "parent_id": THREAD, "type": "comment",
+                       "created_at": moment, "updated_at": moment, "revision": 1,
+                       "author_type": "member", "author_id": USER, "source_task_id": None,
+                       "content": "/note continuation-return.v1 inspect\n仅补原文件，沿原任务核证。"}
+        self.source["attachments"] = [{
+            "id": ATTACHMENT, "issue_id": ISSUE, "workspace_id": WS, "comment_id": RETURN,
+            "uploader_type": "member", "uploader_id": USER, "size_bytes": 14, "filename": "test.txt",
+        }]
+        self.comments = [{
+            "id": THREAD, "issue_id": ISSUE, "type": "comment", "parent_id": None,
+            "created_at": self.cutover, "updated_at": self.cutover, "revision": 1,
+            "author_type": "member", "author_id": USER, "content": "原任务",
+        }, self.source]
+        self.appointment = {"instance_id": "tencent", "workspace_id": WS, "coordinator_id": COORDINATOR,
+                            "generation": "a" * 32, "confirmed_since": self.cutover}
+        self.requests, self.posts, self.runs, self.rules, self.rule_runs, self.bad_requests = (
+            [], [], [], [], [], []
+        )
+        self.cut_comments = set()
+        self.lose_ack = False
+        self.extra_projects = {}
+        self.extra_issues = {}
+        self.extra_leads = set()
+        self.settings = {"instance_id": "tencent", "workspace_id": WS, "mode": "active", "since": self.cutover}
+        fixture = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def exchange(self):
+                args = (self.command, self.path)
+                fixture.requests.append(args)
+                workspace = None if self.path == "/api/me" else WS
+                if (self.headers.get("Authorization") != "Bearer mul_fixture_only"
+                        or self.headers.get("X-Workspace-ID") != workspace):
+                    fixture.bad_requests.append(args)
+                    self.send_error(403)
+                    return
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                status, content, headers = fixture.route(*args, body)
+                if status is None:
+                    self.close_connection = True
+                    return
+                payload = json.dumps(content).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(payload)))
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(payload)
+
+            do_GET = do_POST = exchange
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        self.origin = f"http://127.0.0.1:{server.server_port}"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        binary = home / "multica"
+        binary.write_text("#!/bin/sh\n"
+                          'test "$1 $2 $3 $4" = "--profile fixture config show" || exit 2\n'
+                          f"printf 'Profile: fixture\\nserver_url: {self.origin}\\n'\n")
+        binary.chmod(0o700)
+        self.registered = [{"instance_id": "tencent", "workspace_id": WS, "project_id": PROJECT,
+                            "issue_id": PREVIOUS_CASE, "thread_id": THREAD, "expected_user_id": USER,
+                            "origin": self.origin, "allow_private_http": True, "cli_path": str(binary),
+                            "cli_profile": "fixture", "appointment_ssh_config": "/fixture/appointment.conf",
+                            "notifications_enabled": False}]
+        self.database = home / "checkpoint.sqlite"
+        with sqlite3.connect(self.database) as db:
+            db.execute("""CREATE TABLE unblock_notifications (
+                scope_key TEXT NOT NULL, checkpoint_id TEXT NOT NULL, marker TEXT NOT NULL UNIQUE,
+                receipt_json TEXT, PRIMARY KEY (scope_key, checkpoint_id))""")
+        token = patch.dict(os.environ, {"MULTICA_UNBLOCK_ACCESS_TOKEN": "mul_fixture_only"})
+        token.start()
+        self.addCleanup(token.stop)
+        assignment = patch("unblock.pickup.read_appointment", return_value=self.appointment)
+        self.appointment_read = assignment.start()
+        self.addCleanup(assignment.stop)
+
+    def route(self, method, path, body):
+        url = urlsplit(path)
+        addr = url.path
+        parts = addr.split("/")
+        issue_id = parts[3] if parts[:3] == ["", "api", "issues"] and len(parts) >= 4 else None
+        issue = self.extra_issues.get(issue_id)
+        if issue_id == ISSUE:
+            issue = (self.issue, self.comments, self.runs, self.rules)
+        if method == "POST" and issue and parts[4:] == ["wakeups"]:
+            payload = json.loads(body)
+            self.posts.append({"issue_id": issue_id, **payload})
+            start = self.now
+            expiry = payload.get("expires_in_seconds", 60)
+            rule = {
+                **payload, "id": RULE, "workspace_id": WS, "issue_id": issue_id, "created_by": USER,
+                "source_task_id": None, "created_by_agent": False, "revision": 1, "enabled": True,
+                "last_task_id": None, "event_types": ["issue.status_changed"], "expiry_seconds": expiry,
+                "created_at": start.isoformat(), "expires_at": (start + timedelta(seconds=expiry)).isoformat(),
+            }
+            issue[3].append(rule)
+            return (None, None, {}) if self.lose_ack else (201, rule, {})
+        query = parse_qs(url.query)
+        if method == "GET":
+            public_projects = [self.project, *self.extra_projects.values()]
+            active_cards = [self.issue, *(rows[0] for rows in self.extra_issues.values())]
+            path_to_body = {
+                "/api/me": {"id": USER},
+                f"/api/agents/{COORDINATOR}": {"id": COORDINATOR, "workspace_id": WS, "archived_at": None},
+                f"/api/agents/{LEAD}": {"id": LEAD, "workspace_id": WS, "archived_at": None},
+                f"/api/projects/{PROJECT}": self.project,
+                "/api/issue-statuses": {"statuses": [{"workspace_id": WS,
+                    "key": "in_progress", "category": "in_progress"}]},
+                "/api/projects": {"projects": public_projects, "total": len(public_projects), "has_more": False},
+                "/api/issues": {"issues": active_cards, "total": len(active_cards), "has_more": False},
+            }
+            path_to_body.update({f"/api/projects/{k}": p for k, p in self.extra_projects.items()})
+            path_to_body.update({f"/api/agents/{k}": {"id": k, "workspace_id": WS, "archived_at": None}
+                                 for k in self.extra_leads})
+            if issue:
+                card, comments, runs, rules = issue
+                suffix = f"/api/issues/{issue_id}"
+                path_to_body.update({
+                    suffix: card,
+                    suffix + "/comments": [c for c in comments
+                                           if not query.get("roots_only") or not c["parent_id"]],
+                    suffix + "/task-runs": runs,
+                    suffix + "/wakeups": rules,
+                    suffix + f"/wakeups/{RULE}/runs": self.rule_runs,
+                })
+            if addr in path_to_body:
+                headers = {"X-Comments-Truncated": "true"} if (
+                    issue_id in self.cut_comments and addr.endswith("/comments")
+                ) else {}
+                return 200, path_to_body[addr], headers
+        self.bad_requests.append((method, path))
+        return 404, {}, {}
+
+    def tick(self, seconds=0, *, applying=True, **options):
+        report = sweep(self.settings, self.registered, self.database,
+                       self.now + timedelta(seconds=seconds), applying=applying, **options)
+        self.assertEqual(self.bad_requests, [])
+        return report
+
+    def claims(self):
+        with sqlite3.connect(self.database) as db:
+            return db.execute("SELECT marker, receipt_json FROM unblock_notifications").fetchall()
+
+    def test_native_write_and_loss_reconcile_same_fact_after_restart(self):
+        self.lose_ack = True
+        self.tick()
+        self.assertEqual(len(self.posts), 1)
+        sent, = self.posts
+        self.assertEqual((sent["agent_id"], sent["parent_comment_id"], sent["mode"]),
+                         (COORDINATOR, RETURN, "once"))
+        self.assertIn(RETURN, sent["instruction"])
+        self.assertNotIn("仅补原文件", sent["instruction"])
+        marker, receipt = self.claims()[0]
+        self.assertIn(marker, sent["instruction"])
+        self.assertIsNone(receipt)
+
+        started = (self.now + timedelta(seconds=1)).isoformat()
+        self.rules[0].update(enabled=False, last_task_id=RUN, last_task_status="running")
+        event = {"id": RUN, "status": "running", "created_at": started, "started_at": started}
+        self.rule_runs.append(event)
+        self.runs.append({**event, "issue_id": ISSUE, "workspace_id": WS, "agent_id": COORDINATOR,
+                          "trigger_comment_id": RETURN})
+        self.settings["mode"] = "drain"
+        self.tick(8)
+        self.settings["mode"] = "active"
+        self.tick(9)
+        self.assertEqual(len(self.posts), 1)
+        [(actual_marker, receipt)] = self.claims()
+        self.assertEqual(actual_marker, marker)
+        self.assertEqual(json.loads(receipt)["run_id"], RUN)
+
+    def test_preview_observes_but_never_claims_or_writes(self):
+        result = self.tick(applying=False)
+        self.assertIn(("GET", f"/api/issues/{ISSUE}/comments"), self.requests)
+        self.assertEqual([c["status"] for c in result["checks"]], ["preview"])
+        self.appointment_read.assert_not_called()
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+
+    def test_no_legacy_cards_required_and_redeploy_does_not_repeat(self):
+        for release in ("first", "second"):
+            sweep(self.settings, [], self.database, self.now, connections=self.registered,
+                  release=release)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_stage_and_waiting_never_release_material(self):
+        self.issue.update(blocked_count=1, blocked_by=[{"closed": False, "via": "stage"}])
+        self.tick()
+        self.issue.update(blocked_count=0, blocked_by=[], revision=8,
+                          description=CHECKLIST.replace("待接", "等待"))
+        self.tick()
+        self.assertEqual(self.posts, [])
+        self.appointment_read.assert_not_called()
+
+    def test_archive_note_with_attachment_does_not_create_pickup(self):
+        self.source["content"] = "/note\n仅归档附件，沿原任务保存。"
+        result = self.tick()
+        self.assertEqual(result["checks"], [])
+        self.appointment_read.assert_not_called()
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+
+    def test_expired_unknown_attempt_with_later_attachment_on_same_item(self):
+        self.lose_ack = True
+        self.tick()
+        self.rules[0]["enabled"] = False
+        new_id, new_file = (str(UUID(int=i)) for i in range(60, 62))
+        later = (datetime.fromisoformat(self.source["created_at"]) + timedelta(seconds=15)).isoformat()
+        self.comments.append({**self.source, "id": new_id, "created_at": later, "updated_at": later,
+                              "attachments": [{**self.source["attachments"][0],
+                                               "id": new_file, "comment_id": new_id}]})
+        self.issue.update(last_activity_at=later, updated_at=later, revision=8)
+        self.tick(70)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_named_failed_pickup_must_match_lead_and_original_comment(self):
+        mention = f"[@项目负责人](mention://agent/{LEAD}) 核原证。"
+        self.source.update(content=mention, attachments=[])
+        self.runs.append({"id": RUN, "workspace_id": WS, "issue_id": ISSUE, "agent_id": LEAD,
+                          "status": "failed", "created_at": self.source["created_at"],
+                          "completed_at": self.source["created_at"], "trigger_comment_id": THREAD})
+        self.tick()
+        self.assertEqual(self.posts, [])
+        self.runs[0]["trigger_comment_id"] = RETURN
+        self.issue["revision"] += 1
+        self.source["content"] = "> " + mention
+        self.tick()
+        self.assertEqual(self.posts, [])
+        self.source["content"] = mention
+        self.issue["revision"] += 1
+        result = self.tick()
+        [sent] = self.posts
+        self.assertEqual(sent["parent_comment_id"], RETURN)
+        self.assertIn("failed_pickup", [c.get("kind") for c in result["checks"]])
+
+    def test_one_post_when_two_workers_scan_the_same_fact(self):
+        with ThreadPoolExecutor(max_workers=2) as threads:
+            results = [threads.submit(self.tick) for _ in range(2)]
+            for result in results:
+                result.result()
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_skip_existing_run_and_wakeup_before_claim(self):
+        self.runs.append({"id": RUN, "workspace_id": WS, "issue_id": ISSUE, "agent_id": LEAD,
+                          "status": "waiting_local_directory", "created_at": self.source["created_at"]})
+        self.tick()
+        self.runs.clear()
+        self.rules.append({"id": RULE, "workspace_id": WS, "issue_id": ISSUE, "agent_id": COORDINATOR,
+                           "enabled": True, "parent_comment_id": RETURN, "instruction": "原复查",
+                           "mode": "once", "kind": "at", "next_fire_at": (self.now + timedelta(minutes=2)).isoformat()})
+        self.tick(10)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+
+    def test_in_flight_first_project_does_not_block_second_project(self):
+        other_project, other_issue, other_lead, other_thread, other_return, other_attachment = (
+            str(UUID(int=i)) for i in range(40, 46)
+        )
+        self.extra_projects[other_project] = {**self.project, "id": other_project, "lead_id": other_lead}
+        self.extra_leads.add(other_lead)
+        self.runs.append({"id": RUN, "workspace_id": WS, "issue_id": ISSUE, "agent_id": LEAD,
+                          "status": "running", "created_at": self.source["created_at"]})
+        other = {**self.issue, "id": other_issue, "project_id": other_project, "assignee_id": other_lead}
+        fresh = {**self.source, "id": other_return, "issue_id": other_issue, "parent_id": other_thread,
+                 "attachments": [{**self.source["attachments"][0], "id": other_attachment,
+                                  "comment_id": other_return, "issue_id": other_issue}]}
+        notes = [{**self.comments[0], "id": other_thread, "issue_id": other_issue}, fresh]
+        self.extra_issues[other_issue] = (other, notes, [], [])
+        result = self.tick()
+        self.assertEqual((result["projects"], result["busy"]), (2, 1))
+        [sent] = self.posts
+        self.assertEqual((sent["issue_id"], sent["parent_comment_id"]), (other_issue, other_return))
+        scope = json.loads(sent["instruction"].splitlines()[0])
+        self.assertEqual((scope["project_id"], scope["issue_id"]), (other_project, other_issue))
+
+    def test_waits_for_grace_and_rechecks_activity_without_duplicate_models(self):
+        post_at = (self.now - timedelta(minutes=1)).isoformat()
+        self.source.update(created_at=post_at, updated_at=post_at)
+        self.issue.update(last_activity_at=post_at, updated_at=post_at)
+        result = self.tick()
+        self.assertEqual(result["grace"], 1)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+        self.source.update(created_at=(self.now - timedelta(minutes=4)).isoformat())
+        self.issue.update(last_activity_at=self.source["created_at"])
+        self.tick()
+        requests_before = len(self.requests)
+        self.tick(12)
+        after = self.requests[requests_before:]
+        self.assertEqual(len(self.posts), 1)
+        self.assertNotIn(("GET", f"/api/issues/{ISSUE}/comments"), after)
+
+    def test_skip_private_project_stale_source_and_untrusted_actor(self):
+        self.project["visibility"] = "private"
+        self.tick()
+        self.project["visibility"] = "workspace"
+        self.settings["since"] = (self.now - timedelta(minutes=1)).isoformat()
+        self.tick()
+        self.settings["since"] = self.cutover
+        self.source["author_id"] = SUPPLIER
+        self.source["attachments"][0]["uploader_id"] = SUPPLIER
+        self.tick()
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+
+    def test_skip_truncated_original_or_appointment_change(self):
+        self.cut_comments.add(ISSUE)
+        result = self.tick()
+        self.assertEqual([item[0] for item in result["unknown"]], [ISSUE])
+        self.appointment_read.assert_not_called()
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+        self.cut_comments.clear()
+        self.appointment_read.side_effect = [
+            self.appointment, {**self.appointment, "generation": "b" * 32, "coordinator_id": SUPPLIER},
+        ]
+        result = self.tick()
+        self.assertEqual([c["status"] for c in result["checks"]], ["deferred"])
+        self.assertEqual(self.claims(), [])
+        self.assertEqual(self.posts, [])
+        self.appointment_read.side_effect = None
+        self.tick(8)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_stop_gate_between_claim_and_post_leaves_no_consumed_attempt(self):
+        guard = Mock(side_effect=[True, True, False])
+        result = self.tick(guard=guard)
+        self.assertEqual([c["status"] for c in result["checks"]], ["deferred"])
+        self.assertEqual(guard.call_count, 3)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
+
+        self.settings["mode"] = "drain"
+        self.tick()
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.claims(), [])
