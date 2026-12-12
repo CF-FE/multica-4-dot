@@ -76,3 +76,30 @@ class Recovery(unittest.TestCase):
             main()
             main()
         self.assertEqual(len(keys), 1)
+
+    def test_original_omp_assignment_and_recovered_return(self):
+        import json
+        from unittest.mock import patch
+        from review_return import OMP
+
+        facts = dict(unit_id="slot", artifact_version="v1", registration_id="reg",
+                     audio_scope={"version": 1})
+        prefix = "receipt\nFANREN-ADR005\n"
+        self.note.update(author_id=OMP, content=prefix + json.dumps(dict(
+            facts, kind="verification", execution_comment_id="exec")))
+        self.review.update(agent_id=OMP)
+        request = dict(self.note, id="p", created_at="0", author_id="o", source_task_id="maker",
+                       parent_id="original", content=f"[@review](mention://agent/{OMP}) exec")
+        execution = dict(request, id="exec", content=prefix + json.dumps(dict(
+            facts, kind="execution", execution_run_id="maker")))
+        self.comments.extend([request, execution])
+        self.assertEqual(self.state(), "missing")
+        for row, field, value in [(request, "content", "exec"), (execution, "source_task_id", "other"),
+                                  (execution, "content", execution["content"].replace("v1", "v2"))]:
+            with patch.dict(row, {field: value}):
+                self.assertEqual(self.state(), "hold")
+        self.comments.append(dict(request, id="repair", parent_id="c", created_at="2",
+                                  content="[@owner](mention://agent/o)"))
+        self.assertEqual(self.state(), "reconcile")
+        self.runs.append(dict(self.review, id="new", agent_id="o", trigger_comment_id="repair"))
+        self.assertEqual(self.state(), "read_back")

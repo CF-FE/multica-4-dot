@@ -105,3 +105,11 @@ DSH 原岗在 [岗位指令](audio-review-instructions.md) 直接取得只读入
     python3 -IB deployment/dsh-ops/review_return.py 原卡UUID 审核回件UUID 现任负责人AgentUUID
 
 [122 审核回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a267f3-761d-7056-af78-e9e5ede39c0f) 的 8.88 秒单段盲听转写覆盖 20 字，模型未回声音判断。[负责人原生核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a267f6-e29d-79d4-8849-98d719149120) 为 pending。旧回件检查为 reconcile，新回件为 read_back，均不补发。真人覆盖、邻句、声线对照、采用分别核证。
+
+### 原指定 OMP 回件与补交
+
+[123 的 P005 fresh1 执行](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26823-8638-79c5-883f-237b6b4d4b29) 只领用一次，原窗已归还。按 10 ms RMS 184 复算 341280 有效帧，按冻结稿 39 字估算为参考速度的 63.8971%。[原指定 OMP 独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2682f-65b6-79b0-be59-ae5a03c0f403) 提交了六件模型回包和 not_met。技术项通过，速度未达标，转写、声线和接话仍待证。
+
+OMP 在原审核 Run 中没有具名交还。此次由统筹核原件并用检查所得稳定 UUID 经 Backend 定向[补一次核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26830-9391-75b9-9482-557195f817c8)。原生回复与 CLI 补办不能并发使用。补办后检查应识别补帖触发的负责人 Run。read_back 仅表明能查到 Run，仍需核负责人实际结果。新增 [OMP 回程说明](audio-return-instructions.md) 仅用于凡人音频，生效前的补办不计作新指令自动回程。
+
+review_return.py 核 OMP 时要求项目主责原生点名、审核 Run 的触发帖、同一制作 Run 的 execution 与同父交接、执行评论引用、登记号、版本、单元和音频范围一致。执行帖可使用执行前修订，审核帖须沿登记器读取的执行后修订核收。缺原件时停下核账。跨线程和历史新旧回件先看全卡，不按单个 missing 直接认定无人办理。

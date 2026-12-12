@@ -1,4 +1,4 @@
-"""Reconcile one explicitly selected Fanren DSH receipt. Default read only."""
+"""Reconcile one explicitly selected Fanren audio review receipt. Default read only."""
 import argparse
 import json
 import subprocess
@@ -7,6 +7,32 @@ from uuid import UUID, uuid5, NAMESPACE_URL
 WORKSPACE = "e25be43b-82b6-419d-9085-bb5c5700b1af"
 PROJECT = "be3d81b3-9bbd-4b58-98f6-6180911cea96"
 DSH = "57fee1c5-429c-4f28-86a6-1194def8b3bd"
+OMP = "55018af7-7e18-404a-ba44-fe1a17167945"
+
+
+def bound_verification(source, comments, owner):
+    """Require the owner's directed review and its matching original execution."""
+    def original(identifier):
+        row, = [c for c in comments if c["id"] == identifier]
+        if (row["issue_id"] != source["issue_id"] or row["author_type"] != "agent"
+                or row["author_id"] != owner or row["revision"] != 1 or row.get("deleted_at")):
+            raise ValueError("unverified handoff or execution")
+        return row
+
+    def record(row):
+        _, body = row["content"].split("\nFANREN-ADR005\n")
+        return json.loads(body)
+
+    handoff = original(source["parent_id"])
+    result = record(source)
+    execution = original(result["execution_comment_id"])
+    facts = record(execution)
+    return (result["kind"] == "verification" and facts["kind"] == "execution"
+            and f"mention://agent/{OMP})" in handoff["content"]
+            and execution["id"] in handoff["content"]
+            and handoff["source_task_id"] == execution["source_task_id"] == facts["execution_run_id"]
+            and handoff["parent_id"] == execution["parent_id"]
+            and all(result[k] == facts[k] for k in ("unit_id", "artifact_version", "registration_id", "audio_scope")))
 
 
 def inspect(card, project, comments, runs, receipt, owner):
@@ -14,24 +40,30 @@ def inspect(card, project, comments, runs, receipt, owner):
     issue = card["id"]
     if (card["workspace_id"] != WORKSPACE or card["project_id"] != PROJECT
             or project["id"] != PROJECT or project["lead_type"] != "agent"
-            or owner != project["lead_id"] or owner == DSH
+            or owner != project["lead_id"] or owner in (DSH, OMP)
             or source["issue_id"] != issue or source["author_type"] != "agent"
-            or source["author_id"] != DSH or source["type"] != "comment"
+            or source["author_id"] not in (DSH, OMP) or source["type"] != "comment"
             or source["revision"] != 1 or source.get("deleted_at")):
         raise ValueError("verify original, project and current lead")
     if card["status"] not in ("in_progress", "in_review"):
         return "hold"
     tasks = [r for r in runs if r["issue_id"] == issue and r["workspace_id"] == WORKSPACE]
-    review, = [r for r in tasks if r["id"] == source["source_task_id"] and r["agent_id"] == DSH]
+    review, = [r for r in tasks if r["id"] == source["source_task_id"] and r["agent_id"] == source["author_id"]]
     if not source["parent_id"] or source["parent_id"] != review["trigger_comment_id"]:
         return "hold"
-    if any(r["agent_id"] == owner and (r.get("trigger_comment_id") == receipt
-           or receipt in (r.get("delivered_comment_ids") or [])) for r in tasks):
+    if source["author_id"] == OMP and not bound_verification(source, comments, owner):
+        return "hold"
+    triggers = {receipt}
+    triggers.update(c["id"] for c in comments if c.get("parent_id") == receipt
+                    and c["issue_id"] == issue and not c.get("deleted_at")
+                    and f"mention://agent/{owner}" in (c.get("content") or ""))
+    if any(r["agent_id"] == owner and (r.get("trigger_comment_id") in triggers
+           or triggers.intersection(r.get("delivered_comment_ids") or [])) for r in tasks):
         return "read_back"
     if any(f"mention://agent/{owner}" in (c.get("content") or "") or c["author_id"] == owner
            for c in comments if c["created_at"] >= source["created_at"]):
         return "reconcile"
-    if any(c["author_id"] == DSH and c["created_at"] > source["created_at"] for c in comments):
+    if any(c["author_id"] in (DSH, OMP) and c["created_at"] > source["created_at"] for c in comments):
         return "reconcile"
     if review["status"] != "completed" or any(r["status"] not in ("completed", "failed", "cancelled")
                                               for r in tasks):
