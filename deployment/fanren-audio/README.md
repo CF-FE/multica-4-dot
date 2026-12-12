@@ -118,3 +118,13 @@ CLOU-125 的只读复测 Run 01a264bc-ad19-76ac-8b47-8986373a2f47 从 eb6515e9-6
 - 回退先由原岗撤回 Mac、Win exact 与 episode，读回控制、审计及在途，未清先对账。Mac 原运维按对应审阅清单执行 mac_policy_install.py rollback，先核没有后续改动，再按原摘要恢复登记器，不回退共享桥。Win 由发布人核签后脚本、清单与基线，经原签后安装器 Rollback 同卷保全 active 下五文件和两审计，留存保护资料。现场只做同卷临时副本移动验证，不以生产回滚试错。控制验权不调用生产入口。
 
 [统筹发布回证](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26806-ea2a-754d-a985-119a26402432) 时 Mac r4、Win episode r3、exact r2 均已发布。两端实际桥只允许原槽原版，错槽、错版、错批准拒绝，Win 两项陈旧修订拒绝。按原登记查 Win 认领 0。验权没有消耗原生产额度。
+
+### 2026-12-12 签报恢复与生成前的语速规划
+
+[123 独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2682f-65b6-79b0-be59-ae5a03c0f403) 后，登记正文已写入，自动签报在 outcome_report_provenance.outbound_scope 读取 service_windows 时把场景名当作记录。[原结果](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26833-b175-725a-98ac-b321100448b3) 已经补齐，禁止再投递。Mac 实际入口换为 7847b564594f12b688dea2906775f3bf63da2c61aabf1b36ed90b557778177bf。配置按场景索引和旧列表都要求项目、场景、样本类型唯一匹配。回退前核在途及当前摘要，同目录备份 outcome_report_provenance.before-4e2bab9825.py 仅能处理旧列表，回退不会解决现有映射格式问题。
+
+隔离回放使用原线程、执行 r3、审核节点、结果和冻结批准，模拟当时负责人运行态、测试签名密钥和 HTTP 服务。将检查点副本恢复到 r3，仅在副本运行 record 的节点和结果路径。r4、r5 主体分别与原登记一致。自动签报绑定当时登记修订，历史人工补报引用 r3，核两者执行、独审事件及结论一致，未要求两种签报字节相同。接收端签名验证通过。丢失首个响应后重送同一正文，已存在观测时零次新增发送。未在生产重发，线上新单待验。
+
+原 qwen-tts-skill 修订 30 的 scripts/dialogue_pace.py plan 在冻结指令前使用。三个脚本从 fanren-work/scripts 取，同一组发布 audio_pace.py、audio_pace_policy.py、dialogue_pace.py。使用现行项目策略、同口径标准与原 WAV 摘要，不能据此改写历史标准、自动授权或重录。测量与资格判断仍沿 measure、eligible 及正式领取入口。
+
+以 C001 的 47 字／10.95 秒比较七份现存原音。按 10 ms RMS 184 比较 121、123，122 按 −40 dBFS 逐样本峰值作参考对照，125 按 −40 dBFS 10 ms RMS。122 未补造冻结标准。150、200、250 ms 三种间隔假设下，121、122 都需要兼顾发音时长，123 两版均优先连贯意群。125 较早达标件转听核优先于新录。Win 的原受管请求测试及替换为两份 plan 草稿的隔离测试分别 7 项通过，仅核 Ryan、Dylan 的模型请求字段，未实录或改动既有票据。
