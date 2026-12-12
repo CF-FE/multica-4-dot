@@ -1,13 +1,14 @@
 """Read-only remeasurement of a whole-turn failure and its same-scope predecessors."""
 from copy import copy
 import json
-from hashlib import sha256
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
 from production_cycle.engine import current_failure, require
+from production_cycle.evidence import attachment_metadata
+from production_cycle.history import scan_history
 from production_cycle.transport import checked_json
 
 PROJECT = Path("/Users/ghy/work/github-ghy/fanren-work")
@@ -29,6 +30,10 @@ def remeasure(host, execution_id, standard, measurement, policy):
                    and a["issue_id"] == host.issue]
     require(len(attachments) == 1, "missing or ambiguous original WAV; reconcile without recording")
     attachment = str(UUID(attachments[0]["id"]))
+    media = attachments[0]["content_type"]
+    require(media in ("audio/wave", "audio/wav", "audio/x-wav", "application/octet-stream"),
+            "unexpected original WAV media type")
+    meta = attachment_metadata(host.thread, host.thread.comments[execution_id], attachment, media)
     reference = dict(unit=standard["measurement_unit"], reference_id=standard["reference_id"],
                      reference_units=standard["reference_characters"],
                      reference_sample_rate_hz=standard["reference_sample_rate_hz"],
@@ -47,6 +52,7 @@ def remeasure(host, execution_id, standard, measurement, policy):
         files = list(folder.glob("*.[wW][aA][vV]"))
         require(len(files) == 1 and files[0].resolve() == files[0] and files[0].is_file(),
                 "original attachment unavailable")
+        require(files[0].stat().st_size == meta["size_bytes"], "original WAV length differs")
         require(config.read_bytes() == policy and ref.read_text() == json.dumps(reference),
                 "measurement inputs changed")
         value = checked_json([sys.executable, "-I", "-B", str(MEASURE), "measure",
@@ -96,28 +102,32 @@ def scope(site):
 def recheck(owner, reg):
     from audio_speed_renewal import carried_standard
 
-    policy = POLICY.read_bytes()
     host = copy(owner)
-    seen, measurements = set(), []
-    reference = None
-    while True:
-        require(reg not in seen, "cycle in audio predecessors")
-        seen.add(reg)
-        host.select(reg)
-        require(scope(host.site) == scope(owner.site), "different frozen recording scope")
-        standard, _ = carried_standard(host.thread, reg, host.prep)
+
+    def select_scope(identifier):
+        host.select(identifier)
+        return scope(host.site)
+
+    def read_standard(identifier):
+        standard, _ = carried_standard(host.thread, identifier, host.prep)
         identity = {k: v for k, v in standard.items() if k != "minimum_ratio_bps"}
-        require(reference is None or reference == identity, "different measurement reference")
-        reference = identity
-        result = candidate(host, reg, standard, policy)
-        measurements.append(result)
-        if result["status"] == "meets_minimum":
-            break
+        return standard, identity
+
+    def evaluate(identifier, standard, policy):
+        result = candidate(host, identifier, standard, policy)
+        status = result["status"]
+        require(status in ("meets_minimum", "below_minimum"), "unknown pace; reconcile without recording")
+        return status == "meets_minimum", result
+
+    def predecessor(_identifier):
         prior = host.site.prior_registration_id
-        if not prior or host.site.question_key != "speed-" + prior:
-            break
-        require(host.find_successor(prior) == reg, "ambiguous recording lineage")
-        reg = prior
-    require(POLICY.read_bytes() == policy, "pace policy changed during recheck")
-    return dict(status="listening_required" if result["status"] == "meets_minimum" else "below_minimum",
-                registration_id=reg, policy_sha256=sha256(policy).hexdigest(), measurements=measurements)
+        if prior and host.site.question_key == "speed-" + prior:
+            return prior
+        return None
+
+    result = scan_history(reg, scope=scope(owner.site), read_policy=POLICY.read_bytes,
+                          select_scope=select_scope, read_standard=read_standard, evaluate=evaluate,
+                          predecessor=predecessor, successor=host.find_successor)
+    return dict(status="listening_required" if result.qualified else "below_minimum",
+                registration_id=result.candidate, policy_sha256=result.policy_sha256,
+                measurements=result.evaluations)

@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import engine
 import entry
+from production_cycle import fanren
+from production_cycle.engine import Conflict as ScopedConflict
 
 
 class Engine(unittest.TestCase):
@@ -63,13 +65,18 @@ class Engine(unittest.TestCase):
             db.execute("DELETE FROM fanren_outcome_units")
             db.execute("INSERT INTO fanren_outcome_units VALUES (?,?)",(reg,json.dumps(snapshot)))
             self.assertEqual(entry.route(db, reg, policy),mode)
+        snapshot = dict(policy, scene="audio.targeted-rework", sample_kind="natural", task_id="i", unit_id="u")
+        db.execute("UPDATE fanren_outcome_units SET snapshot=?", (json.dumps(snapshot),))
         for child in ("c","d"):
             db.execute("INSERT INTO fanren_outcome_units VALUES (?,?)",
-                       (child,json.dumps({"prior_registration_id":reg})))
+                       (child,json.dumps(dict(snapshot, prior_registration_id=reg))))
             if child=="c":
-                self.assertEqual(engine.successor_id(db,reg),child)
-        with self.assertRaises(engine.Conflict):
-            engine.successor_id(db,reg)
+                self.assertEqual(fanren.successor_id(db,reg),child)
+                db.execute("UPDATE fanren_outcome_units SET snapshot=json_set(snapshot,'$.project_id','other') WHERE id='c'")
+                with self.assertRaises(ScopedConflict):
+                    fanren.successor_id(db,reg)
+        with self.assertRaises(ScopedConflict):
+            fanren.successor_id(db,reg)
 
     def test_owner_and_thread(self):
         issue = dict(project_id="p",status="in_progress")

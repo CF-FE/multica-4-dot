@@ -9,6 +9,7 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+LOCKS = ROOT / "cover-evidence-v1"
 
 
 def check(value, message):
@@ -149,7 +150,8 @@ def main():
           "original owner Run required")
     os.environ["DECISION_PROJECT_SERVICE_URL"] = settings["service"]
     os.environ["DECISION_PROJECT_TOKEN"] = os.environ["DECISION_AGENT_TOKEN"]
-    with (HERE/(reg+".lock")).open("a") as lock, project_client() as client:
+    check(LOCKS.is_dir() and LOCKS.resolve() == LOCKS, "original evidence lock directory unavailable")
+    with (LOCKS/(reg+".lock")).open("a") as lock, project_client() as client:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         pilot = Pilot(json.loads((ROOT/"binding.json").read_bytes()), ROOT/"source.sqlite3", native,client,
                       read_only=not args.apply)

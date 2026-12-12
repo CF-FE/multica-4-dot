@@ -2,7 +2,12 @@
 import argparse
 import json
 import subprocess
+import sys
+from pathlib import Path
 from uuid import UUID, uuid5, NAMESPACE_URL
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from production_cycle.handoff_trace import trace
 
 WORKSPACE = "e25be43b-82b6-419d-9085-bb5c5700b1af"
 PROJECT = "be3d81b3-9bbd-4b58-98f6-6180911cea96"
@@ -53,13 +58,9 @@ def inspect(card, project, comments, runs, receipt, owner):
         return "hold"
     if source["author_id"] == OMP and not bound_verification(source, comments, owner):
         return "hold"
-    triggers = {receipt}
-    triggers.update(c["id"] for c in comments if c.get("parent_id") == receipt
-                    and c["issue_id"] == issue and not c.get("deleted_at")
-                    and f"mention://agent/{owner}" in (c.get("content") or ""))
-    if any(r["agent_id"] == owner and (r.get("trigger_comment_id") in triggers
-           or triggers.intersection(r.get("delivered_comment_ids") or [])) for r in tasks):
-        return "read_back"
+    facts = trace(card, comments, tasks, receipt, owner)
+    if facts["runs"] or facts["replies"]:
+        return "read_back" if facts["phase"] == "reply_linked" else "reconcile"
     if any(f"mention://agent/{owner}" in (c.get("content") or "") or c["author_id"] == owner
            for c in comments if c["created_at"] >= source["created_at"]):
         return "reconcile"
@@ -89,7 +90,8 @@ def main():
     runs = read("issue", "runs", a.issue)
     state = inspect(card, project, comments, runs, a.receipt, a.owner)
     key = str(uuid5(NAMESPACE_URL, f"fanren-review-return/{a.issue}/{a.receipt}"))
-    print(json.dumps(dict(state=state, receipt=a.receipt, key=key)), flush=True)
+    facts = trace(card, comments, runs, a.receipt, a.owner)
+    print(json.dumps(dict(state=state, receipt=a.receipt, key=key, trace=facts)), flush=True)
     if state == "missing" and a.recover:
         if read("issue", "runs", a.issue, "--active"):
             raise RuntimeError("active run, reconcile first")

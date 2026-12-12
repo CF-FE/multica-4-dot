@@ -25,7 +25,7 @@
 
 ## 发布和回退
 
-首次迁移基线为 Mac 旧共享启动器 33d01a3f 和登记器 ad27ccfd。以下从本仓根目录执行。先在项目查两条原卡和在途 Run、原票窗、原 Job 和已领用件。stage 校验受保护文件、保存原入口并安装兼容包装，首次保持 legacy。每次调用只读取一次版本。部署锁只串行化发布，业务防重由原执行端承担。
+当前迁移基线为共享发行 a45231ba、登记器 22b3b6c5 和签报模块 7847b564。首次迁移使用旧启动器 33d01a3f。以下从本仓根目录执行。先在项目查两条原卡和在途 Run、原票窗、原 Job 和已领用件。stage 校验受保护文件、保存原入口并安装兼容包装，首次保持 legacy。每次调用只读取一次版本。部署锁只串行化发布，业务防重由原执行端承担。
 
 ```sh
 py=../decision-service/.venv/bin/python
@@ -48,7 +48,7 @@ root=$HOME/.config/decision-service/fanren-cover
 
 任一待送未回执时先查原账。enable 原子替换 production/active。已有进程继续用已加载版本，下一次沿原 CLI 读新版本。发行文件按内容摘要保存。安装器遇到不同的已启用版本会拒绝覆盖，维护时保留对应版源码以便核账和回退。
 
-若需切回，先核原受理与两处待送。必要时按各业务指引停新并保留回程。用同一版源码执行 `"$py" -I -B deployment/production_cycle/install.py rollback`，随后用 audit 核 active=legacy，并核原入口摘要、原卡和认领。rollback 只换代码，旧流程仍会按原授权运行。不要单独回退音频或封面安装器，不删除账、备份、旧包或修改登记。若切换中断，核 active 和三个文件后复用同版 stage 或 rollback。
+若需切回，先核原受理与两处待送。必要时按各业务指引停新并保留回程。用同一版源码执行 `"$py" -I -B deployment/production_cycle/install.py rollback`，升级宿主用 audit 核 active 为 a45231ba 开头的原完整摘要；仅无上一发行的首次安装实验环境回到 legacy，并核原入口摘要、原卡和认领。rollback 只换代码，旧流程仍会按原授权运行。不要单独回退音频或封面安装器，不删除账、备份、旧包或修改登记。若切换中断，核 active 和三个文件后复用同版 stage 或 rollback。
 
 ## 验收记录
 
@@ -93,3 +93,36 @@ py=../decision-service/.venv/bin/python
 - 音频语速优化策略，评估实测偏差和调整效果。
 - 封面下一版自动接续实卡验证，沿下一笔有权任务办理。
 - 视频适配器接入。
+
+## 从现有项目迁移与新项目接入
+
+见[分期规划](../../docs/production-continuation-plan.md)与[凡人原件验收](../../docs/production-continuation-acceptance.md)。通用包使用 Python 3.11+ 标准库，安装到本项目自己的发行目录，避免改变旧进程和其他项目的 Python 模块解析。Mac 上仍沿用原登记器和适配器。导出不携带任何项目的场景表、凭据、模型、生产入口、数据库或媒体。
+
+```sh
+py=../decision-service/.venv/bin/python
+dst=$(mktemp -d)
+"$py" -IB deployment/production_cycle/export_core.py "$dst/core.zip"
+"$py" -IB -m zipfile -e "$dst/core.zip" "$dst"
+"$py" -IB "$dst/production_cycle/project_probe.py" "$workspace_id" "$project_id" "$other_project_id"
+```
+
+导出时在临时目录对解包文件运行契约测试，文件已存在时拒绝覆盖。目标宿主独立比对归档摘要。目录探针只读目标项目和现任主责，模拟双向错投。它只能证明目录可见和路由隔离，不会修改权限。生产接入按以下模板逐项核对，优先使用项目既有来源。
+
+| 接入项 | 项目提供 | 通用入口和验收 |
+| --- | --- | --- |
+| 项目与场景 | 受信启动器给出 workspace_id、project_id 和允许的场景映射。角色从原生目录读取 | engine.route_snapshot 只匹配同域自然样本。归档、禁用、撤权、角色变化须由宿主在写前重核 |
+| 历史与原件 | 版本、原登记、唯一后继、冻结范围、附件下载限制、当前规则和实测方法 | engine.unique_successor、history.scan_history、evidence。歧义、变化或缺件停在核账；命中后按项目规则交验 |
+| 审核与回账 | 完整线程、原始触发、目标岗位、按项目限定的 Run、登记回执和待送数 | handoff_trace.trace 与 outcome.summarize。回复、结果、观察、签认分别读回。禁止把回帖自动解释为通过 |
+| 执行与恢复 | 沿唯一写者实现 Adapter 的 lookup、authorize、reserve、submit、receipt。使用工作区、项目、原登记和动作等限定原子认领键 | engine.dispatch_once。先核原受理，认领竞争只有一个胜者，响应丢失或异常只按原号对账。重复提交不得新增效果 |
+| 上线 | 先用隔离账回放，确认原写者、存量和在途，再选择原入口切换。旧账可读、已领可交、未知不重放 | 用本目录 test_project_contract.py 替换为目标真实适配器的隔离实现，再验旧领新交、回退、角色换任、额度耗尽。保留原命令、旧版及摘要 |
+
+凡人只读核账可执行以下命令。第一条依赖相邻旧版和当前相同源码的发行，读取真实原卡及附件，用本地已存回执还原时点。第二条只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
+
+```sh
+"$py" -IB deployment/production_cycle/replay_originals.py
+root=$HOME/.config/decision-service/fanren-cover
+IFS= read -r selected < "$root/production/active" &&
+  "$py" -IB "$root/production/$selected/production_cycle/entry.py" inspect-result "$registration_id"
+```
+
+交接判断的维护源为本目录 handoff_trace.py。更新时比较凡人 Skill 的 scripts/handoff_trace.py 和源文件，按原 Skill 修订号先放依赖再换命令。只读入口使用 scripts/audio_return.py，统筹入口使用 deployment/dsh-ops/review_return.py。两者的 phase 对齐；后者还须独立核对经办权限。复盘禁用 --recover、--apply 及任何生产子命令。

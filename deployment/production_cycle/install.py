@@ -12,10 +12,13 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-FILES = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
+PREVIOUS_FILES = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
          "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
          "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
-PREVIOUS = b"173e226a92246b035d8ec26fd2a67816b2a83f7181be8d6b421a98ff1d9e80b5\n"
+PREVIOUS = b"a45231ba32abd12ba15242e28e3b7eaa5b28c4e1b17b71b8c5f527bd6c7356a0\n"
+PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
+SHARED = ("engine.py", "transport.py", "fanren.py", "history.py", "evidence.py", "handoff_trace.py", "outcome.py")
+FILES = PREVIOUS_FILES + tuple("production_cycle/"+n for n in SHARED[2:])
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
@@ -31,7 +34,9 @@ DEPS = {
     "cover/cycle.py": "57da25cafbdfc74217920e19c682b2c940111876375a307a94cd3a6675ed0ee3",
     "cover/assets.py": "d674268cab49a6269d339759961132d92025cb8bea41997cbfaa263973069c4d",
     "releases/audio-independent-fa0a158/scripts/cover_outcome.py":
-        "ad27ccfd6a1bf91e8686c72c47694a673791c2628218049af6a51671e781e36b",
+        "22b3b6c5b3286fd61dbad7bd5b727066e47b4c746f00ca919fbb9c16d45dcc1a",
+    "releases/audio-independent-fa0a158/scripts/outcome_report_provenance.py":
+        "7847b564594f12b688dea2906775f3bf63da2c61aabf1b36ed90b557778177bf",
 }
 
 
@@ -94,6 +99,8 @@ def audit(root, entry):
             mode = entry.route(db, registration, policy)
             if mode:
                 check(entry.SCENES[scene] == mode, "route mismatch")
+                from production_cycle.fanren import successor_id
+                successor_id(db, registration)
             counts[mode or "skipped"] = counts.get(mode or "skipped", 0)+1
         for name in ("outbox", "fanren_outcome_outbox"):
             counts[name] = db.execute(f"SELECT count(*) FROM {name} WHERE receipt IS NULL").fetchone()[0]
@@ -123,7 +130,7 @@ def bootstrap(root):
     shared = root/"production_cycle"
     check(shared.resolve()==shared, "linked common source")
     shared.mkdir(mode=0o700, exist_ok=True)
-    for name in ("engine.py", "transport.py"):
+    for name in SHARED:
         src, dest = read(HERE/name), shared/name
         if not dest.exists():
             put(dest,src)
@@ -131,7 +138,6 @@ def bootstrap(root):
 
 
 def deploy(root, action):
-    import importlib.util
     base = root/"production"
     check(base.resolve() == base and root.resolve() == root, "linked release root")
     stage = action == "stage"
@@ -144,7 +150,7 @@ def deploy(root, action):
         for name, digest in DEPS.items():
             check(sha256(read(root/name)).hexdigest() == digest, "dependency changed: "+name)
         files = {n: read(HERE.parent/n) for n in FILES}
-        for n in ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py"):
+        for n in PACE_FILES:
             files["fanren-audio/pace/"+n] = read(PACE/n)
         revision = sha256(b"".join(n.encode()+sha256(v).digest() for n,v in files.items())).hexdigest()
         release = base/revision
@@ -156,10 +162,12 @@ def deploy(root, action):
         current = read(active)
         target = (revision+"\n").encode()
         check(current in (b"legacy\n", PREVIOUS, target), "different release active")
+        if action == "rollback" and (base/PREVIOUS.decode().strip()).exists():
+            action = "restore-previous"
         if current == PREVIOUS or action == "restore-previous":
             previous = base/PREVIOUS.decode().strip()
-            digest = sha256(b"".join(n.encode()+sha256(read(previous/n)).digest()
-                                     for n in FILES if n != "fanren-audio/pace_gate.py"))
+            names = PREVIOUS_FILES + tuple("fanren-audio/pace/"+n for n in PACE_FILES)
+            digest = sha256(b"".join(n.encode()+sha256(read(previous/n)).digest() for n in names))
             check(digest.hexdigest() == previous.name, "previous release changed")
         for n,v in files.items():
             p = release/n
@@ -182,10 +190,10 @@ def deploy(root, action):
             if current in (target, PREVIOUS) or action in ("verify","enable","restore-previous"):
                 check(now == new, "incomplete wrapper installation")
             wrappers[name] = old,new,now
-        spec = importlib.util.spec_from_file_location("engine_entry", release/"production_cycle/entry.py")
-        entry = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(entry)
-        counts = audit(root, entry)
+        # Audit in a fresh interpreter so a cached checkout module cannot mask a broken release.
+        counts = json.loads(subprocess.check_output(
+            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_audit", str(root), revision],
+            timeout=30))
         if action == "verify":
             check(current == target, "engine not active")
         if action == "restore-previous":
@@ -207,5 +215,15 @@ def deploy(root, action):
 
 if __name__ == "__main__":
     os.umask(0o077)
+    if len(sys.argv) == 4 and sys.argv[1] == "_audit":
+        import importlib.util
+        root, identifier = Path(sys.argv[2]), sys.argv[3]
+        check(len(identifier) == 64 and all(c in "0123456789abcdef" for c in identifier), "invalid revision")
+        module = root/"production"/identifier/"production_cycle/entry.py"
+        spec = importlib.util.spec_from_file_location("engine_entry", module)
+        entry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(entry)
+        print(json.dumps(audit(root, entry)))
+        sys.exit(0)
     check(sys.argv[1:] in (["stage"], ["enable"], ["verify"], ["rollback"], ["audit"], ["restore-previous"]), "bad action")
     print(json.dumps(deploy(ROOT, sys.argv[1]), sort_keys=True))

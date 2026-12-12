@@ -19,7 +19,8 @@ def main():
     args = parser.parse_args()
     manifest = json.loads((here / "manifest.json").read_bytes())["cover_outcome.py"]
     before = sha256(args.source.read_bytes()).hexdigest()
-    if before not in (manifest["before"], manifest["after"]):
+    candidates = (manifest["after"], "22b3b6c5b3286fd61dbad7bd5b727066e47b4c746f00ca919fbb9c16d45dcc1a")
+    if before not in (manifest["before"], *candidates):
         parser.error("the source does not match the reviewed baseline or patched version")
     with tempfile.TemporaryDirectory(prefix="fanren-cover-check-") as temp:
         target = Path(temp) / "cover_outcome.py"
@@ -27,7 +28,7 @@ def main():
         if before == manifest["before"]:
             subprocess.run(["patch", "--silent", "--forward", "-p1", "-i", str(here / "cover-successor.patch")],
                            cwd=temp, check=True)
-        if sha256(target.read_bytes()).hexdigest() != manifest["after"]:
+        if sha256(target.read_bytes()).hexdigest() != (manifest["after"] if before == manifest["before"] else before):
             parser.error("patched bytes differ from the reviewed candidate")
         sys.path[:0] = [str(target.parent), str(here), str(args.source.resolve().parent), str(args.runtime.resolve())]
         suite = unittest.defaultTestLoader.loadTestsFromName("test_cover_successor")

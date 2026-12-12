@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -94,7 +95,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for folder in ("fanren-audio","fanren-cover","production_cycle"):
         (fixture/folder).mkdir(parents=True)
     ep=fixture/"production_cycle/entry.py"
-    ep.write_bytes((release/"production_cycle/entry.py").read_bytes())
+    for name in ("entry.py", *install.SHARED):
+        (ep.parent/name).write_bytes((release/"production_cycle"/name).read_bytes())
     (fixture/"fanren-audio/audio_cycle.py").write_text(
         'import sys,os\ndef main(root):\n    assert os.environ["FANREN_CYCLE_INNER"]=="1"\n    print("audio",*sys.argv[1:])')
     (fixture/"fanren-cover/cover_cycle.py").write_text(
@@ -106,4 +108,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert install.deploy(root,action)["active"]=="legacy"
     assert old.get(source)["returned"]=="return" and old.get(source)["state"]=="delivered"
     assert {n:(root/n).read_bytes() for n in install.ORIGINAL}==before
+    previous = host/"production"/install.PREVIOUS.decode().strip()
+    if previous.is_dir():
+        shutil.copytree(previous,root/"production"/previous.name)
+        for action,expected in [("stage","legacy"),("enable",release.name),
+                                ("rollback",previous.name),("restore-previous",previous.name),
+                                ("audit",previous.name),("enable",release.name)]:
+            assert install.deploy(root,action)["active"] == expected
+            assert old.get(source)["returned"] == "return"
+        print("PASS adjacent rollback", previous.name, "and re-enable")
     print("PASS stage, pending block, atomic enable, old claim -> new finish, 4 hooks, scoped entry, failure passthrough, rollback")

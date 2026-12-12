@@ -1,8 +1,13 @@
 import json
 import unittest
 from hashlib import sha256
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import install_evidence
 from supplement_evidence import verify
 from test_assets import image, uid
 
@@ -158,3 +163,55 @@ class TestSupplementEvidence(unittest.TestCase):
         self.comments[uid(7)]["attachments"][0]["uploader_id"] = self.lead
         with self.assertRaisesRegex(ValueError, "uploader"):
             self.supplement()
+
+    def test_source_archive_keeps_existing_digest_failure(self):
+        archive = self.payloads[uid(73)]
+        self.payloads[uid(73)] = archive[:-1] + b"!"
+        with self.assertRaisesRegex(ValueError, "source archive differs"):
+            self.supplement()
+
+
+class TestCoverEvidenceRelease(unittest.TestCase):
+    def test_stage_activate_and_restore_original_without_ledger_or_rule_writes(self):
+        with TemporaryDirectory() as folder, patch.object(install_evidence, "PYTHON", sys.executable):
+            root = Path(folder).resolve()
+            v1, v2 = "cover-evidence-v1", "cover-evidence-v2"
+            originals = {
+                f"{v1}/cover_evidence.py": b"invalid fixture code is never executed",
+                f"{v1}/supplement_evidence.py": b"old supplement bytes",
+                f"{v1}/registration.lock": b"old lock marker",
+                "project_rules.py": b"host shared rule bytes",
+                "source.sqlite3": b"do not open the source ledger",
+                "cover-evidence": install_evidence.previous_launcher(root),
+            }
+            for name in ("assets.py", "cycle.py"):
+                originals[f"cover/{name}"] = Path(__file__).resolve().with_name(name).read_bytes()
+            for name, body in originals.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body)
+            command = root / "cover-evidence"
+            command.chmod(0o700)
+            baseline = {name: {install_evidence.digest(body)} for name, body in originals.items()
+                        if name.startswith(v1) and name.endswith(".py")}
+            dependencies = {name: {install_evidence.digest(originals[name])} for name in
+                            ("cover/assets.py", "cover/cycle.py", "project_rules.py")}
+
+            with patch.multiple(install_evidence, BASELINE=baseline, DEPENDENCIES=dependencies):
+                deploy = lambda action: install_evidence.deploy(root, action)
+                self.assertEqual(deploy("install")["staged"], v2)
+                self.assertEqual(command.read_bytes(), originals["cover-evidence"])
+                self.assertEqual(deploy("activate")["active"], v2)
+                self.assertTrue(deploy("verify")["enabled"])
+                self.assertEqual(deploy("activate")["active"], v2)
+                self.assertFalse(deploy("stop")["enabled"])
+                self.assertTrue(deploy("activate")["enabled"])
+                self.assertEqual(deploy("restore-previous")["active"], v1)
+                self.assertEqual(deploy("verify")["active"], v1)
+                for name, body in originals.items():
+                    self.assertEqual((root / name).read_bytes(), body)
+                helper = root / v2 / install_evidence.COMMON
+                helper.write_bytes(b"print('different')")
+                with self.assertRaisesRegex(ValueError, "release drift"):
+                    deploy("activate")
+                self.assertEqual(command.read_bytes(), originals["cover-evidence"])

@@ -5,29 +5,21 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
-from uuid import UUID
 
-SCENES = {"audio.targeted-rework": "audio", "cover.internal_review": "cover"}
-
-
-def route(db, registration, policy):
-    row = db.execute("SELECT snapshot FROM fanren_outcome_units WHERE id=?",
-                     (str(UUID(registration)),)).fetchone()
-    if not row:
-        return None
-    snapshot = json.loads(row[0])
-    if (snapshot.get("workspace_id") != policy["workspace_id"]
-            or snapshot.get("project_id") != policy["project_id"]
-            or snapshot.get("sample_kind") != "natural"):
-        return None
-    return SCENES.get(snapshot.get("scene"))
+# Explicit, reviewed host binding. Business input never selects a module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from production_cycle.fanren import SCENES, local_result, route
 
 
 def main(root, release, mode, args):
-    if mode == "after":
+    if mode in ("after", "inspect-result"):
         registration, = args
         policy = json.loads((root / "pilot.json").read_bytes())
         with sqlite3.connect((root / "source.sqlite3").as_uri()+"?mode=ro", uri=True) as db:
+            if mode == "inspect-result":
+                db.execute("BEGIN")
+                print(json.dumps(local_result(db, registration, policy), ensure_ascii=False))
+                return
             mode = route(db, registration, policy)
         if mode is None:
             return

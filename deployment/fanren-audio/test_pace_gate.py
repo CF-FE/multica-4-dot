@@ -50,9 +50,13 @@ class GateTests(unittest.TestCase):
                 (Path(args[-1]) / "source.wav").write_bytes(payload)
                 return {"id":args[2]}
             attachment = dict(id="e9d7e588-00cf-4249-bd9c-68540ac60912", issue_id="i",
-                              comment_id="c", filename="source.wav")
+                              comment_id="c", filename="source.wav", content_type="audio/wave",
+                              workspace_id="w", uploader_type="agent", uploader_id="owner",
+                              created_at="2026-01-01T12:00:00Z")
             host = SimpleNamespace(issue="i", root=root, native=download,
-                                   thread=SimpleNamespace(comments={"c": {"attachments": [attachment]}}))
+                                   thread=SimpleNamespace(site=SimpleNamespace(task_id="i", workspace_id="w"),
+                                       comments={"c": {"id":"c", "author_type":"agent", "author_id":"owner",
+                                                        "created_at":attachment["created_at"], "attachments":[attachment]}}))
             standard = dict(slots=[dict(pronounced_han_characters=22)], minimum_ratio_bps=8000,
                             measurement_unit="pronounced_han_characters/second", reference_id="ref",
                             reference_characters=47, reference_effective_frames=262800,
@@ -65,6 +69,7 @@ class GateTests(unittest.TestCase):
                         out.setparams((1, 2, 24000, 0, "NONE", "PCM"))
                         out.writeframes(b"\x00\x04" * frames)
                     payload = (root / "audio.wav").read_bytes()
+                    attachment["size_bytes"] = len(payload)
                     digest = hashlib.sha256(payload).hexdigest()
                     m = dict(segments=[dict(sha256=digest)], artifact_sha256=digest,
                              effective_frames=frames, sample_rate_hz=24000)
@@ -97,13 +102,24 @@ class GateTests(unittest.TestCase):
         h = Host()
         h.select("latest")
         source = Mock()
-        source.carried_standard.return_value = ({"reference_id":"C001"}, None)
+        source.carried_standard.side_effect = [
+            ({"reference_id": "C001", "minimum_ratio_bps": minimum}, None)
+            for minimum in (8000, 7500)
+        ]
         with patch.dict(sys.modules, audio_speed_renewal=source), patch.object(gate, "candidate") as read:
             read.side_effect = lambda h, r, s, p: dict(status="below_minimum" if r=="latest" else "meets_minimum")
             result = gate.recheck(h, "latest")
-            self.assertEqual((result["status"], result["registration_id"]), ("listening_required", "prior"))
+            self.assertEqual(result, {
+                "status": "listening_required",
+                "registration_id": "prior",
+                "policy_sha256": hashlib.sha256(gate.POLICY.read_bytes()).hexdigest(),
+                "measurements": [{"status": "below_minimum"}, {"status": "meets_minimum"}],
+            })
+            self.assertEqual([c.args[2]["minimum_ratio_bps"] for c in read.call_args_list], [8000, 7500])
             self.assertIs(h.site, history["latest"])
             history["prior"] = site(None, "other")
+            source.carried_standard.side_effect = None
+            source.carried_standard.return_value = ({"reference_id": "C001"}, None)
             with self.assertRaisesRegex(ValueError, "scope"):
                 gate.recheck(h, "latest")
             history["prior"] = site(None)

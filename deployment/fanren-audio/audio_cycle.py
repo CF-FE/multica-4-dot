@@ -15,7 +15,8 @@ from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from production_cycle.engine import (Conflict, Hold, Permit, current_failure, dispatch_once,
-                                     original_parent, require, successor_id)
+                                     original_parent, require)
+from production_cycle.fanren import successor_id
 from production_cycle.transport import ReadClient, checked_json
 from pace_gate import POLICY, recheck
 

@@ -21,7 +21,7 @@ class Recovery(unittest.TestCase):
         self.note["content"] += " mention://agent/o"
         self.assertEqual(self.state(), "reconcile")
         self.runs.append(dict(self.review, id="o1", agent_id="o", delivered_comment_ids=["c"]))
-        self.assertEqual(self.state(), "read_back")
+        self.assertEqual(self.state(), "reconcile")
 
     def test_inflight_or_closed(self):
         self.review["status"] = "running"
@@ -98,8 +98,11 @@ class Recovery(unittest.TestCase):
                                   (execution, "content", execution["content"].replace("v1", "v2"))]:
             with patch.dict(row, {field: value}):
                 self.assertEqual(self.state(), "hold")
-        self.comments.append(dict(request, id="repair", parent_id="c", created_at="2",
+        self.comments.append(dict(request, id="repair", author_id="publisher", parent_id="c", created_at="2",
                                   content="[@owner](mention://agent/o)"))
         self.assertEqual(self.state(), "reconcile")
         self.runs.append(dict(self.review, id="new", agent_id="o", trigger_comment_id="repair"))
+        self.assertEqual(self.state(), "reconcile")
+        self.comments.append(dict(self.note, id="ack", parent_id="repair", created_at="3",
+                                  author_id="o", source_task_id="new"))
         self.assertEqual(self.state(), "read_back")

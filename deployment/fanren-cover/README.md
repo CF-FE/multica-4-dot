@@ -57,18 +57,22 @@ root="$HOME/.config/decision-service/fanren-cover"
 
 ### 安装、复验与退出
 
-先部署 Decision Service 同版本的受限 POST 入口，核健康及未授权拒绝。在两个相邻检出中保留同版代码，以下从 multica-4-dot 根目录执行。回放只从生产读取原卡、原字节及 r1 资料，写入临时数据库，服务请求走内存模拟。回放包含丢确认、重复调用和变更证据拦截。
+已有 v1 入口的 Mac 宿主沿当前规则运行时和原登记升级。候选 v2 将通用的原评论、附件及字节校验和封面补证一起封装。迁移前核对原卡在途、原登记和 outbox，以下从 multica-4-dot 根目录执行。回放只读取生产原卡、原附件及 r1 资料，写入临时数据库，服务请求走内存模拟。回放包含丢确认、重复调用和变更证据拦截。
 
 ```sh
 py=../decision-service/.venv/bin/python
 "$py" -B -m unittest discover -s deployment/fanren-cover
+"$py" -B -m unittest discover -s deployment/production_cycle -p test_evidence.py
 "$py" -I -B deployment/fanren-cover/registrar/check.py
 "$py" -I -B deployment/fanren-cover/replay_evidence.py eda0ab31-d0d0-5c58-851f-da7f88e2fb8f 01a26485-065e-7adc-a416-6da97ce8cbda
-"$py" -I -B deployment/fanren-cover/install_evidence.py install
+"$py" -I -B deployment/fanren-cover/install_evidence.py stage
+"$py" -I -B deployment/fanren-cover/install_evidence.py activate
 "$py" -I -B deployment/fanren-cover/install_evidence.py verify
 ```
 
-退出先对 install_evidence.py 执行 stop，核在途和原 outbox。无补证记录才可 rollback 恢复旧规则模块。已有补证后保留兼容读取和恢复能力。不能回滚共享数据库或删除原凭据、修订、评论。与通用引擎的安装及回退分开操作。2026-12-11 部署的 Mac 入口 SHA-256 前缀 01dcee5a，旧登记器和接续引擎入口保留。
+`install` 是 `stage` 的兼容命令，准备候选及依赖探针。通过原件对照后执行 `activate`，一次替换正式 `cover-evidence` 启动文件，原参数和读写方式沿用。核 `verify` 的活动目录、摘要及启用状态。v1 和 v2 共用 v1 下的每登记锁，已有进程可沿加载的版本结束。生产仍由原负责人和原 outbox 收发。
+
+发现迁移异常后执行 `rollback` 恢复原 v1 入口，再核原号和待送。只需停止新调用时用 `stop`。回退保留实施当时的启停状态。候选、原 v1 源文件及锁、共享规则和账本均保留。与通用引擎的安装及回退分别办理。
 
 ### CLOU-122 回账实测
 

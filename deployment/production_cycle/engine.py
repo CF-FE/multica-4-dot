@@ -65,11 +65,26 @@ def current_failure(record, reference, source):
             and record["observation"]["outcome"] == "not_met")
 
 
-def successor_id(db, source):
-    rows = db.execute("""SELECT id FROM fanren_outcome_units
-        WHERE json_extract(snapshot,'$.prior_registration_id')=? LIMIT 2""", (source,)).fetchall()
-    require(len(rows) <= 1, "ambiguous successor: reconcile the original unit")
-    return rows[0][0] if rows else None
+def route_snapshot(snapshot, policy, scenes):
+    """Only the host supplies routes. No caller-provided import paths."""
+    for field in ("workspace_id", "project_id"):
+        bound = policy.get(field)
+        require(isinstance(bound, str) and bound.strip(), "missing project binding")
+        if snapshot.get(field) != bound:
+            return None
+    scene = snapshot.get("scene")
+    if snapshot.get("sample_kind") != "natural" or not isinstance(scene, str):
+        return None
+    return scenes.get(scene)
+
+
+def unique_successor(ids):
+    """Reject ambiguity even if one of the candidates is outside the project."""
+    require(len(ids) <= 1, "ambiguous successor: reconcile the original unit")
+    if ids:
+        require(isinstance(ids[0], str) and ids[0], "invalid successor")
+        return ids[0]
+    return None
 
 
 def original_parent(host):
