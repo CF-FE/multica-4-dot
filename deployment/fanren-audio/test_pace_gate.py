@@ -17,6 +17,7 @@ class GateTests(unittest.TestCase):
     def test_resume_checks_existing_claim_before_remeasurement_and_blocks_new_writes(self):
         from contextlib import nullcontext
         h = Mock(issue="card", assert_run=Mock())
+        h.thread.comments={}
         h.site = SimpleNamespace(workspace_id="w", project_id="p", question_key="speed-prior",
                                  prior_registration_id="prior", facts={"segment_id":"P028","line_text":"abc"})
         h.pilot.state.return_value = ({}, None, {})
@@ -107,7 +108,7 @@ class GateTests(unittest.TestCase):
             for minimum in (8000, 7500)
         ]
         with patch.dict(sys.modules, audio_speed_renewal=source), patch.object(gate, "candidate") as read:
-            read.side_effect = lambda h, r, s, p: dict(status="below_minimum" if r=="latest" else "meets_minimum")
+            read.side_effect = lambda h, r, s, p, **kwargs: dict(status="below_minimum" if r=="latest" else "meets_minimum")
             result = gate.recheck(h, "latest")
             self.assertEqual(result, {
                 "status": "listening_required",

@@ -134,7 +134,11 @@ class CycleTests(unittest.TestCase):
         host.pilot.speed_ticket.return_value = None
         self.assertEqual(Owner.followup(host,"reg")["status"],"not_ready")
         host.native.assert_not_called()
-        host.pilot.speed_ticket.return_value = dict(ticket_kind="managed_private_retake")
+        host.pilot.speed_ticket.return_value = dict(ticket_kind="managed_private_retake", workspace_id="w",
+            project_id="p", issue_id="i", registration_id="reg", target_revision=1, slot_ids=["t"])
+        host.check.return_value={"status":"unclaimed"}
+        host.private_hold.return_value=None
+        host.thread.comments={}
         items = []
         def native(*args):
             if args[2] == "list":

@@ -6,7 +6,7 @@
 
 负责人和执行者仍用 mac-work 的原命令。原登记器成功处理 record、pilot-observe、pilot-flush 或带 --registration-id 的 flush 后，按本机登记快照的工作区、项目、自然样本及场景选择一个适配器。未知登记、视频和范围外事件跳过。接续诊断进 stderr，原登记命令的输出和退出码保留。没有新增轮询或发送方。
 
-- 音频沿 audio-cycle after、renew、resume、inspect。沿用原卡原槽的有效票、负责人演绎调整、原 GPU0 窗、Mac 锁和 Windows 认领。原 Job、回程和 WAV 独审按[音频指引](../fanren-audio/skill-section.md)办理。
+- 音频沿 audio-cycle after、renew、resume、inspect。重录前先查历史，再试停顿修复，见[原件验证和听核](../fanren-audio/README.md#停顿修复与自动转听)。沿用原卡原槽的有效票、负责人演绎调整、原 GPU0 窗、Mac 锁和 Windows 认领。原 Job、回程和 WAV 独审按[音频指引](../fanren-audio/skill-section.md)办理。
 - 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](../fanren-cover/skill-section.md)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
 - 登记成功但接续失败，先在原 Run 读原号、原线程、未结账及回执。原入口 after 仅在核明原受理情况后恢复。已有提交标记或发送状态不明时禁止改号重派。停新后保留原已领任务的交件与对账。迁移不改变采用、装配、发布或付费权限。
 
@@ -25,7 +25,7 @@
 
 ## 发布和回退
 
-当前迁移基线为共享发行 a45231ba、登记器 22b3b6c5 和签报模块 7847b564。首次迁移使用旧启动器 33d01a3f。以下从本仓根目录执行。先在项目查两条原卡和在途 Run、原票窗、原 Job 和已领用件。stage 校验受保护文件、保存原入口并安装兼容包装，首次保持 legacy。每次调用只读取一次版本。部署锁只串行化发布，业务防重由原执行端承担。
+当前迁移基线为共享发行 36d11d99、登记器 22b3b6c5 和签报模块 7847b564。首次迁移使用旧启动器 33d01a3f。以下从本仓根目录执行。先在项目查两条原卡和在途 Run、原票窗、原 Job 和已领用件。stage 校验受保护文件、保存原入口并安装兼容包装，首次保持 legacy。每次调用只读取一次版本。部署锁只串行化发布，业务防重由原执行端承担。
 
 ```sh
 py=../decision-service/.venv/bin/python
@@ -40,6 +40,10 @@ root=$HOME/.config/decision-service/fanren-cover
 "$py" -I -B deployment/production_cycle/install.py stage
 "$py" -I -B deployment/production_cycle/install.py audit
 "$root/run" pending
+"$py" -IB deployment/production_cycle/replay_pause.py --staged
+# Mac 桥仍指向 36d11d99 时安装兼容校验，核实无在途后再切换
+"$py" -IB deployment/fanren-audio/install_guard.py install
+"$py" -IB deployment/fanren-audio/install_guard.py verify
 "$py" -I -B deployment/production_cycle/install.py enable
 "$py" -I -B deployment/production_cycle/install.py verify
 "$root/cover-cycle" status
@@ -48,7 +52,7 @@ root=$HOME/.config/decision-service/fanren-cover
 
 任一待送未回执时先查原账。enable 原子替换 production/active。已有进程继续用已加载版本，下一次沿原 CLI 读新版本。发行文件按内容摘要保存。安装器遇到不同的已启用版本会拒绝覆盖，维护时保留对应版源码以便核账和回退。
 
-若需切回，先核原受理与两处待送。必要时按各业务指引停新并保留回程。用同一版源码执行 `"$py" -I -B deployment/production_cycle/install.py rollback`，升级宿主用 audit 核 active 为 a45231ba 开头的原完整摘要；仅无上一发行的首次安装实验环境回到 legacy，并核原入口摘要、原卡和认领。rollback 只换代码，旧流程仍会按原授权运行。不要单独回退音频或封面安装器，不删除账、备份、旧包或修改登记。若切换中断，核 active 和三个文件后复用同版 stage 或 rollback。
+若需切回，先核原受理与两处待送。必要时按各业务指引停新并保留回程。用同一版源码执行 `"$py" -I -B deployment/production_cycle/install.py rollback`，升级宿主用 audit 核 active 为 36d11d99 开头的原完整摘要，随后执行 `"$py" -IB deployment/fanren-audio/install_guard.py rollback` 恢复 Mac 桥回调，核原卡、待送和认领。旧版没有停顿修复检查，交回前先核清已送听的副本。仅无上一发行的首次安装实验环境回到 legacy。rollback 只换代码，旧流程仍会按原授权运行。不要单独回退音频或封面安装器，不删除账、备份、旧包或修改登记。若切换中断，核 active 和三个文件后复用同版 stage 或 rollback。
 
 ## 验收记录
 
@@ -116,7 +120,7 @@ dst=$(mktemp -d)
 | 执行与恢复 | 沿唯一写者实现 Adapter 的 lookup、authorize、reserve、submit、receipt。使用工作区、项目、原登记和动作等限定原子认领键 | engine.dispatch_once。先核原受理，认领竞争只有一个胜者，响应丢失或异常只按原号对账。重复提交不得新增效果 |
 | 上线 | 先用隔离账回放，确认原写者、存量和在途，再选择原入口切换。旧账可读、已领可交、未知不重放 | 用本目录 test_project_contract.py 替换为目标真实适配器的隔离实现，再验旧领新交、回退、角色换任、额度耗尽。保留原命令、旧版及摘要 |
 
-凡人只读核账可执行以下命令。第一条依赖相邻旧版和当前相同源码的发行，读取真实原卡及附件，用本地已存回执还原时点。第二条只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
+凡人只读核账可执行以下命令。第一条依赖保留的 a45231ba 历史路由基线和当前相同源码的发行，读取真实原卡及附件，用本地已存回执还原时点。第二条只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
 
 ```sh
 "$py" -IB deployment/production_cycle/replay_originals.py

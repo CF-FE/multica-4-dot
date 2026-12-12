@@ -29,6 +29,11 @@ def main(root, release, mode, args):
     sys.argv = [mode+"-cycle", *args]
     sys.path[:0] = [str(release / ("fanren-"+mode)), str(root / "cycle")]
     if mode == "audio":
+        if args[:1] == ["repair-preview"]:
+            sys.argv = ["repair-preview", *args[1:]]
+            import pause_preview
+            pause_preview.main()
+            return
         from warm import overlay_env
         os.environ.update(overlay_env(os.environ))
         os.environ["FANREN_CYCLE_INNER"] = "1"

@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("engine", "history", "evidence", "handoff_trace", "outcome", "project_probe")
-SUITES = ("project_contract", "history", "evidence", "trace_outcome", "project_probe")
+MODULES = ("engine", "pause_repair", "history", "evidence", "handoff_trace", "outcome", "project_probe")
+SUITES = ("project_contract", "pause_repair", "history", "evidence", "trace_outcome", "project_probe")
 
 
 def build():

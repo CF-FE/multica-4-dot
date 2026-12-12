@@ -1,5 +1,6 @@
 """Read-only remeasurement of a whole-turn failure and its same-scope predecessors."""
 from copy import copy
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -18,7 +19,12 @@ DETECTORS = {"rms-dbfs-minus40-10ms-trim-outer-silence": "327.68",
              "rms-184-10ms-trim-outer-silence": "184"}
 
 
-def remeasure(host, execution_id, standard, measurement, policy):
+class Review(dict):
+    """The printable decision never contains media or makes a persistent write."""
+    wav: bytes
+
+
+def remeasure(host, execution_id, standard, measurement, policy, *, sources=None):
     method = standard.get("method", "rms-184-10ms-trim-outer-silence")
     require(method in DETECTORS, "unsupported historical detector; reconcile the original WAV")
     require(len(standard["slots"]) == 1, "expected a single whole-turn recording")
@@ -34,6 +40,7 @@ def remeasure(host, execution_id, standard, measurement, policy):
     require(media in ("audio/wave", "audio/wav", "audio/x-wav", "application/octet-stream"),
             "unexpected original WAV media type")
     meta = attachment_metadata(host.thread, host.thread.comments[execution_id], attachment, media)
+    require(meta["size_bytes"] <= 24_000_000, "original exceeds review size limit")
     reference = dict(unit=standard["measurement_unit"], reference_id=standard["reference_id"],
                      reference_units=standard["reference_characters"],
                      reference_sample_rate_hz=standard["reference_sample_rate_hz"],
@@ -58,6 +65,8 @@ def remeasure(host, execution_id, standard, measurement, policy):
         value = checked_json([sys.executable, "-I", "-B", str(MEASURE), "measure",
                               "--standard", str(ref), "--policy", str(config), "--wav", str(files[0]),
                               "--units", str(slot["pronounced_han_characters"])])
+        if sources is not None and value["status"] == "below_minimum":
+            sources.append((files[0].read_bytes(), reference, slot["pronounced_han_characters"]))
     require(all(value[k] == measurement[k] for k in ("artifact_sha256", "sample_rate_hz", "effective_frames"))
             and value["status"] in ("meets_minimum", "below_minimum"),
             "original WAV or independent timing mismatch; reconcile without recording")
@@ -67,7 +76,7 @@ def remeasure(host, execution_id, standard, measurement, policy):
                                          "sample_rate_hz", "status", "adjacent_listening_required")})
 
 
-def candidate(host, reg, standard, policy):
+def candidate(host, reg, standard, policy, *, sources=None):
     from audio_speed_renewal import checked_audio_receipts
 
     state = host.pilot.current(reg, "/outcome")
@@ -88,7 +97,10 @@ def candidate(host, reg, standard, policy):
             and execution["artifact_version"] == host.site.target_version,
             "not a verified speed failure of this version")
     checked_audio_receipts(host.pilot, host.thread, host.prep, reg, execution_id, execution, review)
-    measured = remeasure(host, execution_id, standard, review["speed_measurement"], policy)
+    # Timing cannot repair a proven wrong word, failed voice or damaged audio.
+    other_failure = any(state == "fail" for k,state in review["checks"].items() if k != "target_defect")
+    measured = remeasure(host, execution_id, standard, review["speed_measurement"], policy,
+                         sources=None if other_failure else sources)
     return dict(measured, registration_id=reg, artifact_version=host.site.target_version,
                 verification_comment_id=review_id, observation_revision=ref["revision"])
 
@@ -113,8 +125,13 @@ def recheck(owner, reg):
         identity = {k: v for k, v in standard.items() if k != "minimum_ratio_bps"}
         return standard, identity
 
+    attempts = []
+
     def evaluate(identifier, standard, policy):
-        result = candidate(host, identifier, standard, policy)
+        captured = []
+        result = candidate(host, identifier, standard, policy, sources=captured)
+        if captured:
+            attempts.append((result, host.prep["reviewer_id"], captured[0], policy))
         status = result["status"]
         require(status in ("meets_minimum", "below_minimum"), "unknown pace; reconcile without recording")
         return status == "meets_minimum", result
@@ -128,6 +145,48 @@ def recheck(owner, reg):
     result = scan_history(reg, scope=scope(owner.site), read_policy=POLICY.read_bytes,
                           select_scope=select_scope, read_standard=read_standard, evaluate=evaluate,
                           predecessor=predecessor, successor=host.find_successor)
-    return dict(status="listening_required" if result.qualified else "below_minimum",
+    summary = dict(status="listening_required" if result.qualified else "below_minimum",
                 registration_id=result.candidate, policy_sha256=result.policy_sha256,
                 measurements=result.evaluations)
+    if result.qualified:
+        return summary
+    # Never prefer an edit over an already qualifying historical original.
+    for source, reviewer, inputs, policy in attempts:
+        preview = assess_repair(host.root, source, inputs, policy)
+        if preview is not None:
+            report, wav = preview
+            require(POLICY.read_bytes() == policy, "policy changed during repair")
+            review = Review(summary)
+            review.update(status="listening_required", registration_id=source["registration_id"],
+                          review_kind="pause_repair", reviewer_id=reviewer, repair=report,
+                          source=source, request_registration_id=reg)
+            review.wav = wav
+            return review
+    require(sha256(POLICY.read_bytes()).hexdigest() == result.policy_sha256,
+            "policy changed during repair")
+    return summary
+
+
+def assess_repair(root, source, inputs, policy):
+    wav, reference, units = inputs
+    with TemporaryDirectory(dir=root / "cycle/locks") as tmp:
+        scratch = Path(tmp).resolve()
+        source_file = scratch/"source.wav"
+        source_file.write_bytes(wav)
+        (scratch/"standard.json").write_text(json.dumps(reference))
+        (scratch/"policy.json").write_bytes(policy)
+        dest = scratch/"derived"
+        result = checked_json([sys.executable, "-I", "-B", str(Path(__file__).with_name("pause_preview.py")),
+                               "--wav", str(source_file), "--sha256", source["artifact_sha256"],
+                               "--standard", str(scratch/"standard.json"), "--policy", str(scratch/"policy.json"),
+                               "--units", str(units), "--output", str(dest)])
+        require(result["source"]["effective_frames"] == source["effective_frames"]
+                and result["source"]["artifact_sha256"] == source["artifact_sha256"]
+                and result["policy"] == json.loads(policy.decode("utf-8-sig")), "changed repair inputs")
+        if result["status"] == "no_safe_repair":
+            return None
+        require(result["status"] == "listening_required", "repair needs reconciliation")
+        copy_bytes = (dest/"pause-review.wav").read_bytes()
+        require(sha256(copy_bytes).hexdigest() == result["candidate"]["artifact_sha256"]
+                == result["repair"]["candidate_sha256"], "changed derivative")
+        return result, copy_bytes

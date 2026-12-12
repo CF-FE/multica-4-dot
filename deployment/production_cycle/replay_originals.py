@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 import install
 
 ROOT = install.ROOT
-ORIGINAL = ROOT / "production" / install.PREVIOUS.decode().strip()
+ORIGINAL = ROOT / "production" / "a45231ba32abd12ba15242e28e3b7eaa5b28c4e1b17b71b8c5f527bd6c7356a0"
 POLICY = json.loads((ROOT / "pilot.json").read_bytes())
 OWNER = POLICY["lead_id"]
 LAST = "eb6515e9-6c85-5dc2-8074-0f50d591d18e"

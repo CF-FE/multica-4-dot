@@ -40,3 +40,39 @@ Mac 的 source.sqlite3 两次文件摘要均为 b3228b37132323a98bdabcbfe022c9b3
 ## 回退
 
 先停新、保留已领交件和对账。按[引擎手册](../deployment/production_cycle/README.md)用同版源码 rollback 并 audit 核 a45231ba。封面补证独立使用 install_evidence.py rollback，verify 核 v1。Skill 按实时修订逐项恢复 r30 对应的说明、旧入口，最后移除本轮新增依赖，保留并发的无关改动。回退前后核原号、待送与 Win 认领。禁止恢复旧数据库或清空动作标记。
+
+## 停顿修复发行与验证
+
+2026-12-12 北京时间 14:13 在 mac-work 切换，14:16 复核。详情见[音频接入与回退](../deployment/fanren-audio/README.md#停顿修复与自动转听)。本节记录后续增量，前节保留原时点。
+
+- 原共享发行 36d11d99bbeb61b1b37a46a1ba5410ccb793565c5c151c8e961b5f259c160840 已保留。当前 production/active 为 fb6e5e8bfe057c891ba16abbff61c91eaabf37b06990da231561f4722d5b2d3d。Mac 受管回调摘要 1950f10306433f8843daefc6e6dd080f390fc9570c743a2e7641caa60992ecc9。原安装器、共享命令和 Win 执行账保留。独立通用库导出摘要 97075e13e948d8edcdc076823344e25ceb633ea8ac935fbe0e0b5c3cadf11add。
+- 原 qwen-tts-skill 的 references/v2-audio-continuation.md 从 r33 更新至 r34，摘要 712d90f413e683a0247db08a0cd3d0a3ee9d4b2802b8ebd72ef1fbfdb2684f79。原 ID 及负责人挂载仍有效，正文及附件合计 32 项已读回。
+- 切换前后 CLOU-120、121、122、123、125、164、165、166 均无活动 Run 和启用唤醒。15 笔音频、1 笔封面路由与唯一后继无差异。Mac 源账摘要 f75016d4ebf9aff436f57e3022f251662b3f835c26ef1b09e7e9f4c7c51c54ae，封面槽库仍为 38960de0 开头的原摘要。登记 295、结果 29，待送 0/0，封面槽 0。Win 10 条认领前后仍为 3db80ce9 开头的原摘要。没有为测试重新生产、续额或改写项目原件。
+- 当前接续范围沿原部署的 11-07 P005 与 11-10 P028 受管绑定。未扩大 121、123 原票范围，也未激活历史退件。已有认领先对账，证据不全保留待核。
+
+| 现役入口的只读回放 | 结果 |
+| --- | --- |
+| [123 P005 fresh1](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26823-8638-79c5-883f-237b6b4d4b29) | 原音 fbfb4a7a，七处近静音共缩短 117120 帧。有效 14.22 → 9.34 秒，按稿 39 字估算 63.8971% → 97.2823%。保留的 226560 帧与原件逐样本一致。副本 3ca7352d9e8a740747b858730c299b775ca212583bc3296bc630cc695759dba9，切点及实测文件 f7e8a64e561f34516bd2a1426503a7dd3504e4b1f2b5ff1df0a59de52b531e43。分支 listening_required |
+| [122 P005 r2](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263dc-3f9a-7516-9f18-5a8a904761f7) | 用原件与原峰值检测口径复测 53.46%，无足够安全余量，no_safe_repair，不生成 WAV、不授权重录 |
+| [122 P035 B](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a25d36-ba19-71a3-a002-0c582e164877) | 82.20%，review_original，保留原候选不修 |
+| 125 r7、r6 | recheck 沿原历史链复用已达标 r6，无新修复，未重派已结案听核 |
+
+**证据边界**　123 历史专票没有新路径所需的结构化 speed_standard 和 speed_measurement，原件回放显式提供其历史检测口径，未给线上补造输入。此前公子试听及 [OMP 原核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a268ce-b672-76d3-8710-5efd79dff446) 涉及 fdcefec5 手工副本（96.15%），不同于本次自动副本。后者只完成技术验收，未送重复独审或采用。下一笔已授权且符合结构化条件的自然退件仍需核真实评论、双附件摘要、指定审核 Run、回件和最终采用范围。自动转听后回件缺失或副本退回只核账，不据此自动重录。
+
+**隔离验证**　将已安装的接续代码、123 原 WAV 和隔离登记、原生接口夹具组合，模拟原帖受理后丢 ACK，后续再调用两次只查原号。共一次模拟评论、一个模拟审核 Run，附件与正式预演副本一致，续录计划、登记、模型调用均为零。另验旧版认领新版交件、待送阻断、切回相邻版并再次启用、双类受管票直调拒绝、策略或 Run 改变和进程异常退出后凭据失效。
+
+**可复验命令**　从仓库根执行。两次原件回放均只读生产。安装测试和异常模拟使用隔离目录。
+
+```sh
+py=../decision-service/.venv/bin/python
+"$py" -IB deployment/production_cycle/install.py verify
+"$py" -IB deployment/fanren-audio/install_guard.py verify
+"$py" -IB deployment/production_cycle/replay_pause.py
+"$py" -IB deployment/production_cycle/replay_originals.py
+"$py" -IB deployment/production_cycle/rehearse.py
+"$py" -IB deployment/fanren-audio/replay_cycle.py
+"$py" -B -m unittest discover -s deployment/fanren-audio
+"$py" -B -m unittest discover -s deployment/production_cycle
+```
+
+本轮接续库 32、音频 33、封面 23、审核 Python 12、审核 Node 11、登记器 19+8、凡人仓 172，共 310 项通过。另 1 项需要专用隔离审批回环端点，跳过。重复运行及独立包的 25 项不另计。

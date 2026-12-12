@@ -12,13 +12,16 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS_FILES = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
+CORE_V1 = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
          "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
          "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
-PREVIOUS = b"a45231ba32abd12ba15242e28e3b7eaa5b28c4e1b17b71b8c5f527bd6c7356a0\n"
+PREVIOUS = b"36d11d99bbeb61b1b37a46a1ba5410ccb793565c5c151c8e961b5f259c160840\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 SHARED = ("engine.py", "transport.py", "fanren.py", "history.py", "evidence.py", "handoff_trace.py", "outcome.py")
-FILES = PREVIOUS_FILES + tuple("production_cycle/"+n for n in SHARED[2:])
+PREVIOUS_FILES = CORE_V1 + tuple("production_cycle/"+n for n in SHARED[2:])
+SHARED += ("pause_repair.py",)
+FILES = PREVIOUS_FILES + ("production_cycle/pause_repair.py", "fanren-audio/pause_preview.py",
+                          "fanren-audio/repair_review.py", "fanren-audio/dispatch_guard.py")
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
@@ -149,6 +152,10 @@ def deploy(root, action):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for name, digest in DEPS.items():
             check(sha256(read(root/name)).hexdigest() == digest, "dependency changed: "+name)
+        if root == ROOT and action in ("enable", "verify"):
+            check(sha256(read(root/"audio-speed-bridge/audio_speed_slots.py")).hexdigest()
+                  == "1950f10306433f8843daefc6e6dd080f390fc9570c743a2e7641caa60992ecc9",
+                  "verify the installed Mac managed dispatch callback before activation")
         files = {n: read(HERE.parent/n) for n in FILES}
         for n in PACE_FILES:
             files["fanren-audio/pace/"+n] = read(PACE/n)

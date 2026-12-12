@@ -162,6 +162,17 @@ class Owner:
             return result
         require(result["status"] == "below_minimum", "unknown pace; reconcile without recording")
 
+    def private_hold(self):
+        """A private retake can also be a pace repair. Never guess an absent measurement."""
+        prior = self.site.prior_registration_id
+        require(prior, "missing original private predecessor")
+        self.profile("managed_private_retake")
+        if not any(k in self.site.facts for k in ("minimum_ratio_bps", "speed_standard")):
+            # A dedicated non-timing retake is not a speed renewal.
+            self.pace_digest = sha256(POLICY.read_bytes()).hexdigest()
+            return None
+        return self.pace_hold(prior)
+
     def check_policy(self):
         if getattr(self, "pace_digest", None):
             require(sha256(POLICY.read_bytes()).hexdigest() == self.pace_digest,
@@ -234,6 +245,12 @@ class Owner:
         self.assert_run()
         return checked_json([str(self.root / "run"), *argv], json.dumps(value, ensure_ascii=False), timeout=180)
 
+    def dispatch_seen(self, coords):
+        prefix = (f'FANREN-AUDIO-SPEED-V1 {coords["registration_id"]} '
+                  f'r{coords["target_revision"]} {coords["slot_id"]} ')
+        return any(c["author_id"] == self.agent and any(line.startswith(prefix)
+                   for line in c["content"].splitlines()) for c in self.thread.comments.values())
+
     def resume(self, reg):
         self.select(reg)
         self.assert_run()
@@ -251,9 +268,15 @@ class Owner:
             state = self.check(coords)
             if state["status"] != "unclaimed":
                 return state
+            if Owner.dispatch_seen(self, coords):
+                return dict(state, status="reconcile", reason="prior_dispatch")
         if self.site.question_key == "speed-" + str(self.site.prior_registration_id):
             self.profile("managed_speed_renewal")
             listening = self.pace_hold(self.site.prior_registration_id)
+            if listening:
+                return listening
+        elif self.site.prior_registration_id:
+            listening = self.private_hold()
             if listening:
                 return listening
         if not target or not target["receipt"]:
@@ -329,15 +352,16 @@ class Owner:
 
     def dispatch_marker(self, coords, window):
         line = self.bridge.marker(dict(coords, run_id=self.run), window["window_id"])
-        prefix = " ".join(line.split()[:4]) + " "
-        require(not any(r["author_id"] == self.agent and any(s.startswith(prefix) for s in r["content"].splitlines())
-                        for r in self.thread.comments.values()), "prior dispatch exists; reconcile it before retry")
+        require(not self.dispatch_seen(coords), "prior dispatch exists; reconcile it before retry")
         note = self.post("dispatch-" + self.bridge.action_key(coords), "/note\n\n" + line)
         require(note["source_task_id"] == self.run, "dispatch belongs to another Run")
         return note["id"]
 
     def execute(self, coords, comment):
-        return self.bridge_call("run", coords, comment)
+        from dispatch_guard import authorized
+        require(getattr(self, "pace_digest", None), "preflight missing")
+        with authorized(self.root, coords, self.run, comment, self.pace_digest):
+            return self.bridge_call("run", coords, comment)
 
     def cutover(self):
         active = self.pilot._managed_audio_catalog()
@@ -391,10 +415,19 @@ class Owner:
             if not issued or issued.get("ticket_kind") not in self.bridge.managed.KINDS:
                 return {"status": "not_ready"}
             self.profile(issued["ticket_kind"])
-            if issued["ticket_kind"] == "managed_speed_renewal":
-                listening = self.pace_hold(self.site.prior_registration_id)
-                if listening:
-                    return self.listen(listening)
+            # Honor committed, in-flight and unknown work before any new derivative.
+            coords = {k: issued[k] for k in ("workspace_id", "project_id", "issue_id", "registration_id",
+                                              "target_revision")}
+            coords["slot_id"] = issued["slot_ids"][0]
+            state = self.check(coords)
+            if state["status"] != "unclaimed":
+                return state
+            if Owner.dispatch_seen(self, coords):
+                return dict(state, status="reconcile", reason="prior_dispatch")
+            listening = (self.pace_hold(self.site.prior_registration_id)
+                         if issued["ticket_kind"] == "managed_speed_renewal" else self.private_hold())
+            if listening:
+                return self.listen(listening)
             action = "resume"
             instruction = "沿原登记查询现有认领，承接已采用的一次原槽执行。"
         else:
@@ -408,6 +441,9 @@ class Owner:
         return Owner.schedule(self, reg, key, text)
 
     def listen(self, result):
+        if result.get("review_kind") == "pause_repair":
+            from repair_review import deliver
+            return dict(result, handoff=deliver(self, result))
         reg = result["registration_id"]
         key = "FANREN-CYCLE/1 listen " + reg
         text = (key + "\n按现行标准复测通过，仅沿原卡核同版听核在途与回执。已有回件只核账。"
