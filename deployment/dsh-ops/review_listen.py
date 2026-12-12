@@ -30,6 +30,8 @@ PROMPTS = {
     "voice": "只描述这段录音的声音表现，不转写台词，不概括内容。分三项简短回答：一、发声者听感的性别、年龄段、音高和音色；二、句末升降、语气和情绪，是否有提问的听感；三、开头和末尾是否生硬截断，是否有明显噪声、爆音或异常颤动。听不清或不能判断要明确说，不推测人物身份。",
     "single": "请用中文盲听整段真实录音。先逐字写出听到的原话，不确定处标问号。再描述说话人的大致年龄感、音色、情绪、句尾语气、语速停连，指出有无截词、吞尾、噪声和突变。不猜身份或台本。只报实际听感和不确定处。",
     "sequence": "请用中文盲听三个顺序直连的语音片段。列出每段听到的关键词，重点描述中段内容和说话语气，分别评价前到中、中到后的接话，是否有截断、异常停顿、音量跳变。只根据听到的声音回答，听不清处标问号。",
+    "join": "请用中文听两个按原顺序直连的完整语音片段，只评价它们之间的一处接话。描述前段句尾到后段起句是否清楚，有无急接、过长停顿、截音、音量或音色突变。不重做逐字转写，不推测人物身份。定位不了接点或听不清就明确说明。",
+    "compare": "请用中文比较先听到的完整参考片段和后听到的完整待核片段。只描述年龄感、音高、音色、情绪和语气的相似处及差异，说明情境变化可能带来的差别。不要转写、评价两段接话、推测角色身份或鉴定是否同一个人。分辨不了就明确说明。",
 }
 
 
@@ -49,9 +51,13 @@ def save(path, obj):
         os.fsync(f.fileno())
 
 
-def prepare(pairs, voice_only=False, single_only=False):
-    check(not (voice_only and single_only), "choose one mode")
-    check(len(pairs) == (1 if voice_only or single_only else 3), "wrong clip count for review mode")
+def prepare(pairs, voice_only=False, single_only=False, *, join_only=False, compare_only=False):
+    check(sum((voice_only, single_only, join_only, compare_only)) <= 1, "choose one mode")
+    pair_task = "join" if join_only else "compare" if compare_only else None
+    expected_count = 1 if voice_only or single_only else 2 if pair_task else 3
+    check(len(pairs) == expected_count, "wrong clip count for review mode")
+    if pair_task:
+        check(pairs[0][1] != pairs[1][1], "two distinct source clips required")
     inputs, chunks = [], []
     for name, expected in pairs:
         check(Path(name).name == name and name.lower().endswith(".wav"), "workspace WAV basename required")
@@ -77,6 +83,8 @@ def prepare(pairs, voice_only=False, single_only=False):
     with wave.open(buf, "wb") as out:
         out.setparams((1, 2, 24000, 0, "NONE", "PCM"))
         out.writeframes(b"".join(chunks))
+    if pair_task:
+        return inputs, {pair_task:buf.getvalue()}
     return inputs, {"single":single, "sequence":buf.getvalue()}
 
 
@@ -94,9 +102,9 @@ def controls():
     return c
 
 
-def run(pairs, voice_only=False, single_only=False):
-    inputs, clips = prepare(pairs, voice_only, single_only)
-    prefix = "voice-" if voice_only else "listen-"
+def run(pairs, voice_only=False, single_only=False, *, join_only=False, compare_only=False):
+    inputs, clips = prepare(pairs, voice_only, single_only, join_only=join_only, compare_only=compare_only)
+    prefix = next(iter(clips)) + "-" if voice_only or join_only or compare_only else "listen-"
     root = Path.cwd() / (prefix + sha(b"".join(bytes.fromhex(x["sha256"]) for x in inputs)))
     check(not root.is_symlink() and root.resolve() == root, "invalid output")
     if root.exists():
@@ -150,6 +158,8 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--single-only", action="store_true", help="Blind target only, no sequence claim")
     modes.add_argument("--voice-only", action="store_true", help="One missing voice assessment; no transcript or sequence replay")
+    modes.add_argument("--join-only", action="store_true", help="Review only the join between two complete neighboring clips")
+    modes.add_argument("--compare-only", action="store_true", help="Compare two complete clips, reference first and target second")
     parser.add_argument("--clip", nargs=2, action="append", required=True, metavar=("FILE","SHA256"))
     args=parser.parse_args()
-    run(args.clip, args.voice_only, args.single_only)
+    run(args.clip, args.voice_only, args.single_only, join_only=args.join_only, compare_only=args.compare_only)

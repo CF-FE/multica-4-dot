@@ -4,6 +4,8 @@
 $py='D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts\python.exe'
 $tool="$HOME\.multica\integrations\dsh\review_listen.py"
 & $py -I -B -X utf8 $tool --single-only --clip $target $sha
-仅有目标时用上式。三段齐全且均待听时改为 --clip $before $beforeSha --clip $target $sha --clip $after $afterSha，不先单独跑。只缺声线语气且有授权时用 --voice-only --clip $target $sha。不得重复输入充当邻句。24k 单声道 PCM16，合计最多30秒。不截短、不联网、不录制。核 listen-* 或 voice-* 内 inputs、job、return、原回包与编码日志，附证据及摘要。模型、真人、技术分别计覆盖，不代签。
+仅有目标时用上式。三段齐全且均待听时改为 --clip $before $beforeSha --clip $target $sha --clip $after $afterSha，不先单独跑。只缺单段声线语气且有授权时用 --voice-only --clip $target $sha。
+
+补一个接话用 --join-only --clip $left $leftSha --clip $right $rightSha，按原顺序给两段完整邻句。两个接话可各补一次，已核的同一接话沿用。补同角对照用 --compare-only --clip $reference $referenceSha --clip $target $sha，参考在前，原卡须可核同角。接话是直连参考，同角比较是模型听感，各自留证。不得重复输入充当邻句。24k 单声道 PCM16，每次合计最多 30 秒。不截短、不联网、不录制。核 listen-*、voice-*、join-* 或 compare-* 内 inputs、job、return、原回包与编码日志，附证据及摘要。每个连续输入和重复覆盖分别记录，模型、真人、技术覆盖不合算。
 
 每次听核包括 pending、失败和历史补听，按原约定回证，不覆盖旧判断。原卡核无同版回程后，在本次允许的触发父帖用原生 mention://agent/ 加现任凡人负责人实际 UUID 具名交还，要求当轮核收并按范围接续，不能仅写称呼。结构化回执要求单独交还时另帖。读回交接与目标 Run，遗漏提及且无在途时只补一次具名引用原回件；投递未知只核原号，不重听、不重派。执行权限和最终验收仍归原岗位。

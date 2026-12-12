@@ -86,7 +86,18 @@ $py = 'D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts
 
 输入须为同工作目录的 24 kHz、单声道 PCM16 WAV，合计不超过 30 秒。保留目标原文件全部字节。连听用三份源文件的全部采样，不加停顿，不裁切，不改速，不改音量。超限时报告需要合适的已授权上下文，不自动截短。监听结果按三份输入摘要的顺序确定工作目录 listen-*。同目录遇既有记录即停，跨 Run 先核原帖，切勿换目录重试。
 
-审核者需核对 inputs.json、两条 begin 和 return、Job 退出与零残留、实际音频编码日志、原始输出及摘要。未编码音频、失败或未知时只报已证范围。区分实际模型输入时长、真人听核时长、逐字疑点和技术测量。原词同音歧义保留；声纹身份不能仅靠模型自述确认。直连只作接话参考，正式接缝须核同版装配片或准确时序。沿原帖补普通回件，不重发原 verification，负责人另行核收。停用时先核进程及原件，停用该单独脚本即可，既有测速入口保持可用。
+已核过单段或三段超限时，可在原审核范围内分别补齐缺失的接话。给前句与目标、目标与后句两对完整原件，每对仍受 30 秒限制。每次只评价一处接话，保留原采样和顺序。连续三段的整体听感仍留待核。若只缺同角对照，先确认参考和角色，再用独立的比较模式。
+
+```powershell
+$tool = "$HOME\.multica\integrations\dsh\review_listen.py"
+& $py -I -B -X utf8 $tool --join-only --clip $previous $previousSha --clip $target $targetSha
+& $py -I -B -X utf8 $tool --join-only --clip $target $targetSha --clip $following $followingSha
+& $py -I -B -X utf8 $tool --compare-only --clip $reference $referenceSha --clip $target $targetSha
+```
+
+每对结果各有 join-* 或 compare-* 目录，按输入摘要顺序确定。核接话时用 inputs.json 首段帧数定位接点。核对应 begin、Job 和 return，报告实际听到的范围。目标片段可能在多次输入中重复出现，同一素材时长只计一次。
+
+审核者需核对 inputs.json，以及实际运行的每个步骤的 begin、return、Job 退出与零残留、音频编码日志、原始输出及摘要。未编码音频、失败或未知时只报已证范围。区分实际模型输入时长、真人听核时长、逐字疑点和技术测量。原词同音歧义保留。声纹身份不能仅靠模型自述确认。直连只作接话参考，正式接缝须核同版装配片或准确时序。沿原帖补普通回件，不重发原 verification，负责人另行核收。停用时先核进程及原件，停用该单独脚本即可，既有测速入口保持可用。
 
 ### 125 实卡证据与补项
 
@@ -113,3 +124,9 @@ DSH 原岗在 [岗位指令](audio-review-instructions.md) 直接取得只读入
 OMP 在原审核 Run 中没有具名交还。此次由统筹核原件并用检查所得稳定 UUID 经 Backend 定向[补一次核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26830-9391-75b9-9482-557195f817c8)。原生回复与 CLI 补办不能并发使用。补办后检查应识别补帖触发的负责人 Run。read_back 仅表明能查到 Run，仍需核负责人实际结果。新增 [OMP 回程说明](audio-return-instructions.md) 仅用于凡人音频，生效前的补办不计作新指令自动回程。
 
 review_return.py 核 OMP 时要求项目主责原生点名、审核 Run 的触发帖、同一制作 Run 的 execution 与同父交接、执行评论引用、登记号、版本、单元和音频范围一致。执行帖可使用执行前修订，审核帖须沿登记器读取的执行后修订核收。缺原件时停下核账。跨线程和历史新旧回件先看全卡，不按单个 missing 直接认定无人办理。
+
+### 2026-12-12 按完整片段补接话和同角比较
+
+Win 旧版 db115b61 与仓库基线逐字节相符，原岗空闲时用 File.Replace 切入 420c3bb3a448bb1021d87e1c5cd6c18e7c4c86bfccc55cab975afdf075ec62e6，保留 backups/review_listen.db115b61.py。已从现役路径核 Python 3.11.15、两种命令、岗位指令及原运行时。回退先对账正在听核的原号、进程与已交证据，空闲后还原备份及原岗位指令的对应段，保留输出目录。
+
+[122 补件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a268cd-30f9-7adc-8326-cbde00de8425) 的三件直连 31.409667 秒仍被拒绝。用原件独立预演，仅生成模型输入并复核字节。P034→P035 B、P035 B→P036 首槽分别为 19.809667、18.209667 秒，输入 WAV 摘要前缀 886d44b0、f18527d2。同角 P021 B、P023 各与目标直连为 11.789417、13.729667 秒，前缀 0ca8a9a3、f47acc51。重复素材不能累计为新增覆盖。实审沿[唯一补听交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a2693a-ec45-7acc-b818-c2aac3bc23ff)核查，预演不计作听核。

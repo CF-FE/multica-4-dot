@@ -80,6 +80,39 @@ class ListenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.prepare(self.pairs, voice_only=True)
 
+    def test_pair_review_keeps_complete_pcm_and_runs_only_its_prompt(self):
+        for mode, pairs, values in (("join", self.pairs[1:], (2, 3)),
+                                    ("compare", self.pairs[::2], (1, 3))):
+            with self.subTest(mode=mode):
+                inputs, clips = tool.prepare(pairs, **{mode + "_only": True})
+                self.assertEqual(list(clips), [mode])
+                self.assertEqual([entry["sha256"] for entry in inputs], [digest for _, digest in pairs])
+                with wave.open(io.BytesIO(clips[mode])) as result:
+                    self.assertEqual(result.getnframes(), 240 * sum(values))
+                    for value in values:
+                        self.assertEqual(result.readframes(240 * value),
+                                         value.to_bytes(2, "little") * (240 * value))
+
+    def test_pair_review_rejects_replays_and_invalid_audio_before_resource_use(self):
+        raw = clip(720000, 4)
+        Path("long.wav").write_bytes(raw)
+        for mode in ("join", "compare"):
+            with self.subTest(mode=mode), patch.object(tool, "controls") as controls:
+                flags = {mode + "_only": True}
+                with self.assertRaisesRegex(ValueError, "distinct source"):
+                    tool.run([self.pairs[0]] * 2, **flags)
+                with self.assertRaisesRegex(ValueError, "30s"):
+                    tool.run([("long.wav", tool.sha(raw)), self.pairs[0]], **flags)
+                with self.assertRaisesRegex(ValueError, "choose one mode"):
+                    tool.run(self.pairs[:2], single_only=True, **flags)
+                with self.assertRaisesRegex(ValueError, "wrong clip count"):
+                    tool.run(self.pairs, **flags)
+                digest = tool.sha(b"".join(bytes.fromhex(value) for _, value in self.pairs[:2]))
+                Path(mode + "-" + digest).mkdir()
+                with self.assertRaisesRegex(ValueError, "existing attempt"):
+                    tool.run(self.pairs[:2], **flags)
+                controls.assert_not_called()
+
     def test_unknown_attempt_is_not_resubmitted(self):
         folder = "listen-" + tool.sha(b"".join(bytes.fromhex(x[1]) for x in self.pairs))
         Path(folder).mkdir()
