@@ -1,0 +1,46 @@
+# 11-07 v1 内部采用与装配读回
+
+适用 [CLOU-122](http://10.207.56.3:3000/cloud-work/issues/CLOU-122) 已批准的五个指定版本。供后续单集复用的方法是分开核历史回执和当前适用性，再校验新增选版与旧槽无冲突。此发行中的授权、冻结稿和原 Job 只对应本次五件。未改录制入口、GPU 排程或额度表。
+
+## 正常入口
+
+win-work 单集根目录为 `D:\fanren-workspace\clou122-1107`。从[正式入口包](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26d5b-c387-7dae-94c4-490eb28d0c2b)取附件，原包 SHA-256 为 `6ef3634012c1ac0f18513d55b5ef1d5d97a11fb500e98a44cd4587caef5601b3`。在已有授权的 Mac 工作目录解包，使用原 SSH 目标。
+
+```sh
+cd assembly-v2
+shasum -a 256 -c SHA256SUMS
+python3 -IB -X utf8 authority.py "$win" assembly-check
+python3 -IB -X utf8 authority.py "$win" assembly-plan
+```
+
+Win 同入口为 `tools/assembly-v2/assembly.py`，读回使用相同子命令。正式索引每次从原采用账重建，校验器对原槽、声线、文本片段、音频字节、帧数、覆盖范围和重叠重新核对。只有 `ADOPTED_INTERNAL` 且逐项校验无误才计入指定选版。`preview` 在未入账时只读预装配目录，`PREVIEW_ONLY` 不计正式账。整集 `held` 且有缺槽时禁止生成母带。
+
+## 如何验证历史兼容
+
+- 原 P003 工具把历史策略摘要绑定到现行文件路径。策略由 80% 更新到 75% 后，原件虽然满足两条线，读取却在比对策略摘要时中止。新入口只在私有加载的历史读取模块中切换至固定快照，退出时恢复路径。原量测器、历史策略、原 Job、批准、采用回执和 WAV 的原有校验全部保留。旧脚本仍供审计，不能单独用它统计正式账。
+- 仅为校验历史摘要，取当时回执中的未决清单，与原 40 个完整条目重建历史索引。五槽只允许原等待状态或后来已有的旧候选低速退件状态。其他后来合法新增的条目保留在现行索引中。遇到重叠、旧项变化或未知目标状态时停办。
+- P003 和五件分别用现行策略重测。按冻结稿汉字数估计语速，不据此断言实读完整或接缝合格。副本通过原请求、原声源摘要、Job、用户确认包、负责人预装配索引和选中 WAV 摘要绑定。应用时读取当前负责人活跃 Run、原评论分支和附件。使用原无终端 SSH 挑战回读，不传 Multica 凭据。
+- 一次性发布目录为 `continuation-approvals-v1/adopt-01a26d44-v1`，含 `adoption.json` 和五件 `selected/`。同卷新建、复核后一次重命名。并发以已出现的正式目录为准，复读全部内容。断线先查正式入口和同号暂存目录。禁止覆盖、补造或按未知状态重投。
+
+## 复建和回退
+
+用[原批准包](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26d44-040b-737f-a3d1-981df7b43090)、[P003 原工具包](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a24f42-66a6-7636-b2e3-8ae2412f9356)及 fanren-work 提交 `1222061094c111b701bdcdb67b75f6c24ce975d8` 的 `workflows/pace/project-policy.json` 在隔离目录复建。部署以 SHA256SUMS 的摘要 `2a87b7e5fa458a378cb2955c58698ff3db73c0efcaa6476f5fe1aea03fb6432e` 和七个包内文件为准，ZIP 的时间戳可不同。不要用现行策略替代旧快照。
+
+```sh
+python3 -IB build.py CLOU-122-v1-five.zip clou122-p003-r7-original-adoption-tools-v1.zip project-policy.json rebuilt.zip
+unzip rebuilt.zip -d verified
+python3 -IB check_release.py verified/assembly-v2
+```
+
+发布前在同卷独立目录逐件比对，再运行只读核查及预检，确认原卡无撤回、无同键在途和竞争后才将目录改名为正式入口。已办完的交接不要重复执行。异常时先停新写和后续装配，保留原账、正式批次和现场证据。恢复已核实的同版入口后重新核对回执、40 个原件和五个选版。旧工具只覆盖旧范围，不能据此回滚业务账或重新放行。
+
+## 2026-12-13 实卡读回
+
+[原交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26d5c-6174-7be6-b7d7-1f2bc74462af) 的负责人 Run `01a26d5c-618d-756e-a8b8-9838167a0d53` 已在[原分支登记](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26d5e-1a04-70ae-8e28-7dad0bc92688)。复读[负责人采用回执与校验附件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26d5f-a34d-7892-bf3c-e269e155ad01)和正式索引，原 40 件路径与摘要不变，五份新增 WAV 与批准包一致，45/53 件校验错误 0。历史 P003 采用回执仍为 `3ee8e109…`。余 P013、015、017、024、026、030、033、037 仍缺可采用音源，本轮没有重录。[总卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-115)四集已采用源位合计 200/221。整集仍待齐件、接缝核验和验收。
+
+| 原件 | SHA-256 |
+|---|---|
+| 历史 40 件索引 | `7e3cd35fb401f725698ecc81b48e774af1f8344d06912719eb367b1cf313853f` |
+| 恢复 40 件、五项空槽原因更新后 | `3e150b05fd92d951ff9205e0946634c3c81a6a632bf7bd4cc389d6061e8628d5` |
+| 五件正式采用回执 | `1746bd30eb153389a87048c7c53ba381c3ed22cef7b5bbfb9365d58390943743` |
+| 正式装配索引 45 件 | `03e0a6d3ce44c78d9d505f2f0782a132d5c0580239bc9f659cdd2fb92c14dbc0` |
