@@ -29,6 +29,10 @@ def main(root, release, mode, args):
     sys.argv = [mode+"-cycle", *args]
     sys.path[:0] = [str(release / ("fanren-"+mode)), str(root / "cycle")]
     if mode == "audio":
+        if args[:1] == ["role-check"]:
+            from role_adapter import main as inspect_roles
+            _, issue = args
+            return inspect_roles(root, issue)
         if args[:1] == ["repair-preview"]:
             sys.argv = ["repair-preview", *args[1:]]
             import pause_preview

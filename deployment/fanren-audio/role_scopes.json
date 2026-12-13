@@ -1,0 +1,200 @@
+{
+  "schema": "fanren.role-scopes.v1",
+  "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+  "owner": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+  "episodes": {
+    "01a22d2f-87b0-7b0e-a023-b9154df34c60": {
+      "directory": "clou122-1107",
+      "episode": "11-07",
+      "version": "v1",
+      "freeze_sha256": "41f2775ad4348a1c857c57146b54b329bd09c9cf21998594d5a3f0db1085c0f5",
+      "source_sha256": "9e6617f8aaa24728a6accd2c2da604cc7d98723c3ada05eb6f634dc732a98973",
+      "native_sha256": "c91cf7ec9b71292df30698963f7da8000c2d48a368f03abcd6d1a7d61c60bded",
+      "feedback": {
+        "id": "01a26da7-d0d8-71f4-8112-b42a542e0910",
+        "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "author_type": "member",
+        "parent_id": "01a26da1-2954-71f5-9694-25cca295b997",
+        "run_id": null,
+        "sha256": "bbd2c269fea33105adcec14833c05dace3f44a9e62e0fda1919ff3be3028b646"
+      },
+      "groups": {
+        "C139": {
+          "first": "T003_000_033",
+          "representative": "T005_000_023",
+          "voice": "Ryan/960901",
+          "authorization": "prepare_only",
+          "review": {
+            "id": "01a26da1-2954-71f5-9694-25cca295b997",
+            "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+            "author_type": "agent",
+            "parent_id": "01a26d9f-d634-74f8-b1fc-3a4af256c252",
+            "run_id": "01a26d9f-d64d-7384-bcb9-f1f015ba6e64",
+            "sha256": "39c14335b0bdb6431665528c96a2ebada054881844f60dfb49a5ccadbdbcbbc1"
+          },
+          "targets": {
+            "T013_000_039": "0195cedbb35f276cc552238c8b9f9c3b588c8f228baf0f2baa31d987dbaa70fd",
+            "T015_000_071": "1cde623d980f75dced64e7b758092d16e6f3b902b7a973e0736db83defe3fafb",
+            "T017_000_048": "8d6b01f8cc7cc37a824d02ec00e19912e73f2520792b35dd0b5425d52e2e0d09",
+            "T024_000_032": "064c5cc3969f5b8caefed8c338e874dd334056d1f3bf064a99d0363c4164dcef",
+            "T026_000_021": "af4f1e9403a68fd8a2c97a9e754512dd77fa8cb85203dfe9337e4a7d5df20231",
+            "T030_000_068": "43b550c6f097da542707f1aaf9d75007dcb4a67be5d6807bbbaae58880a38eb2",
+            "T033_000_052": "3b8f3a317391aea84f9fce2f504facd6e251fd54f421b9fddbac7f5564fdc498",
+            "T037_000_017": "f53b48a4d436e7652ee0537b3c6db33a2c568f88051e266f15c4ce38790c9610"
+          },
+          "units": {
+            "T013_000_039": 34,
+            "T015_000_071": 62,
+            "T017_000_048": 42,
+            "T024_000_032": 28,
+            "T026_000_021": 18,
+            "T030_000_068": 59,
+            "T033_000_052": 46,
+            "T037_000_017": 14
+          }
+        }
+      },
+      "detector": "sample_peak",
+      "selection": {
+        "receipt": {
+          "id": "01a26d5f-a34d-7892-bf3c-e269e155ad01",
+          "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+          "author_type": "agent",
+          "parent_id": "01a26d5c-6174-7be6-b7d7-1f2bc74462af",
+          "run_id": "01a26d5c-618d-756e-a8b8-9838167a0d53",
+          "sha256": "849319a8488062a17797053149f2206014fcb17d75eb2c4508670c24d8e14c29"
+        },
+        "attachment_id": "01a26d5f-a2bc-7ed2-aa18-198996a21cf1",
+        "receipt_sha256": "1746bd30eb153389a87048c7c53ba381c3ed22cef7b5bbfb9365d58390943743",
+        "registration_id": "9c9c8243-7e7b-5c38-b92c-d9538afdd2be",
+        "artifact_version": "v1-p005-r2",
+        "unit_id": "11-07:P005",
+        "slot": "T005_000_023",
+        "role": "C139",
+        "revision": 2,
+        "raw_sha256": "083bc8bf4d3e62fec4c0c5d36dfd7c1dd85bf02c7e4f1cc38e580c4ce2c51fb4",
+        "sha256": "41ba2b03888dc68393c12fb017ea0e61ddd582bce7ebd80b17b5975269e2df31",
+        "version": "r2-trim-tempo110",
+        "transcript_revision": "v1",
+        "transcript_sha256": "9e6617f8aaa24728a6accd2c2da604cc7d98723c3ada05eb6f634dc732a98973",
+        "line_sha256": "49782ad7045eff55a2f8feb72614108adc34509c3f3c59cd2d7d3efbec25fd27",
+        "batch": "continuation-approvals-v1/adopt-01a26d44-v1",
+        "assembly": "tools/assembly-v2/assembly.py",
+        "assembly_sha256": "bc43d1d6436dbbfb5d49c7ba6825ca054b4c23585a295b260405f72412ec1e3e",
+        "units": 20,
+        "terminal_sha256": "b8ec019520faa9becd066fd85ef0536b924e36e5750f3cddc050a69ebed875fd",
+        "job": 42584
+      }
+    },
+    "01a22d2f-8b1c-7d59-84fa-c09b81e2f8f5": {
+      "directory": "clou123-1108",
+      "episode": "11-08",
+      "version": "v2",
+      "freeze_sha256": "ee4f0f6b57dd7a905793d3e1cff112586a535ca71d8aa5d0e041d840a6f49d91",
+      "source_sha256": "dc928ff3917705e5e69e4a4d7d4c6a48b36bb034d3f021277d6cf70b60482ab4",
+      "native_sha256": "1ea97a641c404c3f8362567ef3565efb7acead9edd44fade7a218aeb184861e3",
+      "feedback": {
+        "id": "01a26da7-d28f-74eb-b62e-58077a3fe96f",
+        "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "author_type": "member",
+        "parent_id": "01a26d96-8096-7811-8775-9a7ee5b7e5ce",
+        "run_id": null,
+        "sha256": "4d75b266198287fa4d25854fcd540535af4af10d51717e3eddc6daf5f4962aca"
+      },
+      "groups": {
+        "CLOU123-XULING": {
+          "first": "T002_000_025",
+          "representative": "T005_000_046",
+          "voice": "Eric/6734",
+          "authorization": "prepare_only",
+          "review": {
+            "id": "01a268cc-a675-7582-801b-14483c06f479",
+            "author_id": "55018af7-7e18-404a-ba44-fe1a17167945",
+            "author_type": "agent",
+            "parent_id": "01a268c8-62af-7cb5-af6f-899aa8ce87ea",
+            "run_id": "01a268c8-62c8-746a-acb1-cdd15374f497",
+            "sha256": "970a3e63bc3d1aa7a3a1cefa30c3415835bfdaca656edb0af5cdfe8a1fe6c9f1"
+          },
+          "targets": {
+            "T007_000_048": "6ad68043fdd28fce62b4811474ac17b517a9c1107af98317dfa6a89d89c51c04",
+            "T010_000_034": "a17186c7e26297ebec39c9467facfebf6bfdde264168dd3367f9db796e0eeb63",
+            "T019_000_037": "576bbe20cbabddcbd898f2727e5f890250283202805926655c891a955ba07551",
+            "T021_000_035": "9d0e97ffb0ed9cf996c976acf80a0739c6f612ca72418a4daf82f0b2e0a27d52",
+            "T023_000_030": "574e3396a6b967805e825242102167e5b6be844bf059511237d52117e093e3a8",
+            "T025_000_043": "d55012c6a26b1167da31b1e687e1bee7a393625f0f12fa24137d7e34a12f6ef9",
+            "T029_000_054": "97ef08de09857304d0a7d92e5a77561eaca293cbaed43f1797488b1c0928c2aa"
+          },
+          "units": {
+            "T007_000_048": 42,
+            "T010_000_034": 29,
+            "T019_000_037": 32,
+            "T021_000_035": 30,
+            "T023_000_030": 26,
+            "T025_000_043": 38,
+            "T029_000_054": 48
+          }
+        },
+        "C139": {
+          "first": "T012_000_044",
+          "representative": "T016_000_031",
+          "voice": "Ryan/960901",
+          "authorization": "prepare_only",
+          "review": {
+            "id": "01a26d96-8096-7811-8775-9a7ee5b7e5ce",
+            "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+            "author_type": "agent",
+            "parent_id": "01a26d95-afa6-75a3-bd1f-0a7b93982437",
+            "run_id": "01a26d95-afbf-77ba-ade6-f71e29ef7aa0",
+            "sha256": "77bb38bc81d90aa75bc529dc30d68b02a652bbf1c687251c215ce11f3a55dc63"
+          },
+          "targets": {
+            "T032_000_100": "f2785a7f2e95d9ae32abbd0d80c98ee64df7f22d11e671db7a2285121ece9ff7"
+          },
+          "candidate": {
+            "path": "cast-rerecord-p016-fresh1-v2/T016_000_031-fresh1/parts/T016_000_031/11-08_T016_000_031-fresh1.Ryan.rerecord.raw.wav",
+            "sha256": "121107db84fb436312ae3515191a36b6b93cea230ddf8301c432ed7fdc33e856",
+            "voice": "Ryan/960903",
+            "maximum_frames": 181661,
+            "units": 27,
+            "version": "v2-P016-fresh1"
+          },
+          "units": {
+            "T032_000_100": 87
+          }
+        }
+      },
+      "detector": "frame_rms",
+      "selection": {
+        "receipt": {
+          "id": "01a2693a-cb5f-7402-882f-8f592e7b89c3",
+          "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+          "author_type": "agent",
+          "parent_id": "01a26938-aa5e-768f-ba1a-ccd741ac317b",
+          "run_id": "01a26938-aa77-70d4-8d01-5493c5af942a",
+          "sha256": "e11050d69b4818c284e39d07273bfc555ead7bea22ac8a79425e99f5ce3bcd91"
+        },
+        "attachment_id": "01a2693a-c92b-7a2b-9052-be568d390622",
+        "receipt_sha256": "4899b78b3e839e691dbb4145f9111c29ded3a33db6ec6392cb2fba48e2c46d67",
+        "registration_id": "54b8ff25-14fc-5069-8931-35a2cf1d19df",
+        "artifact_version": "v2-P005-fresh1",
+        "unit_id": "11-08:P005",
+        "slot": "T005_000_046",
+        "role": "CLOU123-XULING",
+        "revision": 1,
+        "raw_sha256": "fbfb4a7ad55e982a260243e1de7a3341774bc51542a9172ff78660cba20caf88",
+        "sha256": "fdcefec50eabccf28f2fcb403593ffcf921adf96d80b99791301741974de927c",
+        "version": "fresh1-pause-check",
+        "transcript_revision": "11-08-v2",
+        "transcript_sha256": "eb6549f552dc3c0aae36668aea7176afba442be6198cd78abad0a0dc5683ff7d",
+        "line_sha256": "eb6549f552dc3c0aae36668aea7176afba442be6198cd78abad0a0dc5683ff7d",
+        "index": "assembly-prep-v2-45/audio-index.json",
+        "index_sha256": "c716b9761bcca50a8aa7304aa5a8d190ddda7adcafa56f9176510ffc4851c1b3",
+        "receipt_file": "p005-adoption.json",
+        "units": 39,
+        "terminal_sha256": "7a481f942ed52f462b10baaca9e5c57ffedaa071e9887f5ff0d7e369c3880fd0",
+        "job": 13972
+      }
+    }
+  }
+}

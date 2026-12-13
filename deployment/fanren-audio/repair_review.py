@@ -82,6 +82,10 @@ def deliver(host, decision):
         return _confirm(host, existing[0], body, files, reviewer)
     if intent.exists() or any(digest in (c.get("content") or "") for c in rows):
         return dict(status="reconcile", key=key)
+    from role_adapter import selected
+    match = selected(host, registration)
+    if match:
+        return match
     # Do not supersede a manual review copy from the same original.
     if any(source["artifact_sha256"] in (c.get("content") or "")
            and c["id"] != source["execution_comment_id"] and "停顿修复" in c["content"]

@@ -19,6 +19,7 @@ from production_cycle.engine import (Conflict, Hold, Permit, current_failure, di
 from production_cycle.fanren import successor_id
 from production_cycle.transport import ReadClient, checked_json
 from pace_gate import POLICY, recheck
+from role_adapter import selected as adopted_selection
 
 
 def successor(prior, registration, permit, review, direction):
@@ -77,10 +78,15 @@ class AudioDispatch:
         return Permit(self.source, ticket, 1, window)
 
     def reserve(self, permit):
+        match = adopted_selection(self.host, self.source)
+        if match:
+            return Hold(match)
         self.host.check_policy()
         return self.host.dispatch_marker(self.coords, permit.payload)
 
     def submit(self, intent):
+        if adopted_selection(self.host, self.source):
+            raise Conflict("adoption appeared after intent; reconcile without dispatch")
         return self.host.execute(self.coords, intent)
 
     def receipt(self, intent, response, error):
@@ -156,6 +162,9 @@ class Owner:
             return successor_id(conn, prior)
 
     def pace_hold(self, source):
+        match = adopted_selection(self, source)
+        if match:
+            return match
         result = recheck(self, source)
         self.pace_digest = result["policy_sha256"]
         if result["status"] == "listening_required":
@@ -270,6 +279,9 @@ class Owner:
                 return state
             if Owner.dispatch_seen(self, coords):
                 return dict(state, status="reconcile", reason="prior_dispatch")
+        match = adopted_selection(self, reg) or adopted_selection(self, self.site.prior_registration_id)
+        if match:
+            return match
         if self.site.question_key == "speed-" + str(self.site.prior_registration_id):
             self.profile("managed_speed_renewal")
             listening = self.pace_hold(self.site.prior_registration_id)
@@ -386,6 +398,9 @@ class Owner:
     def followup(self, reg):
         """One terminal-task wakeup per verified source. A wakeup is never a grant."""
         current = self.pilot.confirmed_registration(reg)
+        match = adopted_selection(self, reg)
+        if match:
+            return match
         if current["first_effective_action"]:
             if self.find_successor(reg):
                 return {"status": "already_continued"}
@@ -441,6 +456,11 @@ class Owner:
         return Owner.schedule(self, reg, key, text)
 
     def listen(self, result):
+        if result.get("status") != "listening_required":
+            return result
+        match = adopted_selection(self, result.get("registration_id"))
+        if match:
+            return match
         if result.get("review_kind") == "pause_repair":
             from repair_review import deliver
             return dict(result, handoff=deliver(self, result))
@@ -536,10 +556,13 @@ def main(root=None):
             require(args.direction_file is not None, "owner direction file is required")
             result = advance(host, reg, args.direction_file.read_text(encoding="utf-8"))
         elif args.action == "recheck":
-            result = recheck(host, reg)
+            result = adopted_selection(host, reg) or recheck(host, reg)
         elif args.action == "inspect":
             result = {"issue": host.issue, "unit": host.site.unit_id, "successor": host.find_successor(reg),
                       "outcome": pilot.current(reg, "/outcome")["status"]}
+            match = adopted_selection(host, reg)
+            if match:
+                result["adoption"] = match
         else:
             result = host.resume(reg)
         if args.action in ("renew", "resume") and result.get("status") == "listening_required":

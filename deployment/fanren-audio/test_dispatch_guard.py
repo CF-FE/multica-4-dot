@@ -48,6 +48,9 @@ class MacTicketCallbackTests(TestCase):
         original_guard = Path(__file__).with_name("dispatch_guard.py").read_text()
         policy_line = next(line for line in original_guard.splitlines() if line.startswith("POLICY = "))
         self.guard.write_text(original_guard.replace(policy_line, f"POLICY = Path({str(self.policy)!r})"))
+        bindings = self.guard.with_name("role_scopes.json")
+        bindings.write_bytes(Path(__file__).with_name("role_scopes.json").read_bytes())
+        bindings.chmod(0o600)
         self.authorized = runpy.run_path(str(self.guard))["authorized"]
         self.coords = {name: str(uuid4()) for name in ("workspace_id", "project_id", "issue_id", "registration_id")}
         self.coords.update(target_revision=2, slot_id="T005_000_046")
@@ -81,6 +84,21 @@ class MacTicketCallbackTests(TestCase):
     def lease(self):
         return self.authorized(self.root, self.coords, self.expected["run_id"], self.expected["comment_id"],
                                self.policy_sha)
+
+    def test_all_prepared_slots_rejected_with_even_a_live_proof(self):
+        import json
+        verify = runpy.run_path(str(self.guard))["verify"]
+        protected = json.loads(self.guard.with_name("role_scopes.json").read_bytes())
+        count = 0
+        for issue, profile in protected["episodes"].items():
+            for group in profile["groups"].values():
+                for slot in [*group["targets"], group["representative"]]:
+                    self.coords.update(issue_id=issue, slot_id=slot)
+                    self.expected.update(self.coords)
+                    with self.lease(), self.assertRaises(ValueError):
+                        verify(self.root, self.expected)
+                    count += 1
+        self.assertEqual(count, 19)
 
     def test_two_managed_kinds_need_owner_context(self):
         for kind in ("managed_speed_renewal", "managed_private_retake"):

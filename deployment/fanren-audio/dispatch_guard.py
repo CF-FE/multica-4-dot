@@ -92,11 +92,24 @@ def authorized(root, coords, run, comment, policy_sha256):
             yield
 
 
+def held_scope(scope):
+    # Standalone callback loaded via runpy. Enforce the freeze even for a stale caller.
+    bindings = Path(__file__).with_name("role_scopes.json")
+    data = json.loads(read_private(bindings, 256_000))
+    episode = data["episodes"].get(scope["issue_id"])
+    if not episode:
+        return False
+    slot = scope["slot_id"]
+    return any(slot in g["targets"] or slot == g["representative"] for g in episode["groups"].values())
+
+
 def verify(root, expected):
     """Called after the ordinary ticket and native authorization checks."""
     root = Path(root)
     try:
         scope = binding(expected, expected["run_id"], expected["comment_id"])
+        if held_scope(scope):
+            raise ValueError(REFUSED)
         wanted = dict(scope=scope, release=active(root), policy_sha256=sha256(POLICY.read_bytes()).hexdigest())
         matches = 0
         for candidate in lock_directory(root).glob(prefix(scope) + "*"):

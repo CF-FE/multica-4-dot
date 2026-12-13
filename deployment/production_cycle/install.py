@@ -15,13 +15,16 @@ PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
 CORE_V1 = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
          "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
          "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
-PREVIOUS = b"36d11d99bbeb61b1b37a46a1ba5410ccb793565c5c151c8e961b5f259c160840\n"
+PREVIOUS = b"fb6e5e8bfe057c891ba16abbff61c91eaabf37b06990da231561f4722d5b2d3d\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 SHARED = ("engine.py", "transport.py", "fanren.py", "history.py", "evidence.py", "handoff_trace.py", "outcome.py")
 PREVIOUS_FILES = CORE_V1 + tuple("production_cycle/"+n for n in SHARED[2:])
 SHARED += ("pause_repair.py",)
 FILES = PREVIOUS_FILES + ("production_cycle/pause_repair.py", "fanren-audio/pause_preview.py",
                           "fanren-audio/repair_review.py", "fanren-audio/dispatch_guard.py")
+PREVIOUS_FILES = FILES
+FILES += ("production_cycle/selection.py", "fanren-audio/role_adapter.py", "fanren-audio/role_package.py",
+          "fanren-audio/role_reader.py", "fanren-audio/role_scopes.json")
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
@@ -183,7 +186,10 @@ def deploy(root, action):
                 p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 put(p,v)
             check(read(p) == v, "release drift: "+n)
-            compile(v, n, "exec")
+            if n.endswith(".json"):
+                json.loads(v)
+            else:
+                compile(v, n, "exec")
         wrappers = {}
         for name,digest in ORIGINAL.items():
             backup = base/("original-"+name)
