@@ -38,16 +38,27 @@ root="$HOME/.config/decision-service/fanren-cover"
 
 ## 正式装配与角色回执
 
-适用于已绑定项目和冻结台本的角色组。选择范围必须有原权限，签认者是本卡现任负责人。当前路径以负责人签认流程为触发点，不轮询任意聊天消息。回执定位、材料下载、原生核权、逐槽检查、增量合并、发布和读回在一次命令中完成，不用逐槽改程序或另选目录。
+适用于已绑定项目和冻结台本的角色组。选择范围必须有原权限，签认者是本卡现任负责人。负责人决定采用并备好回执后，签认与入账共用同一 Run。工具只处理原授权帖下明确指向该确认的定向交接，普通评论不触发入账。
 
 ```sh
 cycle="$HOME/.config/decision-service/fanren-cover/audio-cycle"
+"$cycle" sign-role "$issue" < receipt.json  # 仅负责人首次签认，自动接续入账
 "$cycle" adopt-preview "$issue"  # 只读原卡，在临时目录验证
-"$cycle" adopt-role "$issue"     # 仅原负责人在本次签认 Run 或签认原帖下的定向 Run
+"$cycle" adopt-role "$issue"     # 已有签认、查明未入账时，原签认 Run 或其帖下的定向 Run
 "$cycle" assembly-check "$issue"
 "$cycle" assembly-plan "$issue" > audio-index.json
 "$cycle" role-check "$issue"
 ```
+
+新签认按[负责人操作说明](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)准备回执。统筹直接回复成员选版帖，具名交负责人，独占一行写 `sign-role 成员选版评论UUID`。原负责人 Run 主动执行上面的第一条命令，先在 Win 预检，再按卡和确认号生成稳定评论键，提交原附件、从原帖核回同一字节、按正式签认预检并提交。没有第二个发送者或额外轮询。丢回包先查原帖或原索引。进程中断时保留原签认，重入只核原号。需换 Run 时，由统筹在签认帖下具名交回原负责人，正文含 `adopt-role` 和签认评论 UUID，禁止再签。
+
+单槽删停顿、删静音尾段的修复包须含 `source/槽ID.wav`、`review/槽ID.wav`、`manifest.json` 和 `cuts.json`。统筹在原包帖下定向交项目独审 DSH 或 OMP。随交接给出下列格式，只有独立复核确认删减关系时才在回件中写一行，另列听感及疑点。
+
+```text
+REPAIR-REVIEW/1 {"slot":"槽ID","source_sha256":"原音摘要","review_sha256":"副本摘要","package_sha256":"包摘要","result":"verified_derivation"}
+```
+
+负责人签认 JSON 顶层的 `repair_review` 填回件 UUID。独审必须在签认前发生，Run 必须已完成。该行只证明副本来源。切点为左闭右开帧区间，支持 `start/end` 和 `start_frame/end_frame_exclusive` 两种原件，每项附 `join_frame`。Win 按原 WAV 重建、逐样本比对、复测风险和语速。隔离原音仍禁用，未知或缺证不发布。P030 旧绑定仅按当次原确认匹配，不为后续同类修复新增配置。原登记的非删减处理仍沿原规则。
 
 1. 沿原签认链核对成员 `FANREN-ROLE-SELECTION/1`、工作区、项目、原卡、原听核包 SHA-256、逐槽选版 SHA-256、负责人身份、定向触发、原 Run 和不可变附件。签认附件使用 application/json，支持嵌套 selection/items 与扁平 selections/receipts 两种历史原件，必须有原索引摘要和数量、确认 ID、选版决定、原音摘要、帧数、声线与冻结文本。新回执沿已接入格式签认。遇较新成员决定或撤回先核对。不能从 ZIP 或普通文本自证权限。
 2. 仅取被选定且未隔离的 review 文件。逐一核原台本、角色、原生产 Job、请求、终态、原音、选版、现行计量与内容风险。每项只能填原索引同 ID 的完整缺槽，禁止覆盖、重叠、改动旧槽。原角色缺省或历史特例只按已核原索引和签认版本匹配，依然调用单集原装配校验器检查 WAV、帧和文本覆盖。
@@ -163,3 +174,17 @@ Mac `9763c5428bc243bef927363da7d97454464c5b50c51747ba43e4f2c4b27707ae`，Win `92
 Mac `a742d6d6ab4dc4fcab96175247f9a1ea050ada8a14f1afe261007da32554db5b`，Win `3d74d116e7727b90f03166493a695f9eaa348c604ca879041f753fdb3f633a75`。本次只接收 [122 P030 选版](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26f96-d04d-7525-88fd-e26f18adab78) 对应的修复包。沿原入口核对[单独独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26f9d-0cfe-7dc5-a002-af9e79a96b2f)的原生作者、触发与完成 Run，以及[负责人签认](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26fa1-0b2c-7c08-a6bc-a3f9bdac859f)。签认 Run 完成后预检，沿签认帖定向入账。Win 从原音按切点重建保留的 437177 帧，逐样本比对修复件并复测技术风险与语速。未匹配的隔离件继续拒绝。原音仍为 `quality_hold`，不能直接采用。
 
 仅新增 P030，正式索引 `assembly-prep-v1-51/audio-index.json` 摘要 `07340100e5c9bb2b08e8a994f660f29c8ff83420f622c5428c820c4702220560`。51 件摘要均核符，重查同号为 `already_applied`。P026、P033 仍缺，保留逐字、听感与接缝疑点。回退到 9763c542 时保留已签认批次与隔离原件，勿重办。
+
+
+## 2026-12-13 签认后接续与修复证据复验
+
+Mac `3260be43a377e08aa6646720bd073f5812cb84f96835f8d823687d15decf3c0a`，Win `206a0289ceeab8c4d3783de357b507a8d5959b8f777d925c5cb1a2cc7ec48f11`。原 qwen-tts-skill `b0d5f029-f129-4a87-a692-84d73d677595` 修订 44 → 45，仅更新接续说明，正文与其他 30 份附件未改，负责人挂载启用。回退先停新签认并排空，依本页相邻发行流程恢复 a742d6d6 和对应 Win 3d74d116，用当前修订恢复原说明。新版修复签认若未入账，旧版只能对账，保留原包和签认，恢复兼容版后核原号接回。
+
+| 原卡与签认 | 切换前后正式索引 SHA-256 | 结果 |
+|---|---|---|
+| [122 P030](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26fa1-0b2c-7c08-a6bc-a3f9bdac859f) | `07340100e5c9bb2b08e8a994f660f29c8ff83420f622c5428c820c4702220560` | 51/53，437177 帧一致，原音仍隔离。P026、P033 未入账 |
+| [123 P032](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26f5e-ebd0-767f-8031-3b5debd465c0) | `ee460973e6d7b3f35c46f2a580f55140afd67b1d9141c9fc207ba8a2f3d8e7ef` | 53/53，649920 帧一致，仅内部装配齐件 |
+
+- 生产只读。两卡重新下载原签认和听核包，按原独审作者、父帖、Run、原音和选版摘要复核，逐样本重建。候选与正式入口分别运行 assembly-check、assembly-plan、adopt-preview、role-check。两份预检均为 already_applied。16 次首录和 4 次补录的登记、Job、终态与 WAV 摘要保持不变，可领 0，待送 0。
+- 隔离验证。用 50 件和 52 件历史索引、原签认字段和原音，在副本上模拟新交接标记及结构化回件，替换原生发帖、远端读写和主机环境，执行 sign-role、实际 prepare 和剪点检查。分别模拟签认与发布已成功但响应丢失，重入后每卡仅一次模拟签认和一次模拟提交。另验临时目录原子发布与篡改拒绝、相邻回退。引擎 45、音频 83、封面 23 项通过，凡人仓三组相关检查 13 项通过。
+- 两份旧签认未重发。新入口首次线上签认及增量入账仍待自然单，未证明整集验收、母带或对外发布。

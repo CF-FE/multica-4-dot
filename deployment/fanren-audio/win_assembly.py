@@ -126,9 +126,10 @@ def prepare(config, issue, index, proof, document, package, stage):
     scope = proof["choice"]
     require(proof["issue_id"] == issue and proof["owner_id"] == config["owner"]
             and digest(document) == proof["receipt_sha256"], "proof drift")
-    previous,count,records = receipt(config,issue,scope,parse(document),proof["confirmation"])
+    signature = parse(document)
+    previous,count,records = receipt(config,issue,scope,signature,proof["confirmation"])
     require(digest(encode(index)) == previous and len(index["pieces"]) == count, "new base; reconcile owner receipt")
-    waves,manifest = selected_audio(package,scope)
+    waves,manifest = selected_audio(package,scope,reviewed="repair_review" in proof)
     native = check(folder/"tools/continue_episode.py",p["native_sha256"],"check")
     require(all(index[k] == native[k] for k in ("issue_id","source_sha256","episode","text_version","freeze_sha256"))
             and native["freeze_sha256"] == p["freeze_sha256"] and index["issue_id"] == issue
@@ -157,16 +158,16 @@ def prepare(config, issue, index, proof, document, package, stage):
                 and signed.get("wav",signed.get("path")) == "review/"+key+".wav", "wrong approval, text or voice")
         raw = waves[key]
         pcm = validate_wav(raw,signed)
-        held = original.get("disposition") == "quality_hold"
-        if held:
-            verify_repair(p.get("reviewed_repair"), proof, key, original, package, pcm)
+        repair = original.get("disposition") == "quality_hold" or "repair_review" in signature
+        if repair:
+            verify_repair(p.get("reviewed_repair"), proof, key, original, package, pcm, signature)
         else:
             require(original.get("integrity") and original["integrity"]["status"] in ("verified","awaiting_evidence"),
                     "source technical defect; require separate repair review")
         dest = stage/"selected"/(key+".wav")
         with dest.open("xb") as stream:
             stream.write(raw)
-        if held:
+        if repair:
             from audio_integrity import check_audio
             require(not check_audio(dest, expected_sha256=signed["sha256"])["audio"]["risks"],
                     "repair still has technical defects")

@@ -106,6 +106,7 @@ dst=$(mktemp -d)
 | 项目与场景 | 受信启动器给出 workspace_id、project_id 和允许的场景映射。角色从原生目录读取 | engine.route_snapshot 只匹配同域自然样本。归档、禁用、撤权、角色变化须由宿主在写前重核 |
 | 历史与原件 | 版本、原登记、唯一后继、冻结范围、附件下载限制、当前规则和实测方法 | engine.unique_successor、history.scan_history、evidence。歧义、变化或缺件停在核账；命中后按项目规则交验 |
 | 审核与回账 | 完整线程、原始触发、目标岗位、按项目限定的 Run、登记回执和待送数 | handoff_trace.trace 与 outcome.summarize。回复、结果、观察、签认分别读回。禁止把回帖自动解释为通过 |
+| 签认与采用 | 负责人原生签认、原包下的独审回件、项目授予的审核身份、目标索引及原子写入入口 | selection.derivative_review 核独审来源。selection.continue_signed 先查同一签认和选版，缺项只提交一次，丢回执只读原索引。适配器必须核对版本、变换、实物与写前权限，提交返回值来自正式读回。详见[凡人验证](../fanren-audio/role-scopes.md#正式装配与角色回执) |
 | 执行与恢复 | 沿唯一写者实现 Adapter 的 lookup、authorize、reserve、submit、receipt。使用工作区、项目、原登记和动作等限定原子认领键 | engine.dispatch_once。先核原受理，认领竞争只有一个胜者，响应丢失或异常只按原号对账。重复提交不得新增效果 |
 | 上线 | 先用隔离账回放，确认原写者、存量和在途，再选择原入口切换。旧账可读、已领可交、未知不重放 | 用本目录 test_project_contract.py 替换为目标真实适配器的隔离实现，再验旧领新交、回退、角色换任、额度耗尽。保留原命令、旧版及摘要 |
 

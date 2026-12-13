@@ -40,7 +40,7 @@ def main(root, release, mode, args):
             return
         from warm import overlay_env
         os.environ.update(overlay_env(os.environ))
-        if args and args[0] in ("assembly-check", "assembly-plan", "adopt-preview", "adopt-role"):
+        if args and args[0] in ("assembly-check", "assembly-plan", "adopt-preview", "adopt-role", "sign-role"):
             from role_adopt import main as selection
             return selection(root, release, *args)
         if args[:1] == ["record-role"]:

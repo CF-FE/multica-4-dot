@@ -1,8 +1,50 @@
 """Reconcile signed-off artifacts independently of the original execution outcome."""
 from hashlib import sha256
+import subprocess
 from types import SimpleNamespace
 
 from .evidence import original_comment, attachment_metadata, bytes_for, require
+
+
+def continue_signed(proof, inspect, apply):
+    """Adapters must read the authoritative index and atomically reject a changed base."""
+    def checked(result):
+        require(result["issue_id"] == proof["issue_id"] and result["receipt"] == proof["owner_comment"]
+                and result["selections"] == proof["choice"]["selections"] and result["index_sha256"],
+                "different signed selection")
+        return result
+
+    plan = checked(inspect())
+    if plan["status"] == "already_applied":
+        return plan
+    require(plan["status"] == "preview", "unknown publication state")
+    try:
+        result = apply()
+    except (OSError, subprocess.SubprocessError, ValueError):
+        # A missing ACK may follow a committed rename. Never invoke apply a second time.
+        result = checked(inspect())
+        if result["status"] != "already_applied":
+            raise
+    require(checked(result)["status"] in ("applied", "already_applied")
+            and result["index_sha256"] == plan["index_sha256"], "publication differs from preview")
+    return result
+
+
+def derivative_review(workspace, issue, rows, runs, *, package, requester, reviewers, owner, pin):
+    """Verify the independent review's origin. Only the signed selection grants adoption."""
+    thread, row = pinned_comment(workspace, issue, rows, pin)
+    request = rows[pin["parent_id"]]
+    thread.in_scope = lambda c: c["parent_id"] == package
+    original_comment(thread, request["id"])
+    run, = [r for r in runs if r["id"] == pin["run_id"]]
+    actor = pin["author_id"]
+    require(request["author_type"] == "member" and request["author_id"] == requester
+            and pin["author_type"] == "agent" and actor in reviewers and actor != owner
+            and f"mention://agent/{actor})" in request["content"]
+            and run["agent_id"] == actor and run["trigger_comment_id"] == request["id"]
+            and run["status"] == "completed" and run["workspace_id"] == workspace
+            and run["issue_id"] == issue, "independent review not bound to original package")
+    return row
 
 
 def pinned_comment(workspace, issue, comments, pin):

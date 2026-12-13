@@ -54,11 +54,13 @@ def receipt(config, issue, choice, signed, confirmation):
     return index, count, slots
 
 
-def selected_audio(package, choice):
+def selected_audio(package, choice, *, reviewed=None):
     require(digest(package) == choice["review_package_sha256"], "review package differs")
     with ZipFile(io.BytesIO(package)) as archive:
         require(len(set(archive.namelist())) == len(archive.namelist()) and
                 sum(f.file_size for f in archive.infolist()) <= 128_000_000, "ambiguous or excessive package")
+        if reviewed is not None:
+            require(("cuts.json" in archive.namelist()) == reviewed, "cut plan and review must travel together")
         manifest = parse(archive.read("manifest.json"))
         rows = unique(manifest["items"], "slot")
         require(manifest["scope"] == "internal_listening_review_only", "not a review batch")
@@ -84,25 +86,41 @@ def validate_wav(data, selected):
         return pcm
 
 
-def verify_repair(pin, proof, key, original, package, candidate_pcm):
+def verify_repair(pin, proof, key, original, package, candidate_pcm, signed=None):
     """Only the reviewed deletion-only copy may enter the internal index. Keep the source held."""
+    if signed and "repair_review" in signed:
+        review = proof.get("repair_review")
+        require(review and review["id"] == signed["repair_review"] and review["author_type"] == "agent"
+                and review["author_id"] != proof["owner_id"], "missing independent repair review")
+        facts = proof.get("derivation")
+        require(facts and facts["result"] == "verified_derivation", "missing derivation")
+        pin = dict(facts, review=review, confirmation=signed["confirmation"])
     require(pin and proof.get("repair_review") == pin["review"] and proof["confirmation"] == pin["confirmation"]
             and proof["choice"]["selections"] == {key:pin["review_sha256"]} and key == pin["slot"]
             and digest(package) == pin["package_sha256"] and original["wav_sha256"] == pin["source_sha256"]
-            and original["disposition"] == "quality_hold" and original["integrity"]["status"] == "technical_hold",
+            and pin["source_sha256"] != pin["review_sha256"]
+            and ((original["disposition"] == "quality_hold" and original["integrity"]["status"] == "technical_hold")
+                 or (original["disposition"] != "quality_hold"
+                     and original["integrity"]["status"] in ("verified","awaiting_evidence"))),
             "source technical defect; require separate repair review")
     with ZipFile(io.BytesIO(package)) as archive:
         report = parse(archive.read("cuts.json"))
         source = validate_wav(archive.read("source/"+key+".wav"),
                               dict(sha256=pin["source_sha256"], frames=original["integrity"]["audio"]["frames"]))
-    require(report["source_sha256"] == pin["source_sha256"] and report["cuts"], "wrong repair source")
+    require(report["source_sha256"] == pin["source_sha256"] and report["cuts"]
+            and report.get("candidate_sha256",pin["review_sha256"]) == pin["review_sha256"]
+            and report.get("sample_rate_hz",24000) == 24000, "wrong repair source")
     retained = bytearray()
     cursor = 0
     for cut in report["cuts"]:
-        start, end = cut["start"], cut["end"]
+        if "start_frame" in cut:
+            require("start" not in cut and "end" not in cut, "ambiguous cut")
+            start, end = cut["start_frame"], cut["end_frame_exclusive"]
+        else:
+            start, end = cut["start"], cut["end"]
         require(type(start) is type(end) is int and cursor < start < end <= len(source)//2, "invalid cut range")
         retained.extend(source[2*cursor:2*start])
-        require(cut["join_frame"]*2 == len(retained), "cut join drift")
+        require(type(cut["join_frame"]) is int and cut["join_frame"]*2 == len(retained), "cut join drift")
         cursor = end
     retained.extend(source[2*cursor:])
     require(retained == candidate_pcm, "repair did not preserve the remaining samples")

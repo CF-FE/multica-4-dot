@@ -168,3 +168,68 @@ class AssemblyTest(TestCase):
         for key in ("job_id","registration_id","wav_sha256","request_sha256","run_id"):
             with self.assertRaises(ValueError):
                 selected_result(piece,{**original,key:"unrelated"})
+
+    def test_reviewed_cut_attestation_is_bound_to_source_copy_and_package(self):
+        buf=io.BytesIO()
+        with ZipFile(buf,"w") as z:
+            z.writestr("source/"+self.key+".wav",self.wav)
+            z.writestr("cuts.json",encode(dict(source_sha256=digest(self.wav),
+                cuts=[dict(start_frame=12,end_frame_exclusive=15,join_frame=12)])))
+        package=buf.getvalue()
+        facts=dict(result="verified_derivation",slot=self.key,review_sha256="candidate",
+                   package_sha256=digest(package),source_sha256=digest(self.wav))
+        source=dict(wav_sha256=digest(self.wav),disposition="quality_hold",
+                    integrity=dict(status="technical_hold",audio=dict(frames=4800)))
+        proof=dict(repair_review=dict(id="r",author_type="agent",author_id="reviewer"),
+                   owner_id="owner",choice=dict(selections={self.key:"candidate"}),
+                   confirmation=self.confirmation,derivation=facts)
+        signature=dict(repair_review="r",confirmation=self.confirmation)
+        def verify(data):
+            verify_repair(None,data,self.key,source,package,b"\x01\x02"*4797,signature)
+        verify(proof)
+        for key in facts:
+            with self.assertRaises(ValueError):
+                verify(dict(proof,derivation={**facts,key:"other"}))
+        for bad in (dict(id="other"),dict(author_id="owner"),dict(author_type="member")):
+            with self.assertRaises(ValueError):
+                verify(dict(proof,repair_review=dict(proof["repair_review"],**bad)))
+
+    def test_sign_to_apply_with_two_lost_acks_then_reentry(self):
+        import audio_cycle  # Configure the same shared import path as the installed entry.
+        import role_adopt as adapter
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        root=Path(self.enterContext(TemporaryDirectory())).resolve()
+        (root/"production").mkdir()
+        (root/"production/.lock").touch()
+        (root/"production/active").write_text("release")
+        (root/"audio-speed-bridge").mkdir()
+        (root/"audio-speed-bridge/audio-speed-bridge.json").write_bytes(
+            encode(dict(owner_id="lead",workspace_id="w",project_id="p")))
+        draft=encode(dict(test=True))
+        proof=dict(issue_id="i",handoff="parent",confirmation=self.confirmation,choice=self.scope,
+                   owner_attachment=None,owner_comment=self.confirmation,receipt_sha256=digest(draft))
+        saved=dict(proof,owner_attachment="file",owner_comment="receipt")
+        calls=[]
+        def post(command):
+            self.assertIn("--idempotency-key",command)
+            self.assertEqual(Path(command[command.index("--attachment")+1]).read_bytes(),draft)
+            calls.append("signed")
+            raise TimeoutError
+        def send(bridge,issue,action,payload,recheck):
+            if action=="adopt-role":
+                self.assertEqual(recheck(),"run")
+                calls.append("applied")
+                raise TimeoutError
+            return dict(status="already_applied" if "applied" in calls else "preview",issue_id="i",
+                        receipt=payload["proof"]["owner_comment"],selections=self.scope["selections"],index_sha256="index")
+        self.enterContext(patch.object(adapter,"checked_json",side_effect=post))
+        self.enterContext(patch.object(adapter,"submit",side_effect=send))
+        self.enterContext(patch.object(adapter,"Owner",return_value=Mock(run="run")))
+        self.enterContext(patch.object(adapter,"scopes",return_value=self.config))
+        self.enterContext(patch.object(adapter,"owner_evidence",side_effect=lambda *a:(saved if calls else proof,draft,b"pkg")))
+        for _ in range(2):
+            with patch("sys.stdin",SimpleNamespace(buffer=io.BytesIO(draft))),patch("sys.stdout",io.StringIO()) as out:
+                adapter.main(root,root/"release","sign-role","i")
+            self.assertEqual(parse(out.getvalue())["status"],"already_applied")
+        self.assertEqual(calls,["signed","applied"])
