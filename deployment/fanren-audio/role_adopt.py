@@ -85,6 +85,19 @@ def owner_evidence(config, issue, read, download=None, current=None):
                  owner_run=r["id"], handoff=trigger["id"], owner_attachment=meta["id"],
                  package_attachment=pkg["id"], choice=scope,
                  comment_hashes={row["id"]:digest(row["content"].encode()) for row in (choice,trigger,signed,pack_row)})
+    repair = p.get("reviewed_repair")
+    if repair and choice["id"] == repair["confirmation"]:
+        pin = repair["review"]
+        pinned_comment(ws, issue, rows, pin)
+        review_run, = [run for run in runs if run["id"] == pin["run_id"]]
+        request = rows[pin["parent_id"]]
+        note(request, COORDINATOR, "member")
+        require(request["parent_id"] == pack_row["id"] and pin["author_type"] == "agent"
+                and pin["author_id"] != owner and review_run["agent_id"] == pin["author_id"]
+                and review_run["trigger_comment_id"] == request["id"] and review_run["status"] == "completed"
+                and review_run["workspace_id"] == ws and review_run["issue_id"] == issue,
+                "repair review is not linked to the original package")
+        proof["repair_review"] = pin
     if download is None:
         return proof
     document = bytes_for(meta,download,1_000_000)

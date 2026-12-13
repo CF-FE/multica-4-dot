@@ -77,8 +77,35 @@ def validate_wav(data, selected):
     require(digest(data) == selected["sha256"], "WAV digest differs")
     with wave.open(io.BytesIO(data), "rb") as wav:
         require(wav.getparams()[:3] == (1,2,24000) and wav.getcomptype() == "NONE"
-                and type(selected["frames"]) is int and wav.getnframes() == selected["frames"] > 0
-                and len(wav.readframes(wav.getnframes()+1)) == selected["frames"]*2, "invalid audio format or frames")
+                and type(selected["frames"]) is int and wav.getnframes() == selected["frames"] > 0,
+                "invalid audio format or frames")
+        pcm = wav.readframes(wav.getnframes()+1)
+        require(len(pcm) == selected["frames"]*2, "incomplete PCM")
+        return pcm
+
+
+def verify_repair(pin, proof, key, original, package, candidate_pcm):
+    """Only the reviewed deletion-only copy may enter the internal index. Keep the source held."""
+    require(pin and proof.get("repair_review") == pin["review"] and proof["confirmation"] == pin["confirmation"]
+            and proof["choice"]["selections"] == {key:pin["review_sha256"]} and key == pin["slot"]
+            and digest(package) == pin["package_sha256"] and original["wav_sha256"] == pin["source_sha256"]
+            and original["disposition"] == "quality_hold" and original["integrity"]["status"] == "technical_hold",
+            "source technical defect; require separate repair review")
+    with ZipFile(io.BytesIO(package)) as archive:
+        report = parse(archive.read("cuts.json"))
+        source = validate_wav(archive.read("source/"+key+".wav"),
+                              dict(sha256=pin["source_sha256"], frames=original["integrity"]["audio"]["frames"]))
+    require(report["source_sha256"] == pin["source_sha256"] and report["cuts"], "wrong repair source")
+    retained = bytearray()
+    cursor = 0
+    for cut in report["cuts"]:
+        start, end = cut["start"], cut["end"]
+        require(type(start) is type(end) is int and cursor < start < end <= len(source)//2, "invalid cut range")
+        retained.extend(source[2*cursor:2*start])
+        require(cut["join_frame"]*2 == len(retained), "cut join drift")
+        cursor = end
+    retained.extend(source[2*cursor:])
+    require(retained == candidate_pcm, "repair did not preserve the remaining samples")
 
 
 def merge(index, added):

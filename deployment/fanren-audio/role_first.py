@@ -1,4 +1,4 @@
-"""Frozen per-role first takes. A ticket cannot select or change a voice, budget or text."""
+"""Frozen role takes. A ticket cannot select or change a voice, budget or text."""
 from hashlib import sha256
 import json
 from uuid import NAMESPACE_URL, uuid5
@@ -29,20 +29,63 @@ def check_grant(config, issue, note):
             "grant does not cover exactly the configured groups")
 
 
-def binding(config, issue, slot):
+def check_retake(config, issue, note):
+    profile = config["episodes"][issue]
+    retake = profile["retake"]
+    require(note["author_type"] == "member" and note["author_id"] == profile["grant"]["author_id"]
+            and note["id"] == retake["grant"]["id"] and note["revision"] == 1
+            and note["id"] > profile["grant"]["id"], "untrusted retake grant")
+    line, = [s for s in note["content"].splitlines() if s.startswith("FANREN-ROLE-RETAKE/1 ")]
+    voices = set()
+    for slot in retake["sources"]:
+        target = binding(config, issue, slot)
+        voices.add(f'{target["preset"]}/{target["seed"]}')
+    voice, = voices
+    expected = dict(workspace_id=config["workspace_id"], project_id=config["project_id"], issue_id=issue,
+                    owner_id=config["owner"], first_grant=profile["grant"]["id"], freeze_sha256=profile["freeze_sha256"],
+                    sources=retake["sources"], maximum_attempts_per_slot=1, automatic_topup=False, voice=voice)
+    require(line.split(" ", 1)[1] == json.dumps(expected, sort_keys=True, separators=(",", ":")),
+            "retake grant does not match the frozen sources")
+
+
+def binding(config, issue, slot, *, first=False):
     profile = config["episodes"][issue]
     role, = [k for k, g in profile["groups"].items() if slot in g["targets"]]
     group = profile["groups"][role]
     require(group["authorization"] == "first_once" and slot not in (group["first"], group["representative"]),
             "outside first-take scope")
     preset, seed = group["voice"].split("/")
+    registration = str(uuid5(NAMESPACE_URL, issue+"/role-first/"+profile["freeze_sha256"]+"/"+slot))
+    grant = profile["grant"]
+    retake = profile.get("retake")
+    if not first and retake and slot in retake["sources"]:
+        require(retake["sources"][slot]["registration_id"] == registration, "foreign first take")
+        grant = retake["grant"]
+        # A new Run, grant reissue or release must never reopen this one attempt.
+        registration = str(uuid5(NAMESPACE_URL, registration+"/retake/1"))
     return dict(issue_id=issue, workspace_id=config["workspace_id"], project_id=config["project_id"],
                 episode=profile["episode"], directory=profile["directory"], text_version=profile["version"],
                 source_sha256=profile["source_sha256"], freeze_sha256=profile["freeze_sha256"],
                 slot_id=slot, text_sha256=group["targets"][slot], character_id=role, preset=preset,
                 seed=int(seed), units=group["units"][slot], scope_id=group["scope_id"],
-                grant_id=profile["grant"]["id"], maximum_attempts=1,
-                registration_id=str(uuid5(NAMESPACE_URL, issue+"/role-first/"+profile["freeze_sha256"]+"/"+slot)))
+                grant_id=grant["id"], maximum_attempts=1, registration_id=registration)
+
+
+def verify_source(claim, source):
+    require(set(source) == {"registration_id", "wav_sha256", "request_sha256", "terminal_sha256"}
+            and all(claim[k] == v for k, v in source.items()) and claim["status"] == "complete"
+            and claim["job"]["actual_exit_code"] == claim["job"]["own_job_active_processes_after"] == 0
+            and claim["disposition"] == "quality_hold" and claim["integrity"]["status"] == "technical_hold",
+            "retake requires the exact completed, quarantined first take")
+
+
+def ready_for_take(profile, group, slot, item):
+    if "retake" in profile:
+        source = profile["retake"]["sources"].get(slot)
+        if not source or item["claim"]["status"] != "unclaimed":
+            return False
+        verify_source(item["first_claim"], source)
+    return ready_for_first(group, item)
 
 
 def ready_for_first(group, item):

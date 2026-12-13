@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from role_first import binding
 from role_reader import ROOT, file, check, read_base, measure
-from selection_plan import digest, encode, merge, parse, receipt, require, selected_audio, validate_wav
+from selection_plan import digest, encode, merge, parse, receipt, require, selected_audio, validate_wav, verify_repair
 
 
 def load(path, expected):
@@ -155,14 +155,21 @@ def prepare(config, issue, index, proof, document, package, stage):
                 and signed["voice"] == item["voice"] == voice
                 and signed["decision"] in ("internal_assembly_only","adopted_internal_only")
                 and signed.get("wav",signed.get("path")) == "review/"+key+".wav", "wrong approval, text or voice")
-        require(original.get("disposition") != "quality_hold" and original.get("integrity")
-                and original["integrity"]["status"] in ("verified","awaiting_evidence"),
-                "source technical defect; require separate repair review")
         raw = waves[key]
-        validate_wav(raw,signed)
+        pcm = validate_wav(raw,signed)
+        held = original.get("disposition") == "quality_hold"
+        if held:
+            verify_repair(p.get("reviewed_repair"), proof, key, original, package, pcm)
+        else:
+            require(original.get("integrity") and original["integrity"]["status"] in ("verified","awaiting_evidence"),
+                    "source technical defect; require separate repair review")
         dest = stage/"selected"/(key+".wav")
         with dest.open("xb") as stream:
             stream.write(raw)
+        if held:
+            from audio_integrity import check_audio
+            require(not check_audio(dest, expected_sha256=signed["sha256"])["audio"]["risks"],
+                    "repair still has technical defects")
         measurement = measure(dest,signed["sha256"],b["units"],p["detector"],minimum)
         require(measurement["status"] == "meets_minimum" and measurement["actual_ratio_bps"] == item["review_bps"],
                 "original approved pace changed")

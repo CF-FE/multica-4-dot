@@ -9,7 +9,7 @@ import wave
 from zipfile import ZipFile
 
 import win_assembly as win
-from selection_plan import digest, encode, merge, parse, receipt, require, selected_audio, validate_wav
+from selection_plan import digest, encode, merge, parse, receipt, require, selected_audio, validate_wav, verify_repair
 
 
 class AssemblyTest(TestCase):
@@ -71,6 +71,33 @@ class AssemblyTest(TestCase):
             z.writestr("review/"+self.key+".wav",self.wav)
         with self.assertRaises(ValueError):
             selected_audio(stream.getvalue(),dict(self.scope,review_package_sha256=digest(stream.getvalue())))
+
+    def test_separately_reviewed_copy_never_releases_the_source(self):
+        stream = io.BytesIO()
+        cut = dict(start=1200, end=1440, join_frame=1200)
+        with ZipFile(stream, "w") as z:
+            z.writestr("source/"+self.key+".wav", self.wav)
+            z.writestr("cuts.json", encode(dict(source_sha256=digest(self.wav), cuts=[cut])))
+        package = stream.getvalue()
+        source = dict(wav_sha256=digest(self.wav), disposition="quality_hold",
+                      integrity=dict(status="technical_hold", audio=dict(frames=4800)))
+        candidate = b"\x01\x02" * 4560
+        pin = dict(slot=self.key, source_sha256=digest(self.wav), review_sha256="reviewed",
+                   package_sha256=digest(package), confirmation=self.confirmation, review=dict(id="audit"))
+        proof = dict(repair_review=pin["review"], confirmation=self.confirmation,
+                     choice=dict(selections={self.key:"reviewed"}))
+        verify_repair(pin, proof, self.key, source, package, candidate)
+        self.assertEqual(source["disposition"], "quality_hold")
+        for change in (dict(repair_review=None), dict(confirmation="other"),
+                       dict(choice=dict(selections={self.key:"other"}))):
+            with self.assertRaises(ValueError):
+                verify_repair(pin, dict(proof, **change), self.key, source, package, candidate)
+        for wrong in (None, dict(pin, slot="other"), dict(pin, package_sha256="stale"),
+                      dict(pin, source_sha256="other")):
+            with self.assertRaises(ValueError):
+                verify_repair(wrong, proof, self.key, source, package, candidate)
+        with self.assertRaisesRegex(ValueError, "remaining samples"):
+            verify_repair(pin, proof, self.key, source, package, candidate[:-1]+b"x")
 
     def test_atomic_publish_recovery_and_original_tamper(self):
         temp = self.enterContext(TemporaryDirectory())

@@ -1,4 +1,4 @@
-"""Managed Mac entry. Bind an active owner Run to the approved first-take slot."""
+"""Managed Mac entry. Bind an active owner Run to the approved recording slot."""
 from datetime import datetime, timezone
 import fcntl
 from hashlib import sha256
@@ -13,7 +13,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from production_cycle.transport import checked_json
 from production_cycle.selection import pinned_comment
 from role_adapter import inspect, scopes
-from role_first import binding, check_grant, digest, require
+from role_first import binding, check_grant, check_retake, digest, require
 from role_package import command
 from role_window import open_window, verify_window, return_window
 
@@ -77,11 +77,15 @@ class Owner:
                 and not project.get("archived_at") and all(b["closed"] or
                 (b["via"] == "stage" and b["identifier"] in self.profile["stage_exceptions"])
                 for b in card["blocked_by"]), "project, stage or ownership changed")
-        pin = self.profile["grant"]
+        pin = self.profile.get("retake", self.profile)["grant"]
         notes = self.read("issue", "comment", "list", issue, "--since", "2026-12-13T06:30:00Z", "--full")
         rows = {c["id"]:c for c in notes}
         grant = pinned_comment(config["workspace_id"], issue, rows, pin)[1]
-        check_grant(config, issue, grant)
+        if "retake" in self.profile:
+            check_grant(config, issue, pinned_comment(config["workspace_id"], issue, rows, self.profile["grant"])[1])
+            check_retake(config, issue, grant)
+        else:
+            check_grant(config, issue, grant)
         require(not any(c["id"] > grant["id"] and (c.get("author_id") == grant["author_id"]
                         or "FANREN-ROLE-REVOKE/1" in c["content"].splitlines()) for c in notes),
                 "later member decision; reconcile scope")
@@ -107,6 +111,8 @@ class Owner:
     def take(self, slot):
         trigger, _ = self.controls()
         base = binding(self.config, self.issue, slot)
+        require(base["grant_id"] == self.profile.get("retake", self.profile)["grant"]["id"],
+                "slot outside active grant")
         coords = dict(base, owner_id=self.agent, run_id=self.run)
         window = open_window(self.read, self.post, coords)
         coords.update(window_id=window["id"])

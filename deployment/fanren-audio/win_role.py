@@ -9,7 +9,7 @@ from threading import Thread
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from role_first import binding, digest, ready_for_first, require
+from role_first import binding, digest, ready_for_take, require
 from role_reader import file, inspect
 from role_cast import submit
 
@@ -32,7 +32,7 @@ def receive():
 
 def main(issue):
     require(os.environ.get("SSH_CONNECTION") and not sys.stdin.isatty(), "managed SSH session required")
-    config = json.loads(file(HERE/"role_scopes.json", "f4646f5dca93d9345ec747dd9c8e37207c1a14eb964e3d2b75b09f94ec9016f7"))
+    config = json.loads(file(HERE/"role_scopes.json", "ed230543e2a963841a0849d03349d6eec444224b1d56bad42b47ebdce94bece4"))
     profile = config["episodes"][issue]
     task = receive()
     slot = task["slot_id"]
@@ -47,7 +47,7 @@ def main(issue):
         facts = observed["groups"][role]
         chosen = facts["edited"] or facts["raw"]
         reference = group.get("candidate", profile["selection"])
-        require(ready_for_first(group, facts["targets"][slot]) and chosen["status"] == "meets_minimum"
+        require(ready_for_take(profile, group, slot, facts["targets"][slot]) and chosen["status"] == "meets_minimum"
                 and chosen["artifact_sha256"] == reference["sha256"] and facts["voice"] == group["voice"]
                 and observed["policy_sha256"] == "46084c62a2dc3446a59ffdad695e700645de97541c0bc9133c77f36c93515a8c",
                 "native scope or current policy changed")

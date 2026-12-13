@@ -109,22 +109,30 @@ class Cast:
         require(self.turn is not None, "only a single whole native turn may be generated")
         self.turn = self.turn[1]
         self.folder = local(root / self.profile["directory"], root)
-        self.claim = local(self.folder / LEDGER / "claims" / slot, root)
-        self.output = local(self.folder / LEDGER / "native" / slot, root)
+        ledger = self.folder / LEDGER
+        grant = self.profile["grant"]["id"]
+        if self.binding["grant_id"] != grant:
+            from role_first import binding as freeze_slot
+            require(slot in self.profile.get("retake", {}).get("sources", {})
+                    and self.binding == freeze_slot(self.profiles, issue, slot), "invalid retake scope, slot or voice")
+            ledger = ledger / "retake-1"
+            grant = self.profile["retake"]["grant"]["id"]
+        self.claim = local(ledger / "claims" / slot, root)
+        self.output = local(ledger / "native" / slot, root)
         voice = self.group.get("candidate", self.group)["voice"]
         preset, seed = voice.split("/", 1)
         expected = {**{name: self.profile[name] for name in ("episode", "directory", "source_sha256", "freeze_sha256")},
                     **{name: self.profiles[name] for name in ("workspace_id", "project_id")},
                     "text_version": self.profile["version"], "text_sha256": self.group["targets"][slot],
                     "units": self.group["units"][slot], "preset": preset, "seed": int(seed), "maximum_attempts": 1,
-                    "grant_id": self.profile["grant"]["id"], "scope_id": self.group["scope_id"]}
+                    "grant_id": grant, "scope_id": self.group["scope_id"]}
         require(all(type(self.binding[field]) is type(value) and self.binding[field] == value
                     for field, value in expected.items()) and self.group["authorization"] == "first_once",
                 "claim disagrees with installed scope, slot or voice")
         require(all(uuid(self.binding[key]) for key in ("issue_id", "workspace_id", "project_id", "grant_id", "registration_id"))
                 and re.fullmatch(r"[0-9a-f]{64}", self.binding["scope_id"]), "invalid original role scope or registration")
         self.resume = self.claim / "resume"
-        if self.resume.exists():
+        if self.resume.exists() and ledger == self.folder / LEDGER:
             self.select_resume()
         self.bind_execution(binding)
 
@@ -451,8 +459,13 @@ if __name__ == "__main__":
     require(re.fullmatch(r"T[0-9]{3,}_000_[0-9]{3,}", slot), "invalid whole-turn worker slot")
     profiles = json.loads(local(ENTRY.with_name("role_scopes.json"), ROOT).read_bytes())
     folder = ROOT / profiles["episodes"][issue]["directory"]
-    claim_path = local(folder / LEDGER / "claims" / slot, ROOT)
-    if (claim_path/"resume").exists():
+    sys.path.insert(0, str(ENTRY.parent))
+    ledger = folder / LEDGER
+    retake = slot in profiles["episodes"][issue].get("retake", {}).get("sources", {})
+    if retake:
+        ledger = ledger / "retake-1"
+    claim_path = local(ledger / "claims" / slot, ROOT)
+    if not retake and (claim_path/"resume").exists():
         claim_path = local(claim_path/"resume", ROOT)
     ticket = json.loads(local(claim_path/"attempt.json", ROOT).read_bytes())["ticket"]
     require(ticket["slot_id"] == slot and ticket["issue_id"] == issue, "native worker claim coordinates changed")

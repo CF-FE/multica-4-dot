@@ -76,6 +76,33 @@ class RoleCastTests(unittest.TestCase):
         self.assertEqual(successor.claim, cast.claim)
         self.assertEqual(successor.submit(lambda: self.fail("must reconcile before any new ticket"))["status"], "reconcile")
 
+    def test_retake_preserves_original_and_reconciles_lost_ack(self):
+        from role_first import binding
+        profile = self.profiles["episodes"][uid(1)]
+        group = profile["groups"]["C139"]
+        group.update(first="first", representative="reference")
+        slot = self.binding["slot_id"]
+        first = binding(self.profiles, uid(1), slot)
+        original = self.cast(**first)
+        original.claim.mkdir(parents=True)
+        evidence = original.claim / "attempt.json"
+        evidence.write_bytes(b"first")
+        profile["retake"] = dict(grant=dict(id=uid(44)), sources={slot:dict(registration_id=first["registration_id"])})
+        second = binding(self.profiles, uid(1), slot)
+        cast = self.cast(**second)
+        self.assertNotEqual(cast.output, original.output)
+        self.assertNotEqual(cast.action_key(), original.action_key())
+        with self.assertRaises(ValueError):
+            self.cast(**dict(second, registration_id=first["registration_id"]))
+        calls = []
+        self.fake_profile(cast, calls, launch_failure=RuntimeError("lost acknowledgement"))
+        with self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            cast.submit(lambda: dict(self.ticket, **second))
+        replay = self.cast(**second, run_id=uid(71))
+        self.assertEqual(replay.submit(lambda: self.fail("must not take twice"))["status"], "reconcile")
+        self.assertEqual(evidence.read_bytes(), b"first")
+        self.assertEqual(calls.count("launch"), 1)
+
     def fake_profile(self, cast, calls, launch_failure=None):
         def acquire(_):
             calls.append("lock")

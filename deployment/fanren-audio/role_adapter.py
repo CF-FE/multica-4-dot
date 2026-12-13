@@ -20,7 +20,7 @@ CONFIG = HERE/"role_scopes.json"
 
 def scopes():
     raw = CONFIG.read_bytes()
-    require(sha256(raw).hexdigest() == "f4646f5dca93d9345ec747dd9c8e37207c1a14eb964e3d2b75b09f94ec9016f7", "role bindings changed")
+    require(sha256(raw).hexdigest() == "ed230543e2a963841a0849d03349d6eec444224b1d56bad42b47ebdce94bece4", "role bindings changed")
     value = json.loads(raw)
     require(value["schema"] == "fanren.role-scopes.v1", "unsupported scope format")
     return value
@@ -82,8 +82,10 @@ def native_evidence(root, cli, config, issue, profile):
                     "independent review required")
             validate_attestations(group, authority, review)
     if "grant" in profile:
-        from role_first import check_grant
+        from role_first import check_grant, check_retake
         check_grant(config, issue, thread(profile["grant"]))
+        if "retake" in profile:
+            check_retake(config, issue, thread(profile["retake"]["grant"]))
         require(card["assignee_id"] == config["owner"] and card["status_category"] not in ("closed","done","cancelled")
                 and all(r["closed"] or r["via"] == "stage" for r in card["blocked_by"]), "new blocker or owner changed")
     return [r["identifier"] for r in card.get("blocked_by", []) if not r["closed"]]
@@ -159,13 +161,16 @@ def group_result(issue, profile, role, live, blockers, config=None):
     for slot, item in live["targets"].items():
         plan.append(dict(group=role, slot_id=slot, voice_binding=voice, frozen_units=group["units"][slot]))
         if once:
-            from role_first import ready_for_first
-            if ready_for_first(group, item):
+            from role_first import ready_for_take
+            if ready_for_take(profile, group, slot, item):
                 ready.append(slot)
         elif item["native"] == "READY" and not item["occupied"] and item["unresolved"]:
             require(f"{item['preset']}/{item['seed']}" == group["voice"], "native voice differs")
             ready.append(slot)
-    if len(ready) != len(targets):
+    active_targets = set(targets)
+    if once and "retake" in profile:
+        active_targets.intersection_update(profile["retake"]["sources"])
+    if not ready or set(ready) != active_targets:
         reasons.append("native_gate_closed")
     if rep == binding["slot"]:
         version, adoption = binding["version"], binding["receipt"]["id"]
@@ -186,7 +191,7 @@ def group_result(issue, profile, role, live, blockers, config=None):
             row["continuation_scope"] = scope
         release.update(mode="approved_reference", scope=scope, maximum_attempts=1, authorization_status="approved",
                        reference_use="reference_only" if reference_only else "adopted",
-                       authority_ref=profile["grant"]["id"], owner_ref=binding["receipt"]["id"],
+                       authority_ref=profile.get("retake", profile)["grant"]["id"], owner_ref=binding["receipt"]["id"],
                        review=dict(reference=profile["feedback"]["id"], overall="accepted",
                                    artifact_sha256=selected["artifact_sha256"], version=version))
         if reference_only:

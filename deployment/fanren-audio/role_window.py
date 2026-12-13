@@ -222,7 +222,7 @@ def open_window(read, post, binding):
         start = now().replace(microsecond=0)
         document = dict(resource=RESOURCE, status="granted", starts_at=iso(start), ends_at=iso(start+WINDOW),
                         **{key: binding[key] for key in COORDS})
-        content = note("11-05 共享排程向当前负责人 Run 签发首次配音单槽窗。", document)
+        content = note("11-05 共享排程向当前负责人 Run 签发配音单槽窗。", document)
         ident = uuid(post(SCHEDULE, ROOT, content, operation("grant", binding)))
         return verify_window(read, dict(binding, window_id=ident))
 
@@ -249,7 +249,7 @@ def return_window(read, post, binding, result):
                         terminal_sha256=result["terminal_sha256"])
     else:
         require(status == "unclaimed", "cannot return a window while the original execution is uncertain")
-    content = note("11-05 共享排程归还本次首次配音单槽窗。", document)
+    content = note("11-05 共享排程归还本次配音单槽窗。", document)
     with claim_lock():
         grants, endings = read_windows(read, binding)
         original = grants.get(binding["window_id"])

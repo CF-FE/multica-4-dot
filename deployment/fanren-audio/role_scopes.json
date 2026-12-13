@@ -97,7 +97,52 @@
       },
       "stage_exceptions": [
         "CLOU-121"
-      ]
+      ],
+      "retake": {
+        "grant": {
+          "id": "01a26f02-285a-7265-9f26-51a853acb0f5",
+          "parent_id": "01a26efd-7bb1-712c-a8bf-b867da83f028",
+          "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+          "author_type": "member",
+          "run_id": null,
+          "sha256": "25baf9cac3012fbc6317df67885041a5518a83dfa743c8eeea28e231bf4cb104"
+        },
+        "sources": {
+          "T026_000_021": {
+            "registration_id": "cec08224-e96a-544e-a994-77ed24e360aa",
+            "request_sha256": "b58b026f9ca818186b8d36439e3b9c1329ad9ef6039f8514485f64645ce75392",
+            "terminal_sha256": "9ee2e543ee394a1b207b852bd43be75f6df95145c58ce75af9b00757cc128f4b",
+            "wav_sha256": "9de6bac47940e06aabb6f28ac71a3b7523c8b78d8a349593d41f037cd5498224"
+          },
+          "T030_000_068": {
+            "registration_id": "58ebcb64-fb8e-5c17-89a6-d6187c7530bb",
+            "request_sha256": "bb42258574c823178d6b9cb0824ec9fea51d3197ab9597f842817721026ddf53",
+            "terminal_sha256": "e195342ad082028357212016d6d7236ce6aa0eee17a406011f48d4762dbd3ab8",
+            "wav_sha256": "bd8a3a7bc37838a493e06b0d700ed9d14a5014f619c1e9a6d936b8215751c523"
+          },
+          "T033_000_052": {
+            "registration_id": "538d98e7-5641-58f5-b787-690b7736d498",
+            "request_sha256": "6cfbec8dd0105cca6ca4e47f0864adfb48d771e4441d570138b58ff3b48d9df6",
+            "terminal_sha256": "67f48f16c32edd4d42aa76f7a02781a4ba0cde9e2df0dff910034eff4279d92e",
+            "wav_sha256": "e149ee04bf1b645a11c8789969e8f11c1e65fae1c0ae72a3703f127079e077bd"
+          }
+        }
+      },
+      "reviewed_repair": {
+        "slot": "T030_000_068",
+        "confirmation": "01a26f96-d04d-7525-88fd-e26f18adab78",
+        "package_sha256": "17f7da71c8ec9f95ec4f5c4bbff4701d6c671367974274dda3c856dffc9b210a",
+        "source_sha256": "9f5bab3e304531b9c3df7dd39e75ddd6518b5f33678dd92d895230766e0e6d95",
+        "review_sha256": "eba5df591de6b5750d2f99e5dba9e1e087b21858cd439d2f24bab24d4798dc79",
+        "review": {
+          "id": "01a26f9d-0cfe-7dc5-a002-af9e79a96b2f",
+          "author_id": "57fee1c5-429c-4f28-86a6-1194def8b3bd",
+          "author_type": "agent",
+          "parent_id": "01a26f96-1fee-751d-9373-66de00d25e72",
+          "run_id": "01a26f96-2007-7a71-8aa5-72a79ba52ceb",
+          "sha256": "c90b058b09dc5722c13af1c5552112a145c831d8d31efb54fa9d702aa7157093"
+        }
+      }
     },
     "01a22d2f-8b1c-7d59-84fa-c09b81e2f8f5": {
       "directory": "clou123-1108",
@@ -220,7 +265,25 @@
       "stage_exceptions": [
         "CLOU-121",
         "CLOU-122"
-      ]
+      ],
+      "retake": {
+        "grant": {
+          "id": "01a26f02-2b96-7437-86ce-401bdbeb5060",
+          "parent_id": "01a26efd-1b5c-72bd-b3b5-2c59ccff47a2",
+          "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+          "author_type": "member",
+          "run_id": null,
+          "sha256": "94eca47ad9f24e8bc98604d693c353c15a1ae32a405fbc97a68b6ebce02a8fd5"
+        },
+        "sources": {
+          "T032_000_100": {
+            "registration_id": "673e07a7-996c-5aef-bf2e-8e80f4022a6d",
+            "request_sha256": "18b7d53c350045a1e2307bc6cdc3e6b112b6e7e038605f6ae8de40e72270b824",
+            "terminal_sha256": "4399c71e328cb49e3a7754a976d681e4891f894dabd152719d603daa775751ec",
+            "wav_sha256": "3fb69bd552343847932a8ba2cc7f422dac3bbd8e7090f7ab295a99da3e88379f"
+          }
+        }
+      }
     }
   }
 }

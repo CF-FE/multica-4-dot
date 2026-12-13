@@ -5,7 +5,7 @@ from copy import deepcopy
 
 import audio_cycle  # Set up the shared production_cycle import path for standalone discovery.
 import role_adapter
-from role_first import binding, ready_for_first, check_grant
+from role_first import binding, ready_for_first, ready_for_take, check_grant
 from role_record import record
 
 
@@ -42,6 +42,37 @@ class TestFirst(TestCase):
         for marker in ('{}', '{}\nFANREN-ROLE-FIRST/1 {}'):
             with self.assertRaises(ValueError):
                 check_grant(self.config, self.issue, dict(pin, revision=1,content='FANREN-ROLE-FIRST/1 '+marker))
+
+    def test_only_four_held_sources_can_advance_once(self):
+        seen = {}
+        for issue, profile in self.config["episodes"].items():
+            for role, group in profile["groups"].items():
+                for slot in group["targets"]:
+                    original = binding(self.config, issue, slot, first=True)
+                    new = binding(self.config, issue, slot)
+                    source = profile["retake"]["sources"].get(slot)
+                    if not source:
+                        self.assertEqual(original, new)
+                        self.assertFalse(ready_for_take(profile, group, slot, self.item))
+                        continue
+                    seen[slot] = new["seed"]
+                    self.assertEqual(source["registration_id"], original["registration_id"])
+                    self.assertNotEqual(original["registration_id"], new["registration_id"])
+                    self.assertEqual(new, dict(original, registration_id=new["registration_id"],
+                                               grant_id=profile["retake"]["grant"]["id"]))
+                    old = dict(source, status="complete", disposition="quality_hold",
+                               job=dict(actual_exit_code=0, own_job_active_processes_after=0),
+                               integrity=dict(status="technical_hold"))
+                    item = dict(self.item, first_claim=old)
+                    self.assertTrue(ready_for_take(profile, group, slot, item))
+                    for change in [dict(occupied=True), dict(unresolved=False),
+                                   *(dict(claim=dict(status=s)) for s in ("reconcile", "complete", "before_model"))]:
+                        self.assertFalse(ready_for_take(profile, group, slot, dict(item, **change)))
+                    for key in (*source, "status", "disposition"):
+                        with self.assertRaises(ValueError):
+                            ready_for_take(profile, group, slot, dict(item, first_claim={**old, key:"changed"}))
+        self.assertEqual(seen, {"T026_000_021":960901,"T030_000_068":960901,
+                                "T033_000_052":960901,"T032_000_100":960903})
 
     @patch("role_record.fcntl.flock")
     @patch("role_record.inspect")

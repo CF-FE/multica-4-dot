@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"010ccb6f4b883b9d7afe7263eb98f43190f4b586bd8914348f03f5026a584a3f\n"
+PREVIOUS = b"9763c5428bc243bef927363da7d97454464c5b50c51747ba43e4f2c4b27707ae\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 # Release identity includes path order. Keep the legacy bootstrap subset separate.
 SHARED = (

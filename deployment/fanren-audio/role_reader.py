@@ -148,8 +148,13 @@ def inspect(issue, profile, config):
             targets[slot] = dict(native=row["state"], preset=row.get("preset"), seed=row.get("seed"),
                                  occupied=slot in pieces, unresolved=slot in gaps)
             if group["authorization"] == "first_once":
-                from role_first import binding as freeze_slot
+                from role_first import binding as freeze_slot, verify_source
                 from role_cast import observe
+                previous = profile.get("retake", {}).get("sources", {}).get(slot)
+                if previous:
+                    first = observe(freeze_slot(config, issue, slot, first=True))
+                    verify_source(first, previous)
+                    targets[slot]["first_claim"] = first
                 claim = observe(freeze_slot(config, issue, slot))
                 if slot in pieces:
                     claim = selected_result(pieces[slot],claim)
