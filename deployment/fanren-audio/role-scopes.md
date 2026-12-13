@@ -14,7 +14,7 @@ root="$HOME/.config/decision-service/fanren-cover"
 
 - `adopted_existing` 表示这份 WAV 已限定内部采用，停止该源的重复修复、送听及续录。历史 pending、not_met 继续保留。原音和派生件各有摘要。遇到后继、待送、证据缺失、更新索引或版本冲突，沿原登记核账；禁止由旧退件自动再生产。
 - `groups` 显示角色范围摘要、选定声线、代表句、原生逐槽状态、待核条件和与原生范围取交集后的结果。整体试听反馈只标 `overall_ok`。未具备同版逐字证据时一律保留文本估算，目标与原专项分开判断。
-- 当前三个组均为 `first_once`。组授权只覆盖冻结的 16 槽。121 暂缓，免除的依赖仅限这批配音。整篇验收、既有选版和对外发布权限不变。旧续录回调继续拦截 16 槽和 3 个代表槽。
+- 当前三个组均为 `first_once`。组授权只覆盖冻结的 16 槽，首录额度均已使用。121 暂缓，免除的依赖仅限这批配音。整篇验收、既有选版和对外发布权限不变。旧续录回调继续拦截 16 槽和 3 个代表槽。
 
 ## 按角色绑定
 
@@ -79,7 +79,7 @@ py=../decision-service/.venv/bin/python
 "$py" -IB deployment/fanren-audio/install_guard.py verify
 ```
 
-回退先停新并确认在途及两处待送为零，保留原卡回件、采用目录和旧认领。使用 `install.py restore-previous` 恢复相邻发行，用 audit 读回。旧版不能读取新选版，回退后须维持停录，不自动恢复旧单。不要撤销原桥保护或改写 Win 原目录。Skill 如需回退，按回退前最新修订逐件还原原附件，遇并发改动先合并。Win 无常驻启动器，Mac 版本选择对应目录。428bf449 有子进程身份核对故障，回退到该版只允许对账。
+回退先停新并确认在途及两处待送为零，保留原卡回件、采用目录和旧认领。核对 [共享安装器](../production_cycle/install.py) 的 `PREVIOUS` 和宿主保留包。用 `"$py" -IB deployment/production_cycle/install.py restore-previous` 恢复相邻发行，再用 `"$py" -IB deployment/production_cycle/install.py audit` 读回活动摘要。回退后维持停录，复核当前选版及回执兼容性，不自动恢复旧单。不要撤销原桥保护或改写 Win 原目录。Skill 如需回退，按回退前最新修订逐件还原原附件，遇并发改动先合并。Win 无常驻启动器，Mac 版本选择对应目录。428bf449 有子进程身份核对故障，回退到该版只允许对账。
 
 下列为放行前的历史基线。Mac 发行 `8c77d2c52882bc3f76c7bfa80f052a42345b8e49c6324144eb4115bb9b275d54`，Win 读取器 `1d057b34dd0f32d2c29f859dd06e0a43389cea1ab3ea2851abf8b483f6b3ebe0`，qwen-tts-skill 修订 38。
 

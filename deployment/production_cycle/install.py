@@ -12,23 +12,46 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-CORE_V1 = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
-         "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
-         "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
 PREVIOUS = b"010ccb6f4b883b9d7afe7263eb98f43190f4b586bd8914348f03f5026a584a3f\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
-SHARED = ("engine.py", "transport.py", "fanren.py", "history.py", "evidence.py", "handoff_trace.py", "outcome.py")
-FILES = CORE_V1 + tuple("production_cycle/"+n for n in SHARED[2:])
-SHARED += ("pause_repair.py",)
-FILES += ("production_cycle/pause_repair.py", "fanren-audio/pause_preview.py",
-                          "fanren-audio/repair_review.py", "fanren-audio/dispatch_guard.py")
-FILES += ("production_cycle/selection.py", "fanren-audio/role_adapter.py", "fanren-audio/role_package.py",
-          "fanren-audio/role_reader.py", "fanren-audio/role_scopes.json")
-FILES += tuple("fanren-audio/"+n for n in ("role_first.py", "role_record.py", "role_window.py",
-                                           "win_role.py", "role_cast.py"))
-FILES += ("production_cycle/audio_integrity.py", "fanren-audio/role_adopt.py",
-          "fanren-audio/win_assembly.py", "fanren-audio/selection_plan.py")
-PREVIOUS_FILES = FILES
+# Release identity includes path order. Keep the legacy bootstrap subset separate.
+SHARED = (
+    "engine.py", "transport.py", "fanren.py", "history.py", "evidence.py",
+    "handoff_trace.py", "outcome.py", "pause_repair.py",
+)
+FILES = (
+    "production_cycle/engine.py",
+    "production_cycle/entry.py",
+    "production_cycle/transport.py",
+    "fanren-audio/audio_cycle.py",
+    "fanren-cover/cover_cycle.py",
+    "fanren-cover/cycle.py",
+    "fanren-cover/assets.py",
+    "fanren-audio/pace_gate.py",
+    "production_cycle/fanren.py",
+    "production_cycle/history.py",
+    "production_cycle/evidence.py",
+    "production_cycle/handoff_trace.py",
+    "production_cycle/outcome.py",
+    "production_cycle/pause_repair.py",
+    "fanren-audio/pause_preview.py",
+    "fanren-audio/repair_review.py",
+    "fanren-audio/dispatch_guard.py",
+    "production_cycle/selection.py",
+    "fanren-audio/role_adapter.py",
+    "fanren-audio/role_package.py",
+    "fanren-audio/role_reader.py",
+    "fanren-audio/role_scopes.json",
+    "fanren-audio/role_first.py",
+    "fanren-audio/role_record.py",
+    "fanren-audio/role_window.py",
+    "fanren-audio/win_role.py",
+    "fanren-audio/role_cast.py",
+    "production_cycle/audio_integrity.py",
+    "fanren-audio/role_adopt.py",
+    "fanren-audio/win_assembly.py",
+    "fanren-audio/selection_plan.py",
+)
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
@@ -73,6 +96,14 @@ def put(path, body, mode=0o600):
         check(read(path) == body, "readback failed")
     finally:
         Path(temp).unlink(missing_ok=True)
+
+
+def release_id(items):
+    digest = sha256()
+    for name, content in items:
+        digest.update(name.encode())
+        digest.update(sha256(content).digest())
+    return digest.hexdigest()
 
 
 def launcher(name, original):
@@ -166,7 +197,7 @@ def deploy(root, action):
         files = {n: read(HERE.parent/n) for n in FILES}
         for n in PACE_FILES:
             files["fanren-audio/pace/"+n] = read(PACE/n)
-        revision = sha256(b"".join(n.encode()+sha256(v).digest() for n,v in files.items())).hexdigest()
+        revision = release_id(files.items())
         release = base/revision
         active = base/"active"
         if stage and not active.exists():
@@ -180,9 +211,9 @@ def deploy(root, action):
             action = "restore-previous"
         if current == PREVIOUS or action == "restore-previous":
             previous = base/PREVIOUS.decode().strip()
-            names = PREVIOUS_FILES + tuple("fanren-audio/pace/"+n for n in PACE_FILES)
-            digest = sha256(b"".join(n.encode()+sha256(read(previous/n)).digest() for n in names))
-            check(digest.hexdigest() == previous.name, "previous release changed")
+            # This adjacent release has the same ordered manifest, including pace files.
+            digest = release_id((name, read(previous/name)) for name in files)
+            check(digest == previous.name, "previous release changed")
         for n,v in files.items():
             p = release/n
             if stage and not p.exists() and current != target:

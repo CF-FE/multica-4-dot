@@ -1,8 +1,6 @@
 """No network or tickets. The production plans are immutable fixtures, approvals below are synthetic."""
 import json
 from copy import deepcopy
-from hashlib import sha256
-from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 

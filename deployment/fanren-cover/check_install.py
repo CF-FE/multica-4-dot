@@ -4,7 +4,6 @@ import json
 import sqlite3
 import tempfile
 import sys
-from hashlib import sha256
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import install

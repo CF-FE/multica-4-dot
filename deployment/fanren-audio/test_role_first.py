@@ -1,10 +1,9 @@
 """Exercise the real eligibility join separately from Win execution and the schedule."""
-import json
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 from copy import deepcopy
 
-import audio_cycle
+import audio_cycle  # Set up the shared production_cycle import path for standalone discovery.
 import role_adapter
 from role_first import binding, ready_for_first, check_grant
 from role_record import record
@@ -50,7 +49,6 @@ class TestFirst(TestCase):
     def test_only_unclaimed_slot_can_reach_take(self, cls, inspect, lock):
         inspect.return_value = dict(status="adopted_existing", groups=[dict(
             targets={self.slot:self.item, "prior":{"claim":{"status":"complete"}}}, eligible_slot_ids=[self.slot])])
-        from unittest.mock import MagicMock
         root = MagicMock()
         record(root,"revision",self.issue)
         cls.return_value.take.assert_called_once_with(self.slot)

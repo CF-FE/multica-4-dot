@@ -1,8 +1,8 @@
 # 凡人封面返修接续
 
-> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。下文单独安装步骤保留作原始部署记录。业务停新、核账和执行端约束继续有效。
+> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。单独安装器只用于迁移前环境。业务停新、核账和执行端约束继续有效。
 
-[工程卡 CLOU-165](http://10.207.56.3:3000/cloud-work/issues/CLOU-165) 属于原 fanren-work 项目。沿原登记器、视觉设计师和独立质量岗工作。视频接入列为 TODO，当前不启用。详见[岗位入口和原件格式](skill-section.md)。
+[工程卡 CLOU-165](http://10.207.56.3:3000/cloud-work/issues/CLOU-165) 属于原 fanren-work 项目。沿原登记器、视觉设计师和独立质量岗工作。视频接入列为 TODO，当前不启用。详见[岗位入口和原件格式](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-yanyi-storytelling/references/15-series-cover-consistency.md#同一封面按已批准额度接续)。
 
 ## 执行与授权
 
@@ -18,19 +18,14 @@ Mac 原入口为 `~/.config/decision-service/fanren-cover/run`，新命令为同
 
 原登记与结果仍由 source.sqlite3 和原服务维护。cover/slots.sqlite3 只保存交办与领用防重记录。创建时以 SQLite 写事务锁住前序、轮次和授权范围。同一来源重开只核账；发送前预留可重新核权并接回，进入发送后丢回包要先找同一条真实派发。无法确认外部写入时禁止换键重发。领用后丢应答不再给第二份额度。原设计师在同一触发下可用原交件和完全相同的清单补 finish。设计师停新后仍可交已有产物。不得清账恢复。
 
-先在原 Mac 上执行 install.py stop-new，核所有未结派发和在途 Run，交齐回程。保留额度和音频原账，排空后才可执行 rollback 恢复原启动器及原登记器。回退前核查已登记的新封面链，如仍依赖新后继能力，保留兼容程序仅停新。Skill 回退按当前修订仅撤本次段落。原修订附件备份在宿主 cover/skill-22.before.md。不要用旧版音频安装器直接覆盖共享启动器。
+在原 Mac 用 `deployment/fanren-cover/install.py stop-new` 停止新派发，核所有未结派发和在途 Run，交齐回程。保留额度和音频原账。若新封面链仍依赖当前后继能力，仅停新。共享入口按[统一回退步骤](../production_cycle/README.md#发布和回退)操作。Skill 原修订附件备份在宿主 `cover/skill-22.before.md`。
 
 ## 验收与复跑
 
-在 multica-4-dot 仓库根目录，使用原 Mac 环境。stage 仅供初始化关闭状态，enable 执行安装并核摘要。部署前确认无登记器在途和待送。启用后用 verify 和两个真实岗位各自的 probe 复核。验收命令不触发制图。
+在原 Mac 的 multica-4-dot 仓库根目录先跑[共享发布检查](../production_cycle/README.md#发布和回退)，再用临时目录演练封面独立安装器。部署前确认无登记器在途和待送。启用后查封面状态，由两个真实岗位分别执行 probe。验收命令不触发制图。
 
 ```sh
-python3 -B -m unittest discover -s deployment/fanren-cover
-../decision-service/.venv/bin/python -I -B deployment/fanren-cover/registrar/check.py
 ../decision-service/.venv/bin/python -I -B deployment/fanren-cover/check_install.py
-../decision-service/.venv/bin/python -I -B deployment/fanren-cover/install.py verify
-../decision-service/.venv/bin/python -I -B deployment/fanren-audio/check_registrar.py
-../decision-service/.venv/bin/python -I -B deployment/fanren-audio/replay_cycle.py
 ~/.config/decision-service/fanren-cover/cover-cycle status
 ```
 

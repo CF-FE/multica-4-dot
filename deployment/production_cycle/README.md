@@ -8,8 +8,8 @@
 
 负责人和执行者仍用 mac-work 的原命令。原登记器成功处理 record、pilot-observe、pilot-flush 或带 --registration-id 的 flush 后，按本机登记快照的工作区、项目、自然样本及场景选择一个适配器。未知登记、视频和范围外事件跳过。接续诊断进 stderr，原登记命令的输出和退出码保留。没有新增轮询或发送方。
 
-- 音频沿 audio-cycle after、renew、resume、inspect。重录前先查历史，再试停顿修复，见[原件验证和听核](../fanren-audio/README.md#停顿修复与自动转听)。沿用原卡原槽的有效票、负责人演绎调整、原 GPU0 窗、Mac 锁和 Windows 认领。原 Job、回程和 WAV 独审按[音频指引](../fanren-audio/skill-section.md)办理。
-- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](../fanren-cover/skill-section.md)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
+- 音频沿 audio-cycle after、renew、resume、inspect。重录前先查历史，再试停顿修复，见[原件验证和听核](../fanren-audio/README.md#停顿修复与自动转听)。沿用原卡原槽的有效票、负责人演绎调整、原 GPU0 窗、Mac 锁和 Windows 认领。原 Job、回程和 WAV 独审按[音频指引](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)办理。
+- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-yanyi-storytelling/references/15-series-cover-consistency.md#同一封面按已批准额度接续)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
 - 登记成功但接续失败，先在原 Run 读原号、原线程、未结账及回执。原入口 after 仅在核明原受理情况后恢复。已有提交标记或发送状态不明时禁止改号重派。停新后保留原已领任务的交件与对账。迁移不改变采用、装配、发布或付费权限。
 
 ## 为什么保留两个执行端
@@ -27,38 +27,21 @@
 
 ## 发布和回退
 
-本轮音频角色绑定的相邻回退版本为 fb6e5e8b。按[角色发布与回退步骤](../fanren-audio/role-scopes.md)部署 Win 只读端，保留受管回调。
+音频、封面和登记器共用一个版本指针。按[现行发布与回退步骤](../fanren-audio/role-scopes.md#发布回退与证据)核对两端、暂存和切换。不要单独回退某个入口或移除 Mac 受管回调。首次迁移的旧版本和原启动器见[历史记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/production_cycle/README.md#2026-12-12-历史迁移)。
 
-### 2026-12-12 历史迁移
-
-当时的迁移基线为共享发行 36d11d99、登记器 22b3b6c5 和签报模块 7847b564。首次迁移使用旧启动器 33d01a3f。以下从本仓根目录执行。先在项目查两条原卡和在途 Run、原票窗、原 Job 和已领用件。stage 校验受保护文件、保存原入口并安装兼容包装，首次保持 legacy。每次调用只读取一次版本。部署锁只串行化发布，业务防重由原执行端承担。
+切换前从本仓根目录运行隔离检查，另核原卡、在途 Run、票窗、Job、认领及两处待送。未确认受理的操作沿原号核账。
 
 ```sh
 py=../decision-service/.venv/bin/python
-root=$HOME/.config/decision-service/fanren-cover
 "$py" -B -m unittest discover -s deployment/production_cycle
 "$py" -B -m unittest discover -s deployment/fanren-audio
 "$py" -B -m unittest discover -s deployment/fanren-cover
-"$py" -I -B deployment/fanren-audio/check_registrar.py
-"$py" -I -B deployment/fanren-cover/registrar/check.py
-"$py" -I -B deployment/fanren-audio/replay_cycle.py
-"$py" -I -B deployment/production_cycle/rehearse.py
-"$py" -I -B deployment/production_cycle/install.py stage
-"$py" -I -B deployment/production_cycle/install.py audit
-"$root/run" pending
-"$py" -IB deployment/production_cycle/replay_pause.py --staged
-# Mac 桥仍指向 36d11d99 时安装兼容校验，核实无在途后再切换
-"$py" -IB deployment/fanren-audio/install_guard.py install
-"$py" -IB deployment/fanren-audio/install_guard.py verify
-"$py" -I -B deployment/production_cycle/install.py enable
-"$py" -I -B deployment/production_cycle/install.py verify
-"$root/cover-cycle" status
-"$root/audio-cycle" --help
+"$py" -IB deployment/fanren-audio/check_registrar.py
+"$py" -IB deployment/fanren-cover/registrar/check.py
+"$py" -IB deployment/fanren-audio/replay_cycle.py
 ```
 
-任一待送未回执时先查原账。enable 原子替换 production/active。已有进程继续用已加载版本，下一次沿原 CLI 读新版本。发行文件按内容摘要保存。安装器遇到不同的已启用版本会拒绝覆盖，维护时保留对应版源码以便核账和回退。
-
-若需切回，先核原受理与两处待送。必要时按各业务指引停新并保留回程。用同一版源码执行 `"$py" -I -B deployment/production_cycle/install.py rollback`，升级宿主用 audit 核 active 为 36d11d99 开头的原完整摘要，随后执行 `"$py" -IB deployment/fanren-audio/install_guard.py rollback` 恢复 Mac 桥回调，核原卡、待送和认领。旧版没有停顿修复检查，交回前先核清已送听的副本。仅无上一发行的首次安装实验环境回到 legacy。rollback 只换代码，旧流程仍会按原授权运行。不要单独回退音频或封面安装器，不删除账、备份、旧包或修改登记。若切换中断，核 active 和三个文件后复用同版 stage 或 rollback。
+`stage` 校验受保护文件并保留原入口，首次安装保持 `legacy`。`enable` 原子替换 `production/active`，已有进程继续用已加载版本。部署锁只串行化发布，业务防重由原执行端承担。若切换中断，先核活动指针、三个入口和原账，保留旧包及备份。
 
 ## 验收记录
 

@@ -1,8 +1,8 @@
 # 凡人音频版本接续
 
-> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。下文单独安装步骤保留作原始部署记录。业务停新、核账和执行端约束继续有效。
+> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。单独安装器只用于迁移前环境。业务停新、核账和执行端约束继续有效。
 
-[工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用[接续说明](skill-section.md)，线上入口为 qwen-tts-skill 的 references/v2-audio-continuation.md。
+[工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用 qwen-tts-skill 的[接续说明](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)。
 
 ## 角色首录与采用
 
@@ -10,9 +10,7 @@
 
 ## 业务边界
 
-2026-12-13 起，正式选版和角色续制范围先查[原登记与角色核对](role-scopes.md)。122、123 按角色授权 16 个空槽各首录一次。旧续录入口继续拦截，实际领取以原窗和 Win 单槽账为准。
-
-11-07 冻结 v1 的正式内部装配按[装配校验与原件回放](assembly/README.md)读取。旧工具只复核其历史范围，预装配不计正式采用，录制和额度入口不变。
+122、123 的 16 槽首录额度已使用，旧续录入口继续拦截。11-07 冻结 v1 的[历史五件装配](assembly/README.md)仅用于回放当时的 45 件索引。预装配不计正式采用。
 
 一次接入对应一个原卡、台本、整槽和可信声线。首批为 CLOU-122 的 11-07 P005 Ryan 和 CLOU-125 的 11-10 P028 Dylan。每一槽同时支持原项目受信单次私批和常设语速续额。前者按正式回执逐项验真，后者要求同版原执行、独审实测、冻结标准及当前直接结果均符合[原决定](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a23669-358e-7726-bc06-67fbfa90ab4c)。缺冻结测速基准时只接受已核验的历史原件。卡号、角色、台本、原声线和本机声线来源受保护，任务输入只承载批准内的演绎调整。新能力、换声、改词或超额不得借用旧授权。121 的原票和 123 的关闭态保持原样。
 
@@ -22,27 +20,22 @@ Mac 原来源账对同一失败件查重，Win 依项目、卡、工作单元、
 
 ## 发布与撤回
 
-1. 读取原卡、待发账、负责人在途和 GPU0 原窗。禁止用空账替代。release/manifest.json 按宿主列出原文件与投影 SHA-256。在隔离副本中按各自目录执行 patch -p1，分别应用 registrar.patch、mac.patch、win.patch。三者使用各自原基线。common/audio_managed_profiles.py 供两端执行桥共用，登记器读取同一宿主执行桥的目录。Win 另配 audio_managed_voice.py 和受保护的 audio-managed-cast-profiles.json。不得复制运行令牌或将业务卡输入用作模块路径。
-2. 保留同卷回退件，经原受管签发通道安装兼容文件，逐项核验文件摘要和 ACL。在 Mac 原 Python 下执行 install_owner.py install 再 verify。入口最后原子替换，保留 run.before-clou164。核对 Skill 原 ID、修订、附件差异与挂载。复验 pending、mac profiles、mac probe 和历史 mac check，确认无新增领用。
-3. 首次放行前将 common 的两份目录增量置于对应启用脚本旁，逐端审核脚本及原配置哈希，Win 脚本必须经原签发并传入已核签名件摘要。Win Enable 在前，Mac enable 在后。目录时间是资格下界，实际生效以双端读回为准。再次比对临界登记和在途。已有新批准只沿原卡交原负责人。
-4. 回退先在 Mac 停新（enable_clou164_audio_profiles.py stop-new），再在 Win 用已签 enable-clou164-audio-profiles.ps1 的 StopNew。核原窗、原认领、Job 和回程，保留已提交动作的核账能力。排空后才可用 install_owner.py rollback 还原原 launcher，并按发布逆序从受保护备份恢复原配置和程序。若恢复 Skill，按当前 revision 只移除本次新增段落。停新后重启须重新核边界，禁止把历史件纳入新批次。
+当前发布与回退见[角色接续手册](role-scopes.md#发布回退与证据)。CLOU-164 原配置停新时，先在 Mac 执行 `enable_clou164_audio_profiles.py stop-new`，再在 Win 使用已签名的 `enable-clou164-audio-profiles.ps1` 的 `StopNew`。核原窗、认领、Job 和回程，保留已提交动作的核账能力。停新后重新启用须复核边界。
+
+[首次部署记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/fanren-audio/README.md#发布与撤回)与 [原桥摘要](release/manifest.json) 供复核补丁、签名和权限。共享引擎已接管的宿主禁止单独覆盖启动器。
 
 ## 复验
 
-从 multica-4-dot 根目录运行，使用本机原安装的登记器依赖。重放使用临时 SQLite、模拟批准与 HTTP 证据、真实出票和认领代码，不访问模型或生产写入。
+先跑[共享发布检查](../production_cycle/README.md#发布和回退)，其中音频重放使用临时 SQLite、模拟批准与 HTTP 证据、真实出票和认领代码。以下为音频专项检查，从 multica-4-dot 根目录运行。
 
 ```sh
-../decision-service/.venv/bin/python -B -m unittest discover -s deployment/fanren-audio
 node --test deployment/dsh-ops/review-workspace.test.cjs
-../decision-service/.venv/bin/python -I -B deployment/fanren-audio/install_owner.py verify
-../decision-service/.venv/bin/python -I -B deployment/fanren-audio/check_registrar.py
-../decision-service/.venv/bin/python -I -B deployment/fanren-audio/replay_cycle.py
 python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py "$HOME/.config/decision-service/fanren-cover/audio-speed-bridge"
 ```
 
 隔离验收覆盖三次连续换版、无实窗等待、撤权、错误版本/声线/归属、抢占、回执丢失后查原账、关闭后只读恢复。实卡须另查原登记、原生触发、生产窗、认领、Job、WAV、具名独审、结果读回和后续去重。不可为凑三次实绩而额外录音。
 
-## 本轮生产留档
+## CLOU-164 首次部署留档
 
 | 组件 | 已核 SHA-256 前缀或版本 |
 | --- | --- |
@@ -109,7 +102,7 @@ python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py 
 - recheck 只返回结果。自动 after、renew、未执行的受管语速 resume 以及专用决策恢复遇到 listening_required 时，按命中登记号复用一次 listen 交接。保留原生唤醒，先核原听核回件和在途；既有唤醒已经失效时只查原卡恢复，不重开生产。已认领或未知的原动作优先对账。逐笔私批和其他缺陷仍按原范围办理。
 - 仅整段同源链均 below_minimum 才进入原授权与额度流程。实测通过只转听核，判定字数来自冻结稿。实际发音、截词、声线、相邻对白、接缝和采用需另验。
 - 生产发布从相邻 fanren-work/scripts 取 dialogue_pace.py、audio_pace.py 和 audio_pace_policy.py 随版本冻结。每次读 mac-work 的 fanren-work/workflows/pace/project-policy.json，核对与 Win pace-v1 发布值一致后再放行生产。策略版本变更需同步两地。执行新写前检查本轮策略摘要。旧门槛只用于核验历史判定。
-- 回退时先停本范围新生产，查所有未决原号和执行账，停用同号恢复入口，核清在途和两处待送。production_cycle/install.py restore-previous 可恢复原 173e226a 引擎，恢复脚本备份在 decision-recovery-v1/recover_decision.pre-pace.py。旧版缺少本次拦截，恢复新写前须逐件人工重测，不得自动恢复旧唤醒或还原旧数据库。
+- 同号恢复入口的历史备份为 `decision-recovery-v1/recover_decision.pre-pace.py`，缺少重测拦截。保留旧账，禁止自动恢复旧唤醒。
 
 CLOU-125 的只读复测 Run 01a264bc-ad19-76ac-8b47-8986373a2f47 从 eb6515e9-6c85-5dc2-8074-0f50d591d18e 返回 listening_required，命中 8294fa9e-a603-5c9d-a2e7-70e61167beb4。两份原音分别为 180000 帧（68.3404%）和 162960 帧（75.4865%）。当前项目下限 75%，目标仍为 95%–105%。实卡只读复测与隔离续录拦截分开验收，不在生产用真续录试错。
 
@@ -163,4 +156,4 @@ root=$HOME/.config/decision-service/fanren-cover
 
 ### 执行桥与回退
 
-Mac 受管回调仍先核原票及有效授权，再核当前发行、工作区、项目、登记、槽、调度评论、当前 Run 和策略摘要。仅执行阶段持有的临时文件锁有效，进程退出后遗留文件不能继续使用。该检查防误调，不替代宿主的账号和目录权限。原始查票、Win 核账和非受管专票不改。遇未经过预检的受管桥直调时使用原 `audio-cycle resume`，先核原派发状态。保留原 SHA 钉住的 R5 启动器和桥主体，变化仅在 Mac 的 audio_speed_slots.py 回调。升级前先核在途和真实认领。回退先停新增、清点待听，切回 36d11d99 后才恢复旧回调。不得清空原账或意图记录。
+Mac 受管回调仍先核原票及有效授权，再核当前发行、工作区、项目、登记、槽、调度评论、当前 Run 和策略摘要。仅执行阶段持有的临时文件锁有效，进程退出后遗留文件不能继续使用。该检查防误调，不替代宿主的账号和目录权限。原始查票、Win 核账和非受管专票不改。遇未经过预检的受管桥直调时使用原 `audio-cycle resume`，先核原派发状态。保留原 SHA 钉住的 R5 启动器和桥主体，变化仅在 Mac 的 audio_speed_slots.py 回调。升级前先核在途和真实认领。回退时清点待听并保留受管回调。不得清空原账或意图记录。

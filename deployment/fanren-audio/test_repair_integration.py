@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
 import io
-import json
 import shutil
 import sys
 import unittest

@@ -3,7 +3,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
-from cycle import Slots, check_permission, require, next_version
+from cycle import Slots, check_permission, next_version
 
 
 def uid(n):
