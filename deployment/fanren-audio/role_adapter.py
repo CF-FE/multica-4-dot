@@ -20,7 +20,7 @@ CONFIG = HERE/"role_scopes.json"
 
 def scopes():
     raw = CONFIG.read_bytes()
-    require(sha256(raw).hexdigest() == "dc7cafb1d58c8b1e28a10529f166a18937c77507408a70d45d7d65826a1bf440", "role bindings changed")
+    require(sha256(raw).hexdigest() == "f4646f5dca93d9345ec747dd9c8e37207c1a14eb964e3d2b75b09f94ec9016f7", "role bindings changed")
     value = json.loads(raw)
     require(value["schema"] == "fanren.role-scopes.v1", "unsupported scope format")
     return value
@@ -81,6 +81,11 @@ def native_evidence(root, cli, config, issue, profile):
             require(review["author_type"] == "agent" and review["author_id"] != config["owner"],
                     "independent review required")
             validate_attestations(group, authority, review)
+    if "grant" in profile:
+        from role_first import check_grant
+        check_grant(config, issue, thread(profile["grant"]))
+        require(card["assignee_id"] == config["owner"] and card["status_category"] not in ("closed","done","cancelled")
+                and all(r["closed"] or r["via"] == "stage" for r in card["blocked_by"]), "new blocker or owner changed")
     return [r["identifier"] for r in card.get("blocked_by", []) if not r["closed"]]
 
 
@@ -108,7 +113,7 @@ def validate_site(site, config, issue, binding):
             "voice binding differs")
 
 
-def group_result(issue, profile, role, live, blockers):
+def group_result(issue, profile, role, live, blockers, config=None):
     """Never expand native rights. All parameters come from the host's immutable binding."""
     # The registrar can have a historical audio_pace module in sys.modules.
     pace = HERE/"pace/audio_pace.py"
@@ -136,22 +141,28 @@ def group_result(issue, profile, role, live, blockers):
     plan = [dict(group=role, slot_id=rep, frozen_units=raw["frozen_units"],
                  representative_candidate=True, voice_binding=sid_voice)]
     reasons = []
-    if not chosen:
+    once = group["authorization"] == "first_once"
+    reference_only = once and "candidate" in group
+    if not chosen and not reference_only:
         reasons.append("candidate_not_adopted")
     if sid_voice != voice:
         reasons.append("voice_parameters_differ")
-    if "candidate" in group and raw["effective_frames"] > group["candidate"]["maximum_frames"]:
+    if not reference_only and "candidate" in group and raw["effective_frames"] > group["candidate"]["maximum_frames"]:
         reasons.append("special_target_not_met")
     if selected["status"] != "meets_minimum":
         reasons.append("below_current_minimum")
     if group["authorization"] == "prepare_only":
         reasons.append("recording_on_hold")
-    if blockers:
+    if blockers and (not once or set(blockers) - set(profile["stage_exceptions"])):
         reasons.append("stage_dependency")
     ready = []
     for slot, item in live["targets"].items():
         plan.append(dict(group=role, slot_id=slot, voice_binding=voice, frozen_units=group["units"][slot]))
-        if item["native"] == "READY" and not item["occupied"] and item["unresolved"]:
+        if once:
+            from role_first import ready_for_first
+            if ready_for_first(group, item):
+                ready.append(slot)
+        elif item["native"] == "READY" and not item["occupied"] and item["unresolved"]:
             require(f"{item['preset']}/{item['seed']}" == group["voice"], "native voice differs")
             ready.append(slot)
     if len(ready) != len(targets):
@@ -166,7 +177,23 @@ def group_result(issue, profile, role, live, blockers):
     release = dict(first_slot_id=first, slot_id=rep, target_slot_ids=list(targets), voice_binding=voice,
                    version=version, raw_sha256=raw["artifact_sha256"],
                    artifact_sha256=selected["artifact_sha256"], adoption_ref=adoption)
-    if "approval" in group:
+    if once:
+        require(config and group["scope_id"] == scope_id and profile["grant"]["id"] != profile["feedback"]["id"]
+                and (reference_only or chosen and adoption), "first authorization drift")
+        scope = dict(issue_id=issue, project_id=config["project_id"], owner_id=config["owner"],
+                     text_version=profile["version"], scene="audio.continuation-contract")
+        for row in plan:
+            row["continuation_scope"] = scope
+        release.update(mode="approved_reference", scope=scope, maximum_attempts=1, authorization_status="approved",
+                       reference_use="reference_only" if reference_only else "adopted",
+                       authority_ref=profile["grant"]["id"], owner_ref=binding["receipt"]["id"],
+                       review=dict(reference=profile["feedback"]["id"], overall="accepted",
+                                   artifact_sha256=selected["artifact_sha256"], version=version))
+        if reference_only:
+            release["reference_ref"] = group["review"]["id"]
+            receipt.update(reference_version=version, reference_sha256=selected["artifact_sha256"],
+                           reference_ref=release["reference_ref"])
+    elif "approval" in group:
         require(group["scope_id"] == scope_id and group["authorization"] in ("prepare_only", "reviewed")
                 and group["approval"]["id"] != profile["feedback"]["id"] and chosen and adoption,
                 "unmatched group evidence")
@@ -186,7 +213,7 @@ def group_result(issue, profile, role, live, blockers):
     decision = rules.eligible_slots(plan, ready, {role:first}, {rep:receipt}, representatives={role:rep},
                               standard=raw["standard"], representative_releases={role:release})
     gate = decision["groups"][role]
-    if gate["status"] not in ("representative_pass", "edited_representative_pass"):
+    if gate["status"] not in ("representative_pass", "edited_representative_pass", "approved_reference_pass"):
         reasons.append(gate["status"])
     eligible = [] if set(reasons) - {"native_gate_closed"} else decision["eligible_slot_ids"]
     return dict(scope_id=scope_id, role=role, first=first, representative=rep, voice=voice,
@@ -195,7 +222,7 @@ def group_result(issue, profile, role, live, blockers):
                 speed_bps=selected["actual_ratio_bps"], count_basis=selected["count_basis"],
                 human_feedback="overall_ok", review_comment=group["review"]["id"],
                 representative_gate=gate, holds=reasons, targets=live["targets"],
-                eligible_slot_ids=eligible, recording_authorized=False)
+                eligible_slot_ids=eligible, recording_authorized=once and bool(eligible))
 
 
 def inspect(root, cli, config, issue):
@@ -222,17 +249,19 @@ def inspect(root, cli, config, issue):
     source = observed["groups"][binding["role"]]
     decision = reconcile(binding, dict(observed, raw_sha256=source["raw"]["artifact_sha256"],
                                         artifact_sha256=source["edited"]["artifact_sha256"], adopted=source["adopted"]))
-    groups = [group_result(issue, profile, role, facts, blockers) for role, facts in observed["groups"].items()]
+    groups = [group_result(issue, profile, role, facts, blockers, config) for role, facts in observed["groups"].items()]
     slots = [key for group in groups for key in group["targets"]]
     require(len(set(slots)) == len(slots), "overlapping role scopes")
     if historical["pending"] or successor:
         decision["status"] = "reconcile"
         for group in groups:
             group["eligible_slot_ids"] = []
+            group["recording_authorized"] = False
             group["holds"].append("reconcile_registration")
     return dict(decision, issue=issue, original_result=historical["result"], successor=successor,
                 pending=historical["pending"], blocked_by=blockers, groups=groups, reader=package()[0],
-                feedback=profile["feedback"]["id"], recording_authorized=False)
+                assembly_count=observed["assembly_count"], assembly_gaps=observed["assembly_gaps"],
+                feedback=profile["feedback"]["id"], recording_authorized=any(g["recording_authorized"] for g in groups))
 
 
 def selected(host, registration):

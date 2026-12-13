@@ -1,0 +1,64 @@
+"""Exercise the real eligibility join separately from Win execution and the schedule."""
+import json
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from copy import deepcopy
+
+import audio_cycle
+import role_adapter
+from role_first import binding, ready_for_first, check_grant
+from role_record import record
+
+
+class TestFirst(TestCase):
+    def setUp(self):
+        self.config = role_adapter.scopes()
+        self.issue, self.profile = next(iter(self.config["episodes"].items()))
+        self.slot = next(iter(self.profile["groups"]["C139"]["targets"]))
+        self.group = self.profile["groups"]["C139"]
+        self.item = dict(native="AWAITING_FIRST_ADOPTION", preset="Ryan", seed=960901, occupied=False,
+                         unresolved=True, claim={"status":"unclaimed"})
+
+    def test_old_reference_or_unknown_never_claims(self):
+        for iid, p in self.config["episodes"].items():
+            for group in p["groups"].values():
+                for slot in (group["representative"], group["first"]):
+                    with self.assertRaises(ValueError):
+                        binding(self.config, iid, slot)
+        self.assertTrue(ready_for_first(self.group, self.item))
+        for field, value in (("occupied",True), ("unresolved",False), ("native","READY"),
+                             ("seed",960903), ("claim",dict(status="reconcile")), ("claim",dict(status="complete"))):
+            self.assertFalse(ready_for_first(self.group, dict(self.item, **{field:value})))
+
+    def test_freeze_identifier_and_single_budget(self):
+        claims = [binding(self.config, i, s) for i, p in self.config["episodes"].items()
+                  for g in p["groups"].values() for s in g["targets"]]
+        self.assertEqual(len({c["registration_id"] for c in claims}), 16)
+        self.assertTrue(all(c["maximum_attempts"] == 1 for c in claims))
+        self.assertEqual([c["seed"] for c in claims if c["slot_id"].startswith("T032_")], [960903])
+        self.assertEqual(claims[0], binding(deepcopy(self.config),self.issue,self.slot))
+
+    def test_reject_grant_for_another_group(self):
+        pin = self.profile["grant"]
+        for marker in ('{}', '{}\nFANREN-ROLE-FIRST/1 {}'):
+            with self.assertRaises(ValueError):
+                check_grant(self.config, self.issue, dict(pin, revision=1,content='FANREN-ROLE-FIRST/1 '+marker))
+
+    @patch("role_record.fcntl.flock")
+    @patch("role_record.inspect")
+    @patch("role_record.Owner")
+    def test_only_unclaimed_slot_can_reach_take(self, cls, inspect, lock):
+        inspect.return_value = dict(status="adopted_existing", groups=[dict(
+            targets={self.slot:self.item, "prior":{"claim":{"status":"complete"}}}, eligible_slot_ids=[self.slot])])
+        from unittest.mock import MagicMock
+        root = MagicMock()
+        record(root,"revision",self.issue)
+        cls.return_value.take.assert_called_once_with(self.slot)
+        cls.return_value.take.reset_mock()
+        with self.assertRaises(ValueError):
+            record(root,"revision",self.issue,"prior")
+        self.item["claim"]["status"]="reconcile"
+        with self.assertRaises(ValueError):
+            record(root,"revision",self.issue)
+        cls.return_value.take.assert_not_called()
+

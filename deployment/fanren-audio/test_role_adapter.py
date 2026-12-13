@@ -19,6 +19,7 @@ class RoleScopeTests(TestCase):
         self.reg = self.binding["registration_id"]
         self.role = self.binding["role"]
         self.group = self.profile["groups"][self.role]
+        self.group["authorization"] = "prepare_only"
         self.host = Mock(issue=self.issue)
         self.host.site.unit_id = self.binding["unit_id"]
 

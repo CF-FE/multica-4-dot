@@ -1,0 +1,165 @@
+"""Bind an owner-signed selection and the original review package to the active assembly."""
+import base64
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+from tempfile import TemporaryDirectory
+
+from production_cycle.evidence import attachment_metadata, bytes_for, native_id
+from production_cycle.selection import pinned_comment
+from production_cycle.transport import checked_json
+from role_adapter import scopes
+from role_package import command
+from role_record import COORDINATOR, Owner
+from selection_plan import digest, encode, parse, receipt, require, selected_audio
+
+MARK = "FANREN-ROLE-SELECTION/1 "
+
+
+def owner_evidence(config, issue, read, download=None, current=None):
+    """Discover from the enrolled thread. Inputs cannot nominate another card, actor or file."""
+    ws, owner = config["workspace_id"], config["owner"]
+    p = config["episodes"][issue]
+    member = p["feedback"]["author_id"]
+    card = read("issue","get",issue)
+    project = read("project","get",config["project_id"])
+    require(card["workspace_id"] == project["workspace_id"] == ws and card["id"] == issue
+            and card["project_id"] == project["id"] == config["project_id"]
+            and project["lead_id"] == card["assignee_id"] == owner
+            and not project.get("archived_at") and not card.get("archived_at")
+            and card["status_category"] == "in_progress", "project, card or owner changed")
+    notes = read("issue","comment","list",issue,"--thread",p["grant"]["id"],"--full")
+    rows = {r["id"]:r for r in notes}
+    require(len(rows) == len(notes), "ambiguous thread")
+    pinned_comment(ws,issue,rows,p["grant"])
+    def note(r, actor, kind="agent"):
+        pin = dict(id=r["id"], parent_id=native_id(r["parent_id"]), author_id=actor, author_type=kind,
+                   run_id=r.get("source_task_id"), sha256=digest(r["content"].encode()))
+        return pinned_comment(ws, issue, rows, pin)[0]
+
+    candidates = [r for r in notes if r["author_id"] == member and r["id"] > p["grant"]["id"]
+                  and any(s.startswith(MARK) for s in r["content"].splitlines())]
+    require(candidates, "no signed member selection")
+    choice = max(candidates, key=lambda r:r["id"])
+    note(choice, member, "member")
+    line, = [s for s in choice["content"].splitlines() if s.startswith(MARK)]
+    scope = parse(line[len(MARK):])
+    later = read("issue","comment","list",issue,"--since",choice["created_at"],"--full")
+    require(not any(r["id"] > choice["id"] and (r["author_id"] == member
+                    or "FANREN-ROLE-REVOKE/1" in r["content"].splitlines()) for r in later),
+            "later member decision; reconcile")
+    triggers = [r for r in notes if r["parent_id"] == choice["id"] and r["author_id"] == COORDINATOR]
+    records = [(t,r,a) for t in triggers for r in notes if r["parent_id"] == t["id"]
+               and r["author_id"] == owner for a in r.get("attachments",[])
+               if a.get("content_type") == "application/json" and not a["filename"].startswith("audio-index")]
+    (trigger, signed, info), = records
+    note(trigger, COORDINATOR, "member")
+    meta = attachment_metadata(note(signed, owner), signed, info["id"], "application/json")
+    runs = read("issue","runs",issue)
+    r, = [run for run in runs if run["id"] == signed["source_task_id"]]
+    require(r["trigger_comment_id"] == trigger["id"] and r["agent_id"] == owner
+            and r["workspace_id"] == ws and r["issue_id"] == issue
+            and (r["status"] == "completed" or (current and current == r["id"] and r["status"] == "running")),
+            "receipt not linked to an owner Run")
+    if current:
+        live, = [run for run in read("issue","runs",issue,"--active") if run["agent_id"] == owner]
+        require(live["id"] == current and live["status"] == "running" and live["issue_id"] == issue
+                and live["workspace_id"] == ws, "not the active owner Run")
+        if current != r["id"]:
+            handoff = rows[live["trigger_comment_id"]]
+            note(handoff, COORDINATOR, "member")
+            require(handoff["parent_id"] == signed["id"] and "adopt-role" in handoff["content"]
+                    and signed["id"] in handoff["content"], "release must follow the signed receipt")
+
+    # Only a package from the enrolled member, in the same thread, preceding the approval.
+    packages = [(r,a) for r in notes if r["author_id"] == member and r["id"] < choice["id"]
+                and scope["review_package_sha256"] in r["content"] for a in r.get("attachments",[])
+                if a["content_type"] == "application/zip"]
+    (pack_row, pack_info), = packages
+    pkg = attachment_metadata(note(pack_row, member, "member"),pack_row,pack_info["id"],"application/zip")
+    proof = dict(issue_id=issue, owner_id=owner, confirmation=choice["id"], owner_comment=signed["id"],
+                 owner_run=r["id"], handoff=trigger["id"], owner_attachment=meta["id"],
+                 package_attachment=pkg["id"], choice=scope,
+                 comment_hashes={row["id"]:digest(row["content"].encode()) for row in (choice,trigger,signed,pack_row)})
+    if download is None:
+        return proof
+    document = bytes_for(meta,download,1_000_000)
+    signed_data = parse(document)
+    receipt(config,issue,scope,signed_data,choice["id"])
+    proof["receipt_sha256"] = digest(document)
+    if "attachment" in signed_data:
+        require(signed_data["attachment"] == pkg["id"], "different review attachment")
+    package = bytes_for(pkg,download,32_000_000,expected_sha256=scope["review_package_sha256"])
+    selected_audio(package,scope)
+    return proof, document, package
+
+
+def submit(bridge, issue, mode, payload, recheck):
+    cmd = command(bridge,issue,assembly=mode)
+    env = {k:v for k,v in os.environ.items() if not k.upper().startswith("MULTICA_")}
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=env) as proc:
+        try:
+            proc.stdin.write(json.dumps(payload, separators=(",",":")).encode()+b"\n")
+            proc.stdin.flush()
+            require(select.select([proc.stdout], [], [], 140)[0], "Win preflight timeout; read original index")
+            line = proc.stdout.readline(32768)
+            require(line.endswith(b"\n"), "assembly unavailable; reconcile original")
+            response = parse(line)
+            if "nonce" in response:
+                require(mode == "adopt-role" and re.fullmatch("[0-9a-f]{64}",response["nonce"])
+                        and digest(encode(payload["proof"])) == response["proof_sha256"], "challenge rejected")
+                run = recheck()
+                data,_ = proc.communicate(json.dumps(dict(response, run_id=run)).encode()+b"\n",timeout=150)
+                response = parse(data)
+            else:
+                require(not proc.communicate(timeout=90)[0], "multiple responses")
+            require(proc.returncode == 0 and response["issue_id"] == issue, "unconfirmed assembly write")
+            return response
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+            raise
+
+
+def main(root, release, mode, issue):
+    config = scopes()
+    profile = config["episodes"][issue]
+    cli = os.environ.get("MULTICA_CLI_PATH") or "multica"
+    bridge = parse((root/"audio-speed-bridge/audio-speed-bridge.json").read_bytes())
+    require(bridge["owner_id"] == config["owner"] and all(bridge[k] == config[k]
+            for k in ("workspace_id","project_id")), "wrong host")
+    def read(*args):
+        return checked_json([cli,"--workspace-id",config["workspace_id"],*args,"--output","json"])
+    def download(identifier):
+        with TemporaryDirectory() as tmp:
+            meta = checked_json([cli,"--workspace-id",config["workspace_id"],"attachment","download",
+                                 identifier,"-o",tmp], timeout=90)
+            path, = Path(tmp).resolve().iterdir()
+            require(meta["id"] == identifier and path.resolve() == path and path.is_file()
+                    and path.stat().st_size <= 32_000_000, "invalid attachment")
+            return path.read_bytes()
+    if mode in ("assembly-check","assembly-plan"):
+        result = subprocess.run(command(bridge,issue,assembly=mode),capture_output=True,timeout=150,check=True)
+        value = parse(result.stdout)
+        require(value["issue_id"] == issue and value["freeze_sha256"] == profile["freeze_sha256"], "index changed")
+        print(json.dumps(value,ensure_ascii=False,indent=2))
+        return
+    require(mode in ("adopt-preview","adopt-role"), "invalid selection mode")
+    run = Owner(root,release,issue).run if mode == "adopt-role" else None
+    with (root/"production/.lock").open("rb") as lock:
+        fcntl.flock(lock,fcntl.LOCK_SH | fcntl.LOCK_NB)
+        proof,document,package = owner_evidence(config,issue,read,download,run)
+        def recheck():
+            require((root/"production/active").read_text().strip() == release.name
+                    and owner_evidence(config,issue,read,current=run) == {k:v for k,v in proof.items() if k!="receipt_sha256"}, "authority changed before commit")
+            return run
+        payload = dict(proof=proof, document=base64.b64encode(document).decode(),
+                       package=base64.b64encode(package).decode())
+        response = submit(bridge,issue,mode,payload,recheck)
+        require(response["receipt"] == proof["owner_comment"] and
+                response["selections"] == proof["choice"]["selections"], "unconfirmed selection")
+        print(json.dumps(response, ensure_ascii=False))

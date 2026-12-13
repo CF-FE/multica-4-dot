@@ -32,7 +32,7 @@ def check(path, expected, command):
     return json.loads(proc.stdout)
 
 
-def read_index(folder, profile):
+def read_base(folder, profile):
     binding = profile["selection"]
     if "assembly" in binding:
         index = check(folder/binding["assembly"], binding["assembly_sha256"], "assembly-plan")["audio_index"]
@@ -43,6 +43,7 @@ def read_index(folder, profile):
         prefix = path.parent.name.rsplit("-", 1)[0]+"-"
         require(not any(v.is_dir() and v.name.removeprefix(prefix).isdigit() and
                         int(v.name.removeprefix(prefix)) > latest and (v/"audio-index.json").exists()
+                        and not (v/"role-selection.json").is_file()
                         for v in folder.glob(prefix+"*")), "newer assembly index; reconcile")
         index = json.loads(file(path, binding["index_sha256"]))
         location = path.parent/binding["receipt_file"]
@@ -59,6 +60,11 @@ def read_index(folder, profile):
                 and receipt["wav_sha256"] == binding["sha256"]
                 and receipt["source_sha256"] == binding["raw_sha256"], "selection receipt mismatch")
     return index
+
+
+def read_index(folder, profile):
+    from win_assembly import current
+    return current(folder, profile, read_base(folder, profile))[0]
 
 
 def original(binding, profile, piece, issue):
@@ -96,7 +102,21 @@ def measure(path, digest, units, detector, minimum, verified=None):
     return measurement
 
 
-def inspect(issue, profile):
+def selected_result(item, claim):
+    """Keep raw quality evidence separate from the signed, possibly edited, take."""
+    choice = item["adoption"]
+    require(claim["status"] == "complete" and claim["job_id"] == item["api_action"]
+            and item["request_sha256"] == claim["request_sha256"] and item["run_id"] == claim["run_id"]
+            and choice["registration_id"] == claim["registration_id"]
+            and choice["source_sha256"] == claim["wav_sha256"] and choice["scope"] == "internal_assembly_only",
+            "selection does not match original claim")
+    return dict(claim, source_disposition=claim["disposition"], disposition="adopted_internal",
+                selection=dict(sha256=item["sha256"], path=item["path"], frames=item["frames"],
+                               receipt=choice["owner_comment"], confirmation=choice["confirmation"],
+                               scope=choice["scope"]))
+
+
+def inspect(issue, profile, config):
     folder = ROOT/profile["directory"]
     native = check(folder/"tools/continue_episode.py", profile["native_sha256"], "check")
     require(not native["model_loaded"] and not native["wav_written"], "unexpected native action")
@@ -127,6 +147,13 @@ def inspect(issue, profile):
                     "target role or text changed")
             targets[slot] = dict(native=row["state"], preset=row.get("preset"), seed=row.get("seed"),
                                  occupied=slot in pieces, unresolved=slot in gaps)
+            if group["authorization"] == "first_once":
+                from role_first import binding as freeze_slot
+                from role_cast import observe
+                claim = observe(freeze_slot(config, issue, slot))
+                if slot in pieces:
+                    claim = selected_result(pieces[slot],claim)
+                targets[slot]["claim"] = claim
         sid = group["representative"]
         rep = pieces[sid]
         require(native["cast"][sid[1:4]]["character_id"] == role and group["first"] in pieces
@@ -151,6 +178,7 @@ def inspect(issue, profile):
         derived = measure(selected, selected_hash, units, profile["detector"], minimum) if raw != selected else None
         groups[role] = dict(targets=targets, adopted=rep["sha256"], voice=voice, raw=measurement, edited=derived)
     return dict(issue_id=issue, freeze_sha256=profile["freeze_sha256"], groups=groups, source_job=pid,
+                assembly_count=len(pieces), assembly_gaps=sorted(gaps),
                 policy_sha256=sha256(policy).hexdigest(), receipt_sha256=binding["receipt_sha256"],
                 model_loaded=False, wav_written=False)
 
@@ -159,4 +187,4 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE))
     key, = sys.argv[1:]
     config = json.loads(file(HERE/"role_scopes.json"))
-    print(json.dumps(inspect(key, config["episodes"][key]), ensure_ascii=True))
+    print(json.dumps(inspect(key, config["episodes"][key], config), ensure_ascii=True))

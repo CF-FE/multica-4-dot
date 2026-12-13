@@ -1,0 +1,100 @@
+"""Strict receipt normalization and additive internal audio-index planning. No I/O."""
+from hashlib import sha256
+import io
+import json
+from uuid import UUID
+import wave
+from zipfile import ZipFile
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def encode(value):
+    return (json.dumps(value, ensure_ascii=False, indent=2)+"\n").encode()
+
+
+def unique(rows, key):
+    result = {row[key]:row for row in rows}
+    require(len(result) == len(rows), "ambiguous selection")
+    return result
+
+
+def parse(data):
+    def fields(pairs):
+        require(len(dict(pairs)) == len(pairs), "duplicate field")
+        return dict(pairs)
+    return json.loads(data, object_pairs_hook=fields)
+
+
+def receipt(config, issue, choice, signed, confirmation):
+    profile = config["episodes"][issue]
+    require(choice["scope"] == "internal_assembly_only" and choice["project_id"] == config["project_id"]
+            and choice["workspace_id"] == config["workspace_id"] and choice["issue_id"] == issue
+            and signed["confirmation"] == confirmation and str(UUID(confirmation)) == confirmation, "foreign selection")
+    if "selection" in signed:
+        require(signed["selection"] == choice and signed["agent"] == config["owner"]
+                and signed["freeze"] == profile["freeze_sha256"], "wrong owner or selection")
+        rows = signed["items"]
+        index, count, total = (signed[k] for k in ("formal_index","formal_count","signed_count"))
+    else:
+        require(all(signed[k] == v for k,v in choice.items()) and signed["owner_id"] == config["owner"]
+                and signed["episode"] == profile["episode"]+" "+profile["version"], "receipt scope mismatch")
+        rows = signed["receipts"]
+        index, count, total = (signed[k] for k in ("base_index_sha256","indexed","signed"))
+    slots = unique(rows, "slot")
+    require(slots and {k:v["sha256"] for k,v in slots.items()} == choice["selections"]
+            and type(count) is int and type(total) is int and total == count+len(slots), "receipt coverage differs")
+    return index, count, slots
+
+
+def selected_audio(package, choice):
+    require(digest(package) == choice["review_package_sha256"], "review package differs")
+    with ZipFile(io.BytesIO(package)) as archive:
+        require(len(set(archive.namelist())) == len(archive.namelist()) and
+                sum(f.file_size for f in archive.infolist()) <= 128_000_000, "ambiguous or excessive package")
+        manifest = parse(archive.read("manifest.json"))
+        rows = unique(manifest["items"], "slot")
+        require(manifest["scope"] == "internal_listening_review_only", "not a review batch")
+        result = {}
+        for key, expected in choice["selections"].items():
+            item = rows[key]
+            require(item["review_sha256"] == expected and not item.get("hold")
+                    and item["status"] not in ("technical_hold","below_floor"), "quarantined or different take")
+            raw = archive.read("review/"+key+".wav")
+            require(digest(raw) == expected, "wrong review WAV")
+            result[key] = raw
+        return result, rows
+
+
+def validate_wav(data, selected):
+    require(digest(data) == selected["sha256"], "WAV digest differs")
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        require(wav.getparams()[:3] == (1,2,24000) and wav.getcomptype() == "NONE"
+                and type(selected["frames"]) is int and wav.getnframes() == selected["frames"] > 0
+                and len(wav.readframes(wav.getnframes()+1)) == selected["frames"]*2, "invalid audio format or frames")
+
+
+def merge(index, added):
+    gaps = unique(index["unresolved"], "source_slot")
+    prior = [row["source_slot"]["id"] for row in index["pieces"]]
+    require(added and added.keys() <= gaps.keys() and len(set(prior)) == len(prior)
+            and set(prior).isdisjoint(gaps), "conflicting or missing gap")
+    pieces = sorted([*index["pieces"],*added.values()],
+                    key=lambda row:(row["source_slot"]["turn"],row["source_slot"]["start"]))
+    ends = {}
+    for item in pieces:
+        slot = item["source_slot"]
+        turn, start, end = slot["turn"], slot["start"], slot["end"]
+        require(slot["id"] == f"T{turn}_{start:03}_{end:03}" and ends.get(turn,0) <= start < end,
+                "overlapping text or mislabeled slot")
+        ends[turn] = end
+    require(all(key == item["source_slot"]["id"] for key,item in added.items()), "slot moved")
+    return dict(index, pieces=pieces, unresolved=[v for k,v in gaps.items() if k not in added])
+

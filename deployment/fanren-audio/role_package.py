@@ -1,4 +1,4 @@
-"""Same content-addressed read-only reader on the operator and the production host."""
+"""Same content-addressed audio adapter on the operator and the production host."""
 import base64
 from hashlib import sha256
 import json
@@ -9,14 +9,17 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 REMOTE = "D:/fanren-workspace/audio-speed-runtime/role-readers"
-FILES = ("role_reader.py", "role_scopes.json", "audio_pace.py")
+FILES = ("role_reader.py", "role_scopes.json", "audio_pace.py", "role_first.py", "role_cast.py", "win_role.py",
+         "selection_plan.py", "win_assembly.py", "audio_integrity.py", "audio_pace_policy.py")
 
 
 def sources():
     pace = HERE/"pace/audio_pace.py"
     if not pace.exists() and HERE.name == "fanren-audio" and HERE.parent.name == "deployment":
         pace = HERE.parents[2]/"fanren-work/scripts/audio_pace.py"
-    return {name: (pace if name == "audio_pace.py" else HERE/name).read_bytes() for name in FILES}
+    paths = {"audio_pace.py":pace,"audio_pace_policy.py":pace.with_name("audio_pace_policy.py"),
+             "audio_integrity.py":HERE.parent/"production_cycle/audio_integrity.py"}
+    return {name: paths.get(name, HERE/name).read_bytes() for name in FILES}
 
 
 def package():
@@ -26,7 +29,7 @@ def package():
     return revision, digests
 
 
-def remote(config, issue):
+def command(config, issue, write=False, *, assembly=None):
     revision, digests = package()
     folder = REMOTE+"/"+revision
     key = str(UUID(issue))
@@ -35,14 +38,25 @@ def remote(config, issue):
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._@:-]*", host) or "'" in py or "\n" in py:
         raise ValueError("invalid host binding")
     lines = ["$ErrorActionPreference='Stop'", "$ProgressPreference='SilentlyContinue'"]
+    lines.append(f"$p='{folder}'")
     for name, digest in digests.items():
-        lines.append(f"if ((Get-FileHash -LiteralPath '{folder}/{name}').Hash -ne '{digest}')"
+        lines.append(f"if ((Get-FileHash -LiteralPath (Join-Path $p '{name}')).Hash -ne '{digest}')"
                      " {throw 'reader drift'}")
-    lines += [f"& '{py}' -IB -X utf8 '{folder}/role_reader.py' '{key}'", "exit $LASTEXITCODE"]
+    script = "win_role.py" if write else "role_reader.py"
+    if assembly is not None:
+        if assembly not in ("assembly-check","assembly-plan","adopt-preview","adopt-role") or write:
+            raise ValueError("invalid assembly operation")
+        script = "win_assembly.py"
+    suffix = " "+assembly if assembly else ""
+    lines += [f"& '{py}' -IB -X utf8 '{folder}/{script}' '{key}'{suffix}", "exit $LASTEXITCODE"]
     data = base64.b64encode("\n".join(lines).encode("utf-16le")).decode()
-    result = subprocess.run(["/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+    return ["/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
                              "-oConnectTimeout=10", "-oForwardAgent=no", "-oClearAllForwardings=yes", host,
-                             "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", data],
+                             "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", data]
+
+
+def remote(config, issue):
+    result = subprocess.run(command(config, issue),
                             capture_output=True, stdin=subprocess.DEVNULL, timeout=155)
     if result.returncode:
         raise ValueError("Win readback unavailable or evidence changed; reconcile original")

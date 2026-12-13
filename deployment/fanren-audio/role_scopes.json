@@ -24,7 +24,7 @@
           "first": "T003_000_033",
           "representative": "T005_000_023",
           "voice": "Ryan/960901",
-          "authorization": "prepare_only",
+          "authorization": "first_once",
           "review": {
             "id": "01a26da1-2954-71f5-9694-25cca295b997",
             "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
@@ -52,7 +52,8 @@
             "T030_000_068": 59,
             "T033_000_052": 46,
             "T037_000_017": 14
-          }
+          },
+          "scope_id": "d5d8f48349806515ed190055dcae70c82ce1596ed73bf04aacaab9cdfdbddc89"
         }
       },
       "detector": "sample_peak",
@@ -85,7 +86,18 @@
         "units": 20,
         "terminal_sha256": "b8ec019520faa9becd066fd85ef0536b924e36e5750f3cddc050a69ebed875fd",
         "job": 42584
-      }
+      },
+      "grant": {
+        "id": "01a26e1f-a00d-7268-a198-2725f622cd25",
+        "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "author_type": "member",
+        "parent_id": "01a26db6-6a09-7610-8c33-70d78909ea49",
+        "run_id": null,
+        "sha256": "f02e1d03ec033124778b313eb6746b77610ce4e62461a807df121252fb35246a"
+      },
+      "stage_exceptions": [
+        "CLOU-121"
+      ]
     },
     "01a22d2f-8b1c-7d59-84fa-c09b81e2f8f5": {
       "directory": "clou123-1108",
@@ -107,7 +119,7 @@
           "first": "T002_000_025",
           "representative": "T005_000_046",
           "voice": "Eric/6734",
-          "authorization": "prepare_only",
+          "authorization": "first_once",
           "review": {
             "id": "01a268cc-a675-7582-801b-14483c06f479",
             "author_id": "55018af7-7e18-404a-ba44-fe1a17167945",
@@ -133,13 +145,14 @@
             "T023_000_030": 26,
             "T025_000_043": 38,
             "T029_000_054": 48
-          }
+          },
+          "scope_id": "08d4cd640cbd26f260414491a1edec6bf089f422a87348b47e7c3dff24a950e7"
         },
         "C139": {
           "first": "T012_000_044",
           "representative": "T016_000_031",
-          "voice": "Ryan/960901",
-          "authorization": "prepare_only",
+          "voice": "Ryan/960903",
+          "authorization": "first_once",
           "review": {
             "id": "01a26d96-8096-7811-8775-9a7ee5b7e5ce",
             "author_id": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
@@ -161,7 +174,8 @@
           },
           "units": {
             "T032_000_100": 87
-          }
+          },
+          "scope_id": "91515b8c6499d83e9ff97eafb1c70a83380e5aaf4fea3a34dd1dcf35862ac900"
         }
       },
       "detector": "frame_rms",
@@ -194,7 +208,19 @@
         "units": 39,
         "terminal_sha256": "7a481f942ed52f462b10baaca9e5c57ffedaa071e9887f5ff0d7e369c3880fd0",
         "job": 13972
-      }
+      },
+      "grant": {
+        "id": "01a26e1f-a1cd-724a-b64c-a86cb7e602b4",
+        "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "author_type": "member",
+        "parent_id": "01a26db6-409e-7c1b-a657-4b6f4aeadb34",
+        "run_id": null,
+        "sha256": "aa8d9507bbefbb1f7b63deda8ded7a01862487c37085c19182c1e1e95765edfe"
+      },
+      "stage_exceptions": [
+        "CLOU-121",
+        "CLOU-122"
+      ]
     }
   }
 }

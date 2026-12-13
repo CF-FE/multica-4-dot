@@ -1,4 +1,4 @@
-"""Publish additive, read-only Win support. Mac release selects it by content digest."""
+"""Publish additive Win support. Mac release selects it by content digest."""
 import base64
 import json
 from pathlib import Path

@@ -15,16 +15,20 @@ PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
 CORE_V1 = ("production_cycle/engine.py", "production_cycle/entry.py", "production_cycle/transport.py",
          "fanren-audio/audio_cycle.py", "fanren-cover/cover_cycle.py", "fanren-cover/cycle.py",
          "fanren-cover/assets.py", "fanren-audio/pace_gate.py")
-PREVIOUS = b"fb6e5e8bfe057c891ba16abbff61c91eaabf37b06990da231561f4722d5b2d3d\n"
+PREVIOUS = b"010ccb6f4b883b9d7afe7263eb98f43190f4b586bd8914348f03f5026a584a3f\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 SHARED = ("engine.py", "transport.py", "fanren.py", "history.py", "evidence.py", "handoff_trace.py", "outcome.py")
-PREVIOUS_FILES = CORE_V1 + tuple("production_cycle/"+n for n in SHARED[2:])
+FILES = CORE_V1 + tuple("production_cycle/"+n for n in SHARED[2:])
 SHARED += ("pause_repair.py",)
-FILES = PREVIOUS_FILES + ("production_cycle/pause_repair.py", "fanren-audio/pause_preview.py",
+FILES += ("production_cycle/pause_repair.py", "fanren-audio/pause_preview.py",
                           "fanren-audio/repair_review.py", "fanren-audio/dispatch_guard.py")
-PREVIOUS_FILES = FILES
 FILES += ("production_cycle/selection.py", "fanren-audio/role_adapter.py", "fanren-audio/role_package.py",
           "fanren-audio/role_reader.py", "fanren-audio/role_scopes.json")
+FILES += tuple("fanren-audio/"+n for n in ("role_first.py", "role_record.py", "role_window.py",
+                                           "win_role.py", "role_cast.py"))
+FILES += ("production_cycle/audio_integrity.py", "fanren-audio/role_adopt.py",
+          "fanren-audio/win_assembly.py", "fanren-audio/selection_plan.py")
+PREVIOUS_FILES = FILES
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
