@@ -1,4 +1,4 @@
-"""Render maintenance text or verify it against the live cloud-work fields."""
+"""Render workflow text and verify each reviewer's own live responsibilities."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ def cli_json(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("render", "check"))
-    parser.add_argument("id", nargs="?", help="Reviewer or workflow ID for render")
+    parser.add_argument("id", nargs="?", help="Workflow ID for render")
     args = parser.parse_args()
     if (args.command == "render") != (args.id is not None):
         parser.error("render requires an ID; check verifies all configured IDs")
@@ -33,20 +33,21 @@ def main():
         workflow_id: "\n".join(workflows["paragraphs"][key] for key in order)
         for workflow_id, order in workflows["workflows"].items()
     }
-    reviewer_texts = dict.fromkeys(reviewers, reviewer_text)
     if args.command == "render":
-        payloads = reviewer_texts | workflow_texts
-        if args.id not in payloads:
-            parser.error(f"Unknown review configuration ID {args.id}")
-        sys.stdout.buffer.write(payloads[args.id].encode("utf-8"))
+        if args.id not in workflow_texts:
+            parser.error("render accepts workflow IDs only")
+        sys.stdout.buffer.write(workflow_texts[args.id].encode("utf-8"))
         return
 
-    for reviewer_id, expected in reviewer_texts.items():
+    for reviewer_id, role in reviewers.items():
         agent = cli_json("agent", "get", reviewer_id)
-        role = reviewers[reviewer_id]
+        expected = reviewer_text
+        if role.get("audio_review"):
+            audio = ROOT.parent / "dsh-ops/audio-review-instructions.md"
+            expected += "\n\n" + audio.read_text(encoding="utf-8").removesuffix("\n")
         if agent["id"] != reviewer_id or agent["instructions"] != expected:
             raise SystemExit(f"{reviewer_id}: reviewer instructions differ")
-        if agent["model"] != role["model"] or agent["description"] != role["description_after"]:
+        if agent["model"] != role["model"] or agent["description"] != role["description"]:
             raise SystemExit(f"{reviewer_id}: reviewer model or description differs")
         report(reviewer_id, expected)
 

@@ -1,12 +1,16 @@
-"""Read the historical CLOU-48 and P004 export layouts for the preview CLI."""
+"""Replay the historical CLOU-48 and P004 exports from local evidence."""
 
+import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
+import sys
 from uuid import UUID
 
-from preview_continuation import instant, string
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills/workspace-coordination/scripts"
+sys.path.insert(0, str(SCRIPTS))
+from preview_continuation import instant, preview_continuation, string
 
 
 DECISION_TOOL = "mcp__decision-service-agent__get_decision"
@@ -355,3 +359,25 @@ def load_export(args):
         check(not args.run, "P004 export already identifies the registration Run")
         cutoff, items = p004(folder, scope, args.cut)
     return dict(schema_version=1, scope=scope, cutoff=cutoff, items=items)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path, help="historical export directory")
+    parser.add_argument("--export", choices=("clou48", "p004"), required=True)
+    parser.add_argument("--instance", required=True, help="verified Multica instance for the export")
+    parser.add_argument("--project", help="verified project ID (required for the P004 export)")
+    parser.add_argument("--run", help="CLOU-48 Run ID")
+    parser.add_argument("--cut", required=True, help="CLOU-48 start/message sequence or P004 before/after")
+    parser.add_argument("--normalize", action="store_true", help="emit the validated v1 JSON snapshot")
+    args = parser.parse_args()
+    try:
+        snapshot = load_export(args)
+        result = preview_continuation(snapshot)
+        print(json.dumps(snapshot if args.normalize else result, ensure_ascii=False, indent=2))
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        parser.exit(2, f"{parser.prog}: {args.input}: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,6 @@
 # 凡人音频版本接续
 
-> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。单独安装器只用于迁移前环境。业务停新、核账和执行端约束继续有效。
+> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。业务停新、核账和执行端约束继续有效。
 
 [工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用 qwen-tts-skill 的[接续说明](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)。
 
@@ -10,7 +10,7 @@
 
 ## 业务边界
 
-122、123 的 16 槽首录额度已使用，旧续录入口继续拦截。11-07 冻结 v1 的[历史五件装配](assembly/README.md)仅用于回放当时的 45 件索引。预装配不计正式采用。
+122、123 的 16 槽首录额度已使用，旧续录入口继续拦截。11-07 冻结 v1 的[历史五件装配](assembly/README.md)仍由现行读取器调用 `assembly-plan` 重建 45 件基线。保留原工具、选版目录和回执。当前件数从正式索引读取，预装配不计正式采用。
 
 一次接入对应一个原卡、台本、整槽和可信声线。首批为 CLOU-122 的 11-07 P005 Ryan 和 CLOU-125 的 11-10 P028 Dylan。每一槽同时支持原项目受信单次私批和常设语速续额。前者按正式回执逐项验真，后者要求同版原执行、独审实测、冻结标准及当前直接结果均符合[原决定](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a23669-358e-7726-bc06-67fbfa90ab4c)。缺冻结测速基准时只接受已核验的历史原件。卡号、角色、台本、原声线和本机声线来源受保护，任务输入只承载批准内的演绎调整。新能力、换声、改词或超额不得借用旧授权。121 的原票和 123 的关闭态保持原样。
 
@@ -45,8 +45,7 @@ python3 -I -B deployment/fanren-audio/release/tests/test_managed_approval_id.py 
 | Skill | b0d5f029-f129-4a87-a692-84d73d677595，revision 19，26 份附件中只更新一份 |
 | 双端已启用的受管目录 | Mac 16e6f400、Win 12a63b43。停新投影为 b046c47c、7fa28328 |
 
-2026-12-11 14:15:00 北京时间为新目标冻结资格下界。边界前的 P028 Dylan1/2/3 和 P005 r1 按登记号和版本双重排除。Dylan3 可作为下一轮的来源，原认领不得再次执行。已签 Win 修复脚本将 File.Replace 引入的重复显式 ACL 还原为原继承 ACL，已比对原 SDDL、文件内容和同卷回退件。生产维护脚本的签名件另由原发布入口保管，仓库保留可审源码。
-
+2026-12-11 14:15:00 北京时间为新目标冻结资格下界。边界前的 P028 Dylan1/2/3 和 P005 r1 按登记号和版本双重排除。Dylan3 可作为下一轮的来源，原认领不得再次执行。已签 Win 修复脚本将 File.Replace 引入的重复显式 ACL 还原为原继承 ACL，已比对原 SDDL、文件内容和同卷回退件。原发布入口保管签名件。[一次性修复源码](https://github.com/CF-FE/multica-4-dot/blob/c5eccc85f6f86e22e2e5730e77f447ab7b476c78/deployment/fanren-audio/release/win/repair-clou164-helper-acl.ps1)仅供追溯。
 
 14:33:47 Win 启用，14:34:06 Mac 启用。已从两台原宿主独立读回配置。Mac 对照受保护的原文件，除新增目录外其余字段相同，原四笔目标与排除清单逐一吻合，原出站账和结果出站账均无待发。Win 目录签名件 3aee442b。原 P005 r1 只读查回 PID 39196、WAV 6cf112aa…，r2 当时未认领。14:34:35 用[原批准线程维护回证](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a263cf-876a-7bbf-ad44-648f8b536459)接回既有一次性规则 01a26351-558f-79b7-a847-9aff5011ec54，原负责人 Run 01a263cf-8bb2-7090-a188-c4ca23a4f2a3，触发计数 1、规则已自动关闭。本次切换有一次人工触发，不能计为无人介入的自然样本。
 

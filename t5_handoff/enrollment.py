@@ -24,25 +24,6 @@ def save(path, value, mode=0o600):
         os.close(fd)
 
 
-def migrate(old, pilots):
-    """Import only exact historical hashes and ownership receipts, never permissions."""
-    require(old["schema_version"] == 2, "invalid_migration")
-    state = dict(schema_version=3, projects={}, history={}, pilots={}, workspaces={})
-    for item in pilots:
-        require(item["action"] == "t5-receipt-check" and item["endpoint"] == "accepted", "invalid_pilot")
-        state["pilots"].setdefault(item["project_id"], {})[item["job_id"]] = item["payload_hash"]
-    for pid, entry in old["projects"].items():
-        require(all(state["pilots"][pid].get(k) == v for k,v in entry.get("pilot_jobs", {}).items()),
-                "missing_pilot")
-        if "standard" not in entry:
-            require(entry["mode"] == "drain" and pid in state["pilots"], "unresolved_cutover")
-            continue
-        require(entry["old_writer_stopped"] is True and entry["cutover_ref"], "no_cutover")
-        state["projects"][pid] = dict(generation=1, **{k:entry[k] for k in (
-            "workspace_id","instance_id","mode","cutover_ref","standard")})
-    return state
-
-
 def activate(state, pid, grant, receipt, cursor, now):
     """Caller holds both locks and has read the complete original mailbox tail."""
     require(grant["project_id"] == pid and type(cursor) is int and cursor >= 0

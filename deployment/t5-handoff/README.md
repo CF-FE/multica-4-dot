@@ -16,11 +16,9 @@ Worker 只经两个原自有域名 MCP 使用独立 OAuth 注册，GitHub 主体
 
 ### 新增标准业务决定
 
-现行工作区委托见下节 T5.6。下列 T5.5 分类限制仅约束原版 workspaces 规则，不适用于新 workspace_relays。
+工作区委托按 [T5.6](#t56-工作区标准请示) 的 `workspace_relays` 和原生权限办理。保留旧 `projects` 和 `workspaces` 的显式边界与拒绝。旧规则中的 formal 分类不用于新接入，也不能把旧授权扩为整个工作区。
 
-T5.5 沿用正式审批和原 G8 项目权限。Decision Service 主配置只指定 t5_relay_policy_file，由 root 在 /var/lib/t5-relay-policy/policy.json 维护明确登记和分类，目录 root:decision-service 0750，文件 0640。projects 以项目 UUID 为键，显式项含 t5_relay.enabled=true 和 t5_relay.instance_id。workspaces 缺省为空。仅在可信维护方已登记 formal 类别、具备该工作区原身份及双计划停写证据时，才可在对应工作区配置 enabled、instance_id、excluded_projects。明确拒绝、验证类、原试点、归档或缺 G8 权限不自动接管。当前宿主只有一个已验证的工作区，其他工作区不得复用此身份。
-
-原经办在有 decision_service.dot_poll 运行依赖的环境中使用现有 DECISION_SERVICE_URL 和 DECISION_SERVICE_TOKEN，权限为该项目 approval_open 和 approval_read。CLI 从原卡取得工作区和项目，经 get_t5_enrollment 读回范围。旧 --enrollments 仅配合 --preview 校对冻结行。经办程序不持有核证凭据。
+原经办在有 decision_service.dot_poll 运行依赖的环境中使用现有 DECISION_SERVICE_URL 和 DECISION_SERVICE_TOKEN，权限为该项目 approval_open 和 approval_read。CLI 从原卡取得工作区和项目，经 get_t5_enrollment 实时读回范围。经办程序不持有核证凭据。
 
 1. 在仓库根执行 `python3 -B -m t5_handoff.standard <原卡号> < 请求.json`。输入仅含稳定原项键 request_key、业务版本 version、对象 subject、拟请示动作 business_action 和范围 boundary。额度或限制写入 boundary。无需填写负责人、交接号、job 或配置服务。原卡必须属于该项目且仍可办理。
 2. 经办人把返回的 parent_line 原样放入该卡唯一原请示评论，保留评论 ID。已有原件从下一步恢复。相同 request_key 不因换 Run 或重传而变化，实质变更重新冻结并另取原项键。勿把普通私聊、旧卡缺凭据或专用音频范围改写成标准请求。
@@ -42,14 +40,9 @@ Vultr 的 run.py 每轮核对 Decision Service 生效凭据与主配置，复用
 
 新标准请示的签收模板见[交接契约](../../docs/v2-handoff-contract.md#t5-的签收兼容)。旧格式继续核收，原投递沿用已存正文。换版前核无已绑定但尚未投递的在途单，避免模板变化影响原指纹。回退前先排清新格式在途及历史重核兼容性，需撤回提示时保留静默解析能力，勿重发原单。
 
-### 旧版迁移输入与历史试点（不作为新接入入口）
+### 历史试点核账
 
-原 /etc/t5-handoff/cutover.json 只供旧单笔发行回退留档，通用发行不读取它。旧版迁移输入 /etc/t5-handoff/projects.json 由 root 独占，schema_version 为 2，projects 按项目 UUID 索引。每项目设置 workspace_id、instance_id、recipient、witness、approvers、mode、actions。动作键指向 endpoint（缺省 accepted，通知为 delivered，需成果为 result 并指定 reviewer_type、reviewer_id）。原登记角色默认现任项目负责人，额外经办人必须有 Decision Service 审批登记权限并在项目 registrars 中明确列出。按作用域核原生项目、现任负责人、原父评论和独立的 G8 目录，审批端使用原 approval_projects 和 github_oauth.confidential_clients 的 project_grants。无权、缺项、模糊、撤回或范围变化均不得下发。旧版静态 157、158 长期只读。
-
-1. 在现有登记流程执行 `python -m t5_handoff.intake`，标准输入 JSON 含 project_id、request_id、action、version、scope 和可选 endpoint。返回稳定 job_id 与原请示 parent_line。由本项目经办人把该行原样放入原请示。已存在的请示必须复用原号和原父评论，缺少可信绑定时只查证，不补造授权。
-2. 同一输入加 sender、issue_ref 和 target，target 包含 instance_id、workspace_id、project_id、issue_id、thread_id、parent_id、target_type、target_id。用返回的 open_approval_request 与 submit_job 参数分别走原授权登记和信箱入口。输入构造器不持凭据，不签发权限。原 G8 按项目读取、亲见明确答复后核证。
-3. 项目先 observe。确认原写方停写，按原记录填写 cutover_ref 与 old_writer_stopped=true，原子切到 managed。普通已接入项目无需为每单配置服务或重启。每笔自动生成 /var/lib/t5-routing/bindings 下的路由，prepared 时两端均拒写。核对原 job、两端绑定回执、网关未结及原线程后原子放行。动态锁文件不得替换。登记目录由 root 管理，服务账号仅有遍历和读取 ACL。原项目没有通用授权的两间验证项目只允许各自试点例外。
-4. 原线程具名接手按现有 audit-handoff-accepted 首行签收，或用明确签收说明加第二行唯一标记，详见[交接契约](../../docs/v2-handoff-contract.md)。result 类别由负责人在签收下交具名结果，指定验收人同层用 audit-handoff-result 加 JSON（handoff_id、action、version、result_comment_id、accepted=true）核准。其他结果格式只读待核。拒绝只反馈处置。完成后跟到原 job 单一结果，保留原事件号及摘要。
+旧 `cutover.json`、`projects.json` 仅用于追溯或[从旧宿主迁移](#t55-切换与回退)。157、158 始终只读。原试点及已投递件保留原交接号、绑定和回执，按当前 [交接契约](../../docs/v2-handoff-contract.md) 核原父评论、签收和原 job。遇到身份、版本、摘要或终点不一致，沿原号核账，不重发。历史单笔配置与旧版本回退前提见[迁移前手册](https://github.com/CF-FE/multica-4-dot/blob/c5eccc85f6f86e22e2e5730e77f447ab7b476c78/deployment/t5-handoff/README.md)。
 
 ## 云端读取
 
@@ -86,7 +79,17 @@ PYTHONPATH=/opt/t5-handoff/current /usr/bin/python3 -B /opt/t5-handoff/current/d
 
 ## T5.5 切换与回退
 
-先确认原批次进程退出、审批无 processing、原 job 与网关无未决，查末页和两条巡查停写范围。首次迁移在 Worker lock 下用 enrollment.migrate 读取原 projects.json 和原 t5-reply-pilots.json，保留历史原号与切换时间和游标。只可在 cutovers.json 尚不存在时保存。单项目增量授权使用下列宿主入口。候选文件及回执须来自持权维护者，禁止从 job 构造。原策略哈希使用 observe.digest 对解析后的 JSON 计算。
+仍需恢复 v2 宿主时，用旧宿主备份中的 `projects.json` 和 `t5-reply-pilots.json` 生成 v3 候选。该工具只读取指定输入并输出候选 JSON，保留历史原号、摘要、停写回执和切换边界。候选需要现行 Decision Service 授权才能生效。以下命令从仓库根运行，输出放在私有目录。
+
+```sh
+umask 077
+V3_SNAPSHOT=$(mktemp)
+PYTHONPATH=. python3 -B deployment/t5-handoff/migrate_v2.py "$PROJECTS_V2" "$REPLY_PILOTS" > "$V3_SNAPSHOT"
+```
+
+恢复前确认原批次进程退出、审批无 processing、原 job 与网关无未决，查末页和两条巡查停写范围。仅在 Worker 锁内且 `cutovers.json` 尚不存在时安装经逐项比对的候选，保留原私账和游标。现有 v3 宿主使用自己的 `cutovers.json` 和原备份。
+
+单项目增量授权使用下列宿主入口。候选文件及回执须来自持权维护者，禁止从 job 构造。原策略哈希使用 observe.digest 对解析后的 JSON 计算。
 
 ```sh
 cd /opt/t5-handoff/current

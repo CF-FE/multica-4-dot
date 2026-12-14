@@ -109,6 +109,8 @@ $tool = "$HOME\.multica\integrations\dsh\review_listen.py"
 
 ## 单段补听与回程恢复（2026-12-12）
 
+从仓库根运行 `python3 -IB deployment/workspace-prompts/review-prompt-source.py check`，分别核两岗共用指令、主岗附加听核段、各自模型与描述及三个工作流。该工具的 `render` 仅接受工作流 ID。维护岗位时从各岗原文核差异，保留各自职责。
+
 DSH 原岗在 [岗位指令](audio-review-instructions.md) 直接取得只读入口，无需挂载制作权限。将该段附在原有指令后，核已有指令、运行时和挂载未变。脚本位于原 Win 集成目录，版本 db115b613ac0e68a817558e4f757326a21b2bc7f76c775655df69f87a5d50d54。缺邻句时用 `--single-only --clip 目标文件名 摘要`。已做单听后不得为补接话而重复单听。回退先核无在途，移除新增指令并恢复 backups/review_listen.7ad7a321.py，不动历史附件。
 
 原生具名回复自动触发负责人。审核岗当轮核触发与回件，遗漏时只补引用。Run 已退出的情形，由统筹在原卡核版、核原授权与跨线程在途后执行下列只读检查。只在 missing 且无后续采用、替代审查或其他交接时用同一参数加 `--recover` 补一次定向核收。命令只发送核收请求，稳定键按 Issue 和审核回件生成。返回未知时查原帖，不换键重发。read_back 核实际结果，reconcile 查后续来源，hold 不投递。这里没有后台轮询。

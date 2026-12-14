@@ -45,7 +45,7 @@ python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJEC
 
 ## 从已核原件预览接续
 
-从运行时本次加载的 [workspace-coordination Skill 目录](../SKILL.md)执行，win-work 的 Python 可用 `D:/Hindsight/app/.venv/Scripts/python.exe`；先核路径与版本，历史导出模式沿常规脚本入口导入同目录的适配器。把截止时点已核的原件按一项一项写入 UTF-8 JSON 临时文件。
+从运行时本次加载的 [workspace-coordination Skill 目录](../SKILL.md)执行。win-work 可用 `D:/Hindsight/app/.venv/Scripts/python.exe`，先核路径与版本。将截止时点已核的原件逐项写入 UTF-8 JSON 临时文件。
 
 ```sh
 python3 -B scripts/preview_continuation.py "$SNAPSHOT_FILE"
@@ -55,7 +55,7 @@ python3 -B scripts/preview_continuation.py "$SNAPSHOT_FILE"
 - `origin`、`authorization` 和 `readback` 各证据行都附 `observed_at`、原件引用数组 `refs` 及 `binding`（当时查到的 `scope`、`target`）。`origin.state` 为 `native`、`cached` 或 `unknown`，`authorization.state` 为 `current`、`unknown`、`revoked` 或 `changed`。缓存只能找回历史义务，当前权限另核。
 - `required_sources` 列出证明该步状态所需的来源名。每条 `readback` 写对应的 `source`、查询覆盖的 `complete` 布尔值和状态。权威确认入账用 `confirmed`，只见收件用 `received`，已有 Run／Job 用 `in_flight`，并保留 `original_ref`。仅权威入口、同一原号、范围已读全且明确未受理时用 `not_accepted`，读取不全或状态未知用 `unknown`，证据冲突用 `conflict`。收到回件后仅按原卡约定填 `completion`，用 `action: "handoff"` 与原验收人 `owner` 交验，需核独立余项时用 `action: "scan_remaining"` 和 `remaining`、`reservations` 数组。
 
-同批预览以原委托、当前授权和实际下游证据为准。没有原件可核时保留待核。输出给出 `action`、`owner`、`reason`、`evidence_refs`，必要时带原号或复查条件。脚本只读本地快照，原角色沿原入口执行及回件。[预览实现与历史导出选项](../scripts/preview_continuation.py)
+同批预览以原委托、当前授权和实际下游证据为准。没有原件可核时保留待核。输出给出 `action`、`owner`、`reason`、`evidence_refs`，必要时带原号或复查条件。脚本只读本地快照，原角色沿原入口执行及回件。[预览实现](../scripts/preview_continuation.py)
 
 当步证据需要独立模型解释且已有发送与预算授权时，开发或质量在原卡具名委托已有 Vultr 权限的维护者，注明问题、获准摘录与编号、截止点、预算和收件人。维护者先沿原请求核在途及回执，新调用在原卡记下尝试和输入摘要后使用固定裸调入口，沿原线程回输入摘要、引用、实际模型、尝试数与用量。结果未知时先核账，已有回执直接领取。正式决定和签认沿项目原入口。
 

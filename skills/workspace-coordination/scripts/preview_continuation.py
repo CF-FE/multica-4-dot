@@ -1,17 +1,16 @@
-"""Preview one handoff from a local JSON snapshot or a historical export.
+"""Preview one handoff from a local JSON snapshot.
 
 The JSON input contains scope (instance/workspace/project/issue IDs), cutoff
 (ISO 8601 with timezone), and items. Each item binds its origin, authorization,
 and named execution sources to the same target: handoff, owner, purpose,
-request, expected result, and optional version. Use --normalize on an export
-to see the v1 input shape. The preview never contacts an execution source.
+request, expected result, and optional version. The preview never contacts
+an execution source.
 """
 
 import argparse
 from datetime import datetime
 import json
 from pathlib import Path
-import sys
 
 
 SCOPE_FIELDS = ("instance_id", "workspace_id", "project_id", "issue_id")
@@ -183,25 +182,12 @@ def preview_item(item_id, item, scope, cutoff):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="v1 JSON snapshot or historical export directory")
-    parser.add_argument("--export", choices=("clou48", "p004"), help="read the corresponding historical export")
-    parser.add_argument("--instance", help="verified Multica instance for the historical export")
-    parser.add_argument("--project", help="verified project ID (required for the P004 export)")
-    parser.add_argument("--run", help="CLOU-48 Run ID")
-    parser.add_argument("--cut", help="CLOU-48 message sequence or P004 before/after")
-    parser.add_argument("--normalize", action="store_true", help="emit normalized v1 JSON for an export")
+    parser.add_argument("input", type=Path, help="v1 JSON snapshot")
     args = parser.parse_args()
     try:
-        if args.export:
-            from continuation_preview_exports import load_export
-
-            snapshot = load_export(args)
-        else:
-            if args.normalize or any((args.instance, args.project, args.run, args.cut)):
-                parser.error("export options require --export")
-            snapshot = json.loads(args.input.read_bytes())
+        snapshot = json.loads(args.input.read_bytes())
         result = preview_continuation(snapshot)
-        print(json.dumps(snapshot if args.normalize else result, ensure_ascii=False, indent=2))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         parser.exit(2, f"{parser.prog}: {args.input}: {exc}\n")
 

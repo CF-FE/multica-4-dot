@@ -137,15 +137,11 @@ class StandardRegistrarMCPTests(unittest.TestCase):
         self.assertEqual(unauthenticated.stdout, "")
         self.assertNotIn("ExceptionGroup", unauthenticated.stderr)
 
-        legacy = root / "legacy.json"
-        legacy.write_text(json.dumps({PROJECT: fixture.enrollment}))
-        bypass = run("--parent", PARENT, "--enrollments", str(legacy), token="fixture-read")
-        self.assertEqual(bypass.returncode, 2)
-        self.assertEqual(bypass.stdout, "")
-        self.assertIn("offline_projection_preview_only", bypass.stderr)
-        preview = run("--preview", "--enrollments", str(legacy), token="unused", request_input=True)
-        self.assertEqual(preview.returncode, 0, preview.stderr)
-        self.assertEqual(json.loads(preview.stdout), {"preview": True, **fixture.draft})
+        retired = run("--preview", "--enrollments", str(root / "legacy.json"), token="unused",
+                      request_input=True)
+        self.assertEqual(retired.returncode, 2)
+        self.assertEqual(retired.stdout, "")
+        self.assertIn("unrecognized arguments", retired.stderr)
 
         async def register():
             persisted = {}

@@ -162,24 +162,6 @@ class CycleTests(unittest.TestCase):
             with self.assertRaises(Conflict):
                 checked_json(["bridge"],check_ledger=True)
 
-    def test_install_reentry_rollback_and_foreign_launcher(self):
-        import tempfile, contextlib, io
-        from pathlib import Path
-        from hashlib import sha256
-        from install_owner import deploy, ANCHOR
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
-            root=Path(tmp).resolve()
-            original=b"#!/bin/sh\n"+ANCHOR+b"exit 0\n"
-            base=sha256(original).hexdigest()
-            run=root/"run"
-            run.write_bytes(original)
-            for mode in ("install","install","verify","rollback"):
-                deploy(root,mode,base)
-            self.assertEqual(run.read_bytes(),original)
-            run.write_bytes(original+b"# change")
-            with self.assertRaises(ValueError):
-                deploy(root,"install",base)
-
     def test_inactive_catalogue_ignores_delayed_events(self):
         from audio_cycle import eligible_event
         import tempfile, sqlite3, json, os

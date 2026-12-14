@@ -5,7 +5,9 @@ import sqlite3
 import tempfile
 import unittest
 
-from t5_handoff.observe import digest, scan
+from t5_handoff.managed import CLOSED_JOB
+from t5_handoff.observe import digest
+from t5_handoff.sweep import sweep
 
 
 class Monitor(unittest.TestCase):
@@ -21,11 +23,15 @@ class Monitor(unittest.TestCase):
         self.hash = digest(self.payload)
         self.results = []
         self.broken = False
+        self.job_reads = 0
 
-    def mail(self, mode, key):
+    def mail(self, mode, key, *, project_hint=None):
         if mode == "events":
-            return dict(next_cursor=108, events=[] if key == "108" else [
-                dict(cursor=108, event_type="JOB_PERSISTED", job_id="t5-j", data=dict(payload_hash=self.hash))])
+            return dict(next_cursor=108, has_more=False, events=[] if key == "108" else [
+                dict(cursor=108, event_type="JOB_PERSISTED", job_id=CLOSED_JOB, data=dict(payload_hash=self.hash))])
+        self.assertEqual(key, CLOSED_JOB)
+        self.assertIn(project_hint, (None, self.project))
+        self.job_reads += 1
         if self.broken:
             raise OSError()
         return dict(job=dict(job_id=key, payload_hash=self.hash, payload=self.payload,
@@ -38,59 +44,74 @@ class Monitor(unittest.TestCase):
                     opened_by="multica-agent-lead", request_id=request, scope="scope", issue_ref="ref",
                     attested_by="g8-private-approval", approver_id="owner", decision="approved", status="approved",
                     comments=[dict(id="root", author_type="member", author_id="owner", parent_id=None,
-                                   content="scope job_id=t5-j，request_id=r。"),
+                                   content=f"scope job_id={CLOSED_JOB}，request_id=r。"),
                               dict(id="s", parent_id="c", author_id="lead", author_type="agent", type="comment",
                                    content="audit-handoff-accepted " + json.dumps(signature))])
 
     def delivery(self, approval):
         return dict(author_id="dot", handoff_id="actual", comment_id="c")
 
-    def test_reopen_without_events_and_preserve_confirmed_facts(self):
-        self.broken = True
-        self.assertEqual(scan(self.root, self)["stages"], {"review": 1})
-        self.broken = False
-        summary = scan(self.root, self)
-        self.assertEqual((summary["events"], summary["stages"]), (0, {"signed": 1}))
-        self.broken = True
-        scan(self.root, self)
-        with sqlite3.connect(self.root / "state.db") as db:
-            stage, facts, error = db.execute("SELECT stage,facts,error FROM jobs").fetchone()
-        self.assertEqual((stage, json.loads(facts)["handoff_id"], error), ("signed", "actual", "OSError"))
+    def check(self, now):
+        connections = []
+
+        def writes(*args):
+            connections.append(args)
+            raise AssertionError("historical reconciliation attempted to connect a writer")
+
+        summary = sweep(self.root, {}, {self.project: self}.__getitem__, self, writes, self.root, now=now)
+        self.assertEqual(connections, [])
+        return summary
 
     def test_no_self_authorization(self):
         self.payload["scope"] = "changed"
         self.hash = digest(self.payload)
-        self.assertEqual(scan(self.root, self)["stages"], {"review": 1})
+        self.assertEqual(self.check(10)["stages"], {"review": 1})
 
     def test_lock(self):
         with (self.root / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
-                scan(self.root, self)
+                self.check(10)
 
-    def test_result_bound_to_original_and_late_duplicate_flagged(self):
+    def save_result(self):
         body = dict(action="t5-receipt-check", version="v1", request_id="r", issue_id="i",
                     accepted_by="lead", handoff_id="actual", acceptance_comment_id="s", dispatch_comment_id="c",
                     source_job_payload_sha256=self.hash, schema_version=1, business_status="completed",
                     scope="T5 原线程签收验证，非业务验收")
-        result = dict(job_id="t5-j", version=1, event_id="e", result=body, status="REPORTED_COMPLETED",
+        result = dict(job_id=CLOSED_JOB, version=1, event_id="e", result=body, status="REPORTED_COMPLETED",
                       result_hash=digest(body))
         self.results.append(result)
-        self.assertEqual(scan(self.root, self)["stages"], {"matched": 1})
+        return result
+
+    def test_reopen_without_events_and_preserve_confirmed_facts(self):
+        result = self.save_result()
+        with sqlite3.connect(self.root / "state.db") as db:
+            db.execute("""CREATE TABLE jobs(id TEXT PRIMARY KEY, hash TEXT NOT NULL,
+                             facts TEXT DEFAULT '{}', stage TEXT, error TEXT)""")
+            old = dict(request_id="r", version=0, handoff_id="actual", comment_id="c", signature_id="s")
+            db.execute("INSERT INTO jobs VALUES(?,?,?,'signed',NULL)", (CLOSED_JOB, self.hash, json.dumps(old)))
+            db.execute("PRAGMA user_version=108")
+        self.broken = True
+        self.assertEqual(self.check(10)["stages"], {"review": 1})
+        with sqlite3.connect(self.root / "state.db") as db:
+            stage, facts, error = db.execute("SELECT stage,facts,error FROM jobs").fetchone()
+        self.assertEqual((stage, json.loads(facts), error), ("signed", old, "OSError"))
+        self.broken = False
+        summary = self.check(310)
+        self.assertEqual((summary["events"], summary["stages"]), (0, {"matched": 1}))
+        self.assertEqual(summary["latest"], dict(job_id=CLOSED_JOB, version=1, event_id="e",
+                                                 result_hash=result["result_hash"]))
+
+    def test_result_bound_to_original_and_late_duplicate_flagged(self):
+        result = self.save_result()
+        self.assertEqual(self.check(10)["stages"], {"matched": 1})
+        self.assertEqual(self.check(20)["attention"], [])
+        self.assertEqual(self.job_reads, 1)
+        body = result["result"]
         body["dispatch_comment_id"] = "other"
         result["result_hash"] = digest(body)
-        self.assertEqual(scan(self.root, self)["stages"], {"review": 1})
-        self.results.append(result)
-        self.assertEqual(scan(self.root, self)["stages"], {"review": 1})
-
-    def test_return_facts_after_write_and_do_not_reopen_matched_job(self):
-        def finish(key, expected):
-            return dict(stage="matched", version=1, event_id="event", result_hash="a" * 64)
-        first = scan(self.root, self, process=finish)
-        self.assertEqual(first["latest"]["event_id"], "event")
-        self.assertEqual(first["attention"], [])
-        calls = []
-        other = scan(self.root, self, process=lambda *args: calls.append(args))
-        self.assertEqual(calls, [])
-        self.assertEqual(other["attention"], ["t5-j"])
-        self.assertEqual(other["stages"], {"review": 1})
+        self.assertEqual(self.check(86410)["stages"], {"review": 1})
+        body["dispatch_comment_id"] = "c"
+        result["result_hash"] = digest(body)
+        self.results.append(dict(result, version=2, event_id="late"))
+        self.assertEqual(self.check(86710)["stages"], {"review": 1})

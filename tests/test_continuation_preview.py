@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import UUID
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/workspace-coordination/scripts"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "skills/workspace-coordination/scripts"
 CLI = SCRIPTS / "preview_continuation.py"
+REPLAY = ROOT / "deployment/continuation-preview/replay_continuation.py"
 FIXTURE = Path(__file__).resolve().parent / "fixtures/continuation_preview/handoff.json"
 sys.path.insert(0, str(SCRIPTS))
 try:
@@ -49,8 +51,8 @@ def write_json(folder, filename, value):
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
 
 
-def cli(path, *args):
-    return subprocess.run([sys.executable, "-B", str(CLI), str(path), *args],
+def cli(path, *args, script=CLI):
+    return subprocess.run([sys.executable, "-I", "-B", str(script), str(path), *args],
                           encoding="utf-8", capture_output=True)
 
 
@@ -150,6 +152,12 @@ class PreviewTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             folder = Path(temp)
             path = folder / "handoff.json"
+            standalone = folder / CLI.name
+            standalone.write_bytes(CLI.read_bytes())
+            self.assertEqual(cli(FIXTURE, script=standalone).stdout, first.stdout)
+            historical_flags = cli(FIXTURE, "--export", "clou48", script=standalone)
+            self.assertEqual(historical_flags.returncode, 2, historical_flags.stderr)
+            self.assertIn("unrecognized arguments", historical_flags.stderr)
             view["items"][0]["readback"][0]["complete"] = "true"
             write_json(folder, path.name, view)
             for command, detail in [(cli(path), "adoption-receipt.execution-ledger.complete"),
@@ -258,7 +266,7 @@ class ExportTest(unittest.TestCase):
             messages = clou48_fixture(folder, remove_trigger=True)
 
             def preview(cut):
-                command = cli(folder, *args, "--cut", str(cut))
+                command = cli(folder, *args, "--cut", str(cut), script=REPLAY)
                 self.assertEqual(command.returncode, 0, command.stderr)
                 return json.loads(command.stdout)["items"]
 
@@ -270,7 +278,7 @@ class ExportTest(unittest.TestCase):
             self.assertEqual(partial[0]["original_ref"], "receipt-1")
             self.assertEqual(preview(5)[0]["reason"], "receipt_pending_readback")
             self.assertEqual([r["action"] for r in preview(6)], ["handoff", "handoff"])
-            normalized = cli(folder, *args, "--cut", "6", "--normalize")
+            normalized = cli(folder, *args, "--cut", "6", "--normalize", script=REPLAY)
             self.assertEqual(normalized.returncode, 0, normalized.stderr)
             write_json(folder, "handoff.json", json.loads(normalized.stdout))
             self.assertEqual(json.loads(cli(folder / "handoff.json").stdout)["items"], preview(6))
@@ -290,7 +298,8 @@ class ExportTest(unittest.TestCase):
             current = next(note for note in notes if note["id"] == "current-comment")
             current["content"] = "原授权已撤回。"
             write_json(folder, "comments.json", notes)
-            output = cli(folder, "--export", "clou48", "--instance", "instance", "--run", RUN, "--cut", "6")
+            output = cli(folder, "--export", "clou48", "--instance", "instance", "--run", RUN,
+                         "--cut", "6", script=REPLAY)
             self.assertEqual(output.returncode, 0, output.stderr)
             for result in json.loads(output.stdout)["items"]:
                 self.assertEqual(result["reason"], "current_authorization_unverified")
@@ -303,7 +312,7 @@ class ExportTest(unittest.TestCase):
             args = ("--export", "p004", "--instance", "instance", "--project", "project")
 
             def preview(cut):
-                command = cli(folder, *args, "--cut", cut)
+                command = cli(folder, *args, "--cut", cut, script=REPLAY)
                 self.assertEqual(command.returncode, 0, command.stderr)
                 return json.loads(command.stdout)["items"][0]
 

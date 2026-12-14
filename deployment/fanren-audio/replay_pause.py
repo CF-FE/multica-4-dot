@@ -8,7 +8,7 @@ import sys
 import tempfile
 import wave
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "production_cycle"))
 import install
 
 ROOT = install.ROOT

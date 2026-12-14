@@ -57,6 +57,10 @@ with tempfile.TemporaryDirectory() as tmp:
     for action in ("stage","enable","enable","verify"):
         result=install.deploy(root,action)
     release = root/"production"/result["active"]
+    # Exercise imports from the staged package before substituting test adapters.
+    for mode in ("audio", "cover"):
+        subprocess.run([sys.executable, "-IB", release/"production_cycle/entry.py", mode, "--help"],
+                       env={}, check=True, stdout=subprocess.DEVNULL)
     spec = importlib.util
     module_spec = spec.spec_from_file_location("new_cycle",release/"fanren-cover/cycle.py")
     mod=spec.module_from_spec(module_spec)
@@ -92,11 +96,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(calls)==4 and all(line.endswith("after "+source) for line in calls)
     # Execute actual isolated entry with recording adapters. No model, token, or real project.
     fixture=root/"fixture"/"candidate"
-    for folder in ("fanren-audio","fanren-cover","production_cycle"):
+    for folder in ("fanren-audio","fanren-cover"):
         (fixture/folder).mkdir(parents=True)
     ep=fixture/"production_cycle/entry.py"
-    for name in ("entry.py", *install.SHARED):
-        (ep.parent/name).write_bytes((release/"production_cycle"/name).read_bytes())
+    shutil.copytree(release/"production_cycle", ep.parent)
     (fixture/"fanren-audio/audio_cycle.py").write_text(
         'import sys,os\ndef main(root):\n    assert os.environ["FANREN_CYCLE_INNER"]=="1"\n    print("audio",*sys.argv[1:])')
     (fixture/"fanren-cover/cover_cycle.py").write_text(

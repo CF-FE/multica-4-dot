@@ -3,12 +3,11 @@ import argparse
 import asyncio
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 
-from .intake import prepare_live_standard, prepare_standard, read_standard_enrollment
+from .intake import prepare_live_standard, read_standard_enrollment
 from .managed import _uuid
 from .observe import require, Unverified
 
@@ -90,31 +89,15 @@ async def prepare_card(card, request=None, parent=None, *, decisions, workspace_
     return result
 
 
-async def preview_card(enrollments, card, request, *, workspace_id=None, read=native):
-    """Inspect a legacy projection without producing approval or mailbox arguments."""
-    issue = await _read_card(card, workspace_id, read)
-    entry = enrollments.get(issue["project_id"]) if isinstance(enrollments, dict) else None
-    require(isinstance(entry, dict), "standard_enrollment")
-    project = await asyncio.to_thread(read, issue["workspace_id"], "project", "get", issue["project_id"])
-    return {"preview": True, **prepare_standard(request, entry, project, issue)}
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("card")
     parser.add_argument("--workspace-id", help="Use this Multica workspace instead of the current one")
     parser.add_argument("--parent", help="Recover both calls from this saved direct parent")
-    parser.add_argument("--preview", action="store_true", help="Preview an offline marker without write arguments")
-    parser.add_argument("--enrollments", type=Path, help="Legacy projection, used only in preview")
     options = parser.parse_args()
-    if options.preview != (options.enrollments is not None) or (options.preview and options.parent):
-        parser.error("offline_projection_preview_only")
 
     async def run():
         request = None if options.parent else json.load(sys.stdin)
-        if options.preview:
-            return await preview_card(json.loads(options.enrollments.read_text()), options.card,
-                                      request, workspace_id=options.workspace_id)
         try:
             from decision_service.dot_poll import PollError
             from .host import registrar_connection

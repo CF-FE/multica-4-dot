@@ -1,11 +1,6 @@
-"""Observe original T5 receipts. Only the private checkpoint is writable."""
-from contextlib import closing
-import fcntl
+"""Reconcile original T5 pilot receipts through read-only evidence."""
 import hashlib
 import json
-import os
-from pathlib import Path
-import sqlite3
 
 
 def digest(value):
@@ -81,54 +76,3 @@ def reconcile(source, job_id, expected, old, *, snapshot=None):
     require(result["status"] == job["status"] == "REPORTED_COMPLETED"
             and all(result["result"].get(k) == v for k, v in expected_result.items()), "receipt_binding")
     return facts, "matched"
-
-
-def scan(root, source, *, process=None):
-    with (root / "lock").open("a") as lock, closing(sqlite3.connect(root / "state.db")) as db:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        db.execute("""CREATE TABLE IF NOT EXISTS jobs(
-            id TEXT PRIMARY KEY, hash TEXT NOT NULL, facts TEXT DEFAULT '{}', stage TEXT, error TEXT)""")
-        cursor = db.execute("PRAGMA user_version").fetchone()[0]
-        page = source.mail("events", str(cursor))
-        with db:
-            for event in page["events"]:
-                require(event["cursor"] > cursor, "cursor")
-                cursor = event["cursor"]
-                if event["event_type"] == "JOB_PERSISTED" and event["job_id"].startswith("t5-"):
-                    db.execute("INSERT OR IGNORE INTO jobs(id,hash) VALUES(?,?)",
-                               (event["job_id"], event["data"]["payload_hash"]))
-            require(cursor == page["next_cursor"] and cursor < 2**31, "cursor")
-            db.execute(f"PRAGMA user_version={int(cursor)}")
-        counts = {}
-        latest = None
-        attention = []
-        for key, expected, raw in db.execute("SELECT id,hash,facts FROM jobs").fetchall():
-            old = json.loads(raw)
-            try:
-                outcome = process(key, expected) if process and not old.get("event_id") and not page.get("has_more") else None
-                if outcome is None:
-                    facts, stage = reconcile(source, key, expected, old)
-                else:
-                    facts = dict(outcome)
-                    stage = facts.pop("stage")
-                    require(stage in {"pending", "approved", "delivered", "signed", "matched"}, "unconfirmed")
-                require(all(facts.get(k) == v for k, v in old.items() if k != "version")
-                        and facts["version"] >= old.get("version", 0), "changed")
-            except Exception as exc:
-                stage = "review"
-                reason = str(exc) if isinstance(exc, Unverified) else type(exc).__name__
-                with db:
-                    db.execute("UPDATE jobs SET error=? WHERE id=?", (reason, key))
-            else:
-                with db:
-                    db.execute("UPDATE jobs SET facts=?,stage=?,error=NULL WHERE id=?",
-                               (json.dumps(facts), stage, key))
-                if stage == "matched":
-                    latest = dict(job_id=key, event_id=facts["event_id"], version=facts["version"],
-                                  result_hash=facts["result_hash"])
-            if stage != "matched":
-                attention.append(key)
-            counts[stage] = counts.get(stage, 0) + 1
-        return dict(cursor=cursor, events=len(page["events"]), stages=counts, latest=latest,
-                    attention=attention[:20], truncated=len(attention) > 20, has_more=page.get("has_more", False),
-                    invocation=os.getenv("INVOCATION_ID"), release=Path(__file__).resolve().parents[1].name)

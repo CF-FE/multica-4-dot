@@ -14,11 +14,6 @@ HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
 PREVIOUS = b"3260be43a377e08aa6646720bd073f5812cb84f96835f8d823687d15decf3c0a\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
-# Release identity includes path order. Keep the legacy bootstrap subset separate.
-SHARED = (
-    "engine.py", "transport.py", "fanren.py", "history.py", "evidence.py",
-    "handoff_trace.py", "outcome.py", "pause_repair.py",
-)
 FILES = (
     "production_cycle/engine.py",
     "production_cycle/entry.py",
@@ -148,34 +143,6 @@ def audit(root, entry):
     with sqlite3.connect((root/"cover/slots.sqlite3").as_uri()+"?mode=ro", uri=True) as db:
         counts["slots"] = dict(db.execute("SELECT state,count(*) FROM slots GROUP BY state"))
     return counts
-
-
-def legacy_guard(root, action):
-    """Old operator commands must not replace just one adapter after migration."""
-    if not (root/"production/active").exists():
-        return False
-    if action == "stop-new":
-        return False
-    check(action == "verify", "shared deployment: use production_cycle/install.py")
-    mode = "audit" if read(root/"production/active") == b"legacy\n" else "verify"
-    result = deploy(root, mode)
-    if mode == "audit":
-        for name, digest in ORIGINAL.items():
-            check(sha256(read(root/name)).hexdigest() == digest, "wrappers staged, use shared audit")
-    print(json.dumps(result, sort_keys=True))
-    return True
-
-
-def bootstrap(root):
-    """Include common imports for a standalone pre-migration lab install."""
-    shared = root/"production_cycle"
-    check(shared.resolve()==shared, "linked common source")
-    shared.mkdir(mode=0o700, exist_ok=True)
-    for name in SHARED:
-        src, dest = read(HERE/name), shared/name
-        if not dest.exists():
-            put(dest,src)
-        check(read(dest)==src,"common bootstrap differs")
 
 
 def deploy(root, action):

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from decision_service.t5_policy import effective
 from multica_backend.t5_routing import T5Routing
-from t5_handoff.enrollment import Registry, activate, migrate, save
+from t5_handoff.enrollment import Registry, activate, save
 from t5_handoff.observe import Unverified
 from t5_handoff.routing import read_binding
 from t5_handoff.sweep import sweep
@@ -31,7 +31,9 @@ class Dynamic(unittest.TestCase):
             "test":dict(caller_scope="g8-private-approval",enabled=True,
                         project_grants={p.project:["approval_read","approval_attest"]})}))
         self.reg = Registry(c.root,c.directory,lambda:self.config,effective)
-        self.state = migrate(dict(schema_version=2,projects={p.project:dict(p.policy,pilot_jobs={})}),[])
+        cutover = {key: p.policy[key] for key in ("workspace_id", "instance_id", "mode", "cutover_ref", "standard")}
+        self.state = dict(schema_version=3, projects={p.project: dict(generation=1, **cutover)},
+                          history={}, pilots={}, workspaces={}, delegations={})
         save(self.reg.path,self.state)
         self.receipt = dict(project_id="*",workspace_id=p.workspace, instance_id="tencent",ref="stop-2",
                             stopped_at="2026-01-01T00:00:00Z",work_stopped=True,rest_stopped=True,

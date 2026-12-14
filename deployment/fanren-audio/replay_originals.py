@@ -14,8 +14,8 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+ENGINE = Path(__file__).resolve().parents[1] / "production_cycle"
+sys.path.insert(0, str(ENGINE))
 import install
 
 ROOT = install.ROOT
@@ -39,9 +39,9 @@ def read(*args):
 
 
 def returns():
-    ops = load("review_return", HERE.parent/"dsh-ops/review_return.py")
-    skill = HERE.parents[2]/"fanren-work/skills/qwen-tts-skill/scripts"
-    assert (skill/"handoff_trace.py").read_bytes() == (HERE/"handoff_trace.py").read_bytes()
+    ops = load("review_return", ENGINE.parent/"dsh-ops/review_return.py")
+    skill = ENGINE.parents[2]/"fanren-work/skills/qwen-tts-skill/scripts"
+    assert (skill/"handoff_trace.py").read_bytes() == (ENGINE/"handoff_trace.py").read_bytes()
     tool = load("audio_return", skill/"audio_return.py")
     project = read("project", "get", POLICY["project_id"])
     for n, source, ack in [
@@ -65,12 +65,18 @@ def returns():
             args = (card, comments, runs, source, OWNER)
             result = tool.inspect_return(*args)
             assert result == ops.trace(*args)
-            gate = ops.inspect(card, project, comments, runs, source, OWNER) if n != 125 else "read_only"
-            print(n, at, result["phase"], gate, result["runs"], result["replies"])
             if at:
+                # The historical cuts assume an open Issue. Never treat today's
+                # closed Issue as eligible for recovery or modify the live card.
+                gate = ops.inspect(dict(card, status="in_progress"), project, comments, runs, source, OWNER)
                 assert (result["phase"],gate) == (("unconfirmed","missing") if at == "02:58:45"
                                                     else ("running","reconcile"))
+                print(n, at, "simulated-open", result["phase"], gate)
             else:
+                gate = ops.inspect(card, project, comments, runs, source, OWNER) if n != 125 else "read_only"
+                if n == 123 and card["status"] == "done":
+                    assert gate == "hold"
+                print(n, "current", card["status"], result["phase"], gate)
                 assert result["phase"] == "reply_linked" and any(k == ack for k, _ in result["replies"])
                 if n == 123:
                     assert "01a26830-9391-75b9-9482-557195f817c8" in result["triggers"]

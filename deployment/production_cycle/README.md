@@ -4,7 +4,7 @@
 
 ## 正常使用
 
-2026-12-13 的音频正式采用、修复版代表句和角色范围按[角色接续手册](../fanren-audio/role-scopes.md)执行。
+音频正式采用、分段认领和整集恢复按[角色接续手册](../fanren-audio/role-scopes.md)执行。
 
 负责人和执行者仍用 mac-work 的原命令。原登记器成功处理 record、pilot-observe、pilot-flush 或带 --registration-id 的 flush 后，按本机登记快照的工作区、项目、自然样本及场景选择一个适配器。未知登记、视频和范围外事件跳过。接续诊断进 stderr，原登记命令的输出和退出码保留。没有新增轮询或发送方。
 
@@ -29,6 +29,8 @@
 
 音频、封面和登记器共用一个版本指针。按[现行发布与回退步骤](../fanren-audio/role-scopes.md#发布回退与证据)核对两端、暂存和切换。不要单独回退某个入口或移除 Mac 受管回调。首次迁移的旧版本和原启动器见[历史记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/production_cycle/README.md#2026-12-12-历史迁移)。
 
+2026-12-14 清理前基线为 [multica-4-dot c5eccc8](https://github.com/CF-FE/multica-4-dot/tree/c5eccc85f6f86e22e2e5730e77f447ab7b476c78/deployment) 与 [fanren-work 2de04ba](https://github.com/CF-FE/fanren-work/tree/2de04ba6417e432f0763560a009a270da5107e3f/scripts)。两仓重建的 Mac 发行前缀为 `3c2a0c99adbd`，Win 读取器为 `77759569eb34`。迁移前的独立安装脚本已退役。已接管宿主继续保留 `production/original-*`、固定依赖、相邻发行和原账。宿主恢复从已核备份还原这些文件，再用共享安装器核验，勿用历史单端脚本覆盖现役入口。
+
 切换前从本仓根目录运行隔离检查，另核原卡、在途 Run、票窗、Job、认领及两处待送。未确认受理的操作沿原号核账。
 
 ```sh
@@ -39,6 +41,7 @@ py=../decision-service/.venv/bin/python
 "$py" -IB deployment/fanren-audio/check_registrar.py
 "$py" -IB deployment/fanren-cover/registrar/check.py
 "$py" -IB deployment/fanren-audio/replay_cycle.py
+"$py" -IB deployment/production_cycle/rehearse.py
 ```
 
 `stage` 校验受保护文件并保留原入口，首次安装保持 `legacy`。`enable` 原子替换 `production/active`，已有进程继续用已加载版本。部署锁只串行化发布，业务防重由原执行端承担。若切换中断，先核活动指针、三个入口和原账，保留旧包及备份。
@@ -113,7 +116,7 @@ dst=$(mktemp -d)
 凡人只读核账可执行以下命令。第一条依赖保留的 a45231ba 历史路由基线和当前相同源码的发行，读取真实原卡及附件，用本地已存回执还原时点。第二条只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
 
 ```sh
-"$py" -IB deployment/production_cycle/replay_originals.py
+"$py" -IB deployment/fanren-audio/replay_originals.py
 root=$HOME/.config/decision-service/fanren-cover
 IFS= read -r selected < "$root/production/active" &&
   "$py" -IB "$root/production/$selected/production_cycle/entry.py" inspect-result "$registration_id"

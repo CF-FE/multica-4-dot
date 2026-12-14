@@ -111,6 +111,8 @@ LoadCredential=g8-secret:/etc/decision-service/g8-secret
 
 **仅空白主机。** 先检查服务、旧数据和挂载点。下列命令遇已有状态即停止，禁止清目录后重跑。两端必须能读同一 routing.lock、bindings 和短时授权文件，只有 root 能写。目录 ACL 要允许读取目录清单。原锁文件不可替换。
 
+原宿主仍保存 v2 切换资料时，沿[历史迁移步骤](../../deployment/t5-handoff/README.md#t55-切换与回退)复核并转换，保留原私账和游标。
+
 ```bash
 set -euo pipefail
 umask 077

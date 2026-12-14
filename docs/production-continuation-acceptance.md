@@ -28,7 +28,7 @@ Mac 的 source.sqlite3 两次文件摘要均为 b3228b37132323a98bdabcbfe022c9b3
 | [123 原审核](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a2682f-65b6-79b0-be59-ae5a03c0f403) | 由实际时间重建 10:58:45 未交接、11:00:00 在途。沿[补帖](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26830-9391-75b9-9482-557195f817c8)找到 Run 01a26830-93ae-7d03-8ddd-de8149932f0f 和[负责人回复](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26833-b175-725a-98ac-b321100448b3) | 新入口 inspect-result 核原登记 54b8ff25-14fc-5069-8931-35a2cf1d19df 的 r5、观察 r1 均为 not_met，待送 0。业务未达标，回账已确认 |
 | [125 结案原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-125#comment-01a267e1-514b-7647-affd-94327897aad6) | 只读核回原 Run 和原回复。用旧观察及重新下载的两份原 WAV 检查范围、原执行、独审、摘要和有效帧。r7 为 6834 基点，r6 为 7548 基点，按 7500 下限命中 8294fa9e-a603-5c9d-a2e7-70e61167beb4 | 返回 listening_required 代表复测时的分支。原卡 done，不重复听核、签认或改变历史退件 |
 
-原件重放使用 [replay_originals.py](../deployment/production_cycle/replay_originals.py) 和 [replay_evidence.py](../deployment/fanren-cover/replay_evidence.py)。既有观察按当时的本地回执重建，不能用作当前授权。临时下载目录先解析真实路径，保留 WAV 链接检查。
+原件重放使用 [replay_originals.py](../deployment/fanren-audio/replay_originals.py) 和 [replay_evidence.py](../deployment/fanren-cover/replay_evidence.py)。既有观察按当时的本地回执重建，不能用作当前授权。临时下载目录先解析真实路径，保留 WAV 链接检查。
 
 ## 隔离验收和继承
 
@@ -67,8 +67,8 @@ Mac 的 source.sqlite3 两次文件摘要均为 b3228b37132323a98bdabcbfe022c9b3
 py=../decision-service/.venv/bin/python
 "$py" -IB deployment/production_cycle/install.py verify
 "$py" -IB deployment/fanren-audio/install_guard.py verify
-"$py" -IB deployment/production_cycle/replay_pause.py
-"$py" -IB deployment/production_cycle/replay_originals.py
+"$py" -IB deployment/fanren-audio/replay_pause.py
+"$py" -IB deployment/fanren-audio/replay_originals.py
 "$py" -IB deployment/production_cycle/rehearse.py
 "$py" -IB deployment/fanren-audio/replay_cycle.py
 "$py" -B -m unittest discover -s deployment/fanren-audio

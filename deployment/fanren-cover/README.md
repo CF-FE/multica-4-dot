@@ -1,6 +1,6 @@
 # 凡人封面返修接续
 
-> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。单独安装器只用于迁移前环境。业务停新、核账和执行端约束继续有效。
+> 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。业务停新、核账和执行端约束继续有效。
 
 [工程卡 CLOU-165](http://10.207.56.3:3000/cloud-work/issues/CLOU-165) 属于原 fanren-work 项目。沿原登记器、视觉设计师和独立质量岗工作。视频接入列为 TODO，当前不启用。详见[岗位入口和原件格式](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-yanyi-storytelling/references/15-series-cover-consistency.md#同一封面按已批准额度接续)。
 
@@ -22,10 +22,11 @@ Mac 原入口为 `~/.config/decision-service/fanren-cover/run`，新命令为同
 
 ## 验收与复跑
 
-在原 Mac 的 multica-4-dot 仓库根目录先跑[共享发布检查](../production_cycle/README.md#发布和回退)，再用临时目录演练封面独立安装器。部署前确认无登记器在途和待送。启用后查封面状态，由两个真实岗位分别执行 probe。验收命令不触发制图。
+在原 Mac 的 multica-4-dot 仓库根目录先跑[共享发布检查](../production_cycle/README.md#发布和回退)。封面 `install.py` 仅保留 `stop-new` 和共享发行 `verify`。停新不撤回已领任务。复验在临时目录演练停新和跨版交件，最后从原宿主只读查状态。
 
 ```sh
-../decision-service/.venv/bin/python -I -B deployment/fanren-cover/check_install.py
+../decision-service/.venv/bin/python -B -m unittest discover -s deployment/fanren-cover -p test_stop_new.py
+../decision-service/.venv/bin/python -IB deployment/production_cycle/rehearse.py
 ~/.config/decision-service/fanren-cover/cover-cycle status
 ```
 
