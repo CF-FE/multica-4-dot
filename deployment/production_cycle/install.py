@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"3260be43a377e08aa6646720bd073f5812cb84f96835f8d823687d15decf3c0a\n"
+PREVIOUS = b"3c2a0c99adbd57adb03ffac12ac57392cd364c97b7c14ed0fae559bba4abc91c\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 FILES = (
     "production_cycle/engine.py",

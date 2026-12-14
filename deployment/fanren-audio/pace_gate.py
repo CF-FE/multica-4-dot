@@ -1,11 +1,12 @@
 """Read-only remeasurement of a whole-turn failure and its same-scope predecessors."""
 from copy import copy
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from uuid import UUID
+from zipfile import BadZipFile, ZipFile
+from zlib import error as ZipDataError
 
 from production_cycle.engine import current_failure, require
 from production_cycle.evidence import attachment_metadata
@@ -17,6 +18,10 @@ POLICY = PROJECT / "workflows/pace/project-policy.json"
 MEASURE = Path(__file__).resolve().parent / "pace/dialogue_pace.py"
 DETECTORS = {"rms-dbfs-minus40-10ms-trim-outer-silence": "327.68",
              "rms-184-10ms-trim-outer-silence": "184"}
+MAX_REVIEW_BYTES = 24_000_000
+WAV_MEDIA = ("audio/wave", "audio/wav", "audio/x-wav", "application/octet-stream")
+ZIP_MEDIA = ("application/zip", "application/x-zip-compressed", "application/octet-stream")
+MISSING_WAV = "missing or ambiguous original WAV; reconcile without recording"
 
 
 class Review(dict):
@@ -24,23 +29,52 @@ class Review(dict):
     wav: bytes
 
 
-def remeasure(host, execution_id, standard, measurement, policy, *, sources=None):
+def _zip_wav(package, expected, package_refs, folder):
+    with package.open("rb") as raw:
+        digest = file_digest(raw, "sha256").hexdigest()
+    require(f"sha256:{digest}" in package_refs,
+            "original ZIP SHA-256 is not confirmed by execution and independent review")
+    target = folder / "original.wav"
+    selected = None
+    try:
+        with ZipFile(package) as archive:
+            members = archive.infolist()
+            require(len(members) <= 256 and len({m.filename for m in members}) == len(members)
+                    and sum(m.file_size for m in members) <= MAX_REVIEW_BYTES, "ambiguous or oversized original ZIP")
+            for member in members:
+                if member.is_dir() or not member.filename.lower().endswith(".wav"):
+                    continue
+                with archive.open(member) as stream:
+                    data = stream.read(MAX_REVIEW_BYTES + 1)
+                require(len(data) == member.file_size <= MAX_REVIEW_BYTES, "original ZIP WAV length differs")
+                if sha256(data).hexdigest() == expected:
+                    require(selected is None, MISSING_WAV)
+                    target.write_bytes(data)  # Never extract under a member-supplied path.
+                    selected = member.filename
+    except (BadZipFile, EOFError, RuntimeError, NotImplementedError, ZipDataError) as error:
+        raise ValueError("invalid original ZIP; reconcile without recording") from error
+    require(selected is not None, MISSING_WAV)
+    return target, selected
+
+
+def remeasure(host, execution_id, standard, measurement, policy, *, sources=None, package_refs=()):
     method = standard.get("method", "rms-184-10ms-trim-outer-silence")
     require(method in DETECTORS, "unsupported historical detector; reconcile the original WAV")
     require(len(standard["slots"]) == 1, "expected a single whole-turn recording")
     slot = standard["slots"][0]
     require(measurement["segments"][0]["sha256"] == measurement["artifact_sha256"],
             "original WAV is not the whole recorded slot")
-    attachments = [a for a in host.thread.comments[execution_id].get("attachments") or []
-                   if a["filename"].lower().endswith(".wav") and a["comment_id"] == execution_id
+    execution = host.thread.comments[execution_id]
+    attachments = [a for a in execution.get("attachments") or []
+                   if a["filename"].lower().endswith((".wav", ".zip")) and a["comment_id"] == execution_id
                    and a["issue_id"] == host.issue]
-    require(len(attachments) == 1, "missing or ambiguous original WAV; reconcile without recording")
-    attachment = str(UUID(attachments[0]["id"]))
+    require(len(attachments) == 1, MISSING_WAV)
+    attachment = attachments[0]["id"]
+    is_zip = attachments[0]["filename"].lower().endswith(".zip")
     media = attachments[0]["content_type"]
-    require(media in ("audio/wave", "audio/wav", "audio/x-wav", "application/octet-stream"),
-            "unexpected original WAV media type")
-    meta = attachment_metadata(host.thread, host.thread.comments[execution_id], attachment, media)
-    require(meta["size_bytes"] <= 24_000_000, "original exceeds review size limit")
+    require(media in (ZIP_MEDIA if is_zip else WAV_MEDIA), "unexpected original WAV or ZIP media type")
+    meta = attachment_metadata(host.thread, execution, attachment, media)
+    require(meta["size_bytes"] <= MAX_REVIEW_BYTES, "original exceeds review size limit")
     reference = dict(unit=standard["measurement_unit"], reference_id=standard["reference_id"],
                      reference_units=standard["reference_characters"],
                      reference_sample_rate_hz=standard["reference_sample_rate_hz"],
@@ -54,23 +88,30 @@ def remeasure(host, execution_id, standard, measurement, policy, *, sources=None
         ref.write_text(json.dumps(reference))
         config = folder / "policy.json"
         config.write_bytes(policy)
-        download = host.native("attachment", "download", attachment, "-o", scratch)
+        incoming = folder / "download"
+        incoming.mkdir()
+        download = host.native("attachment", "download", attachment, "-o", str(incoming))
         require(download["id"] == attachment, "wrong attachment returned")
-        files = list(folder.glob("*.[wW][aA][vV]"))
-        require(len(files) == 1 and files[0].resolve() == files[0] and files[0].is_file(),
-                "original attachment unavailable")
-        require(files[0].stat().st_size == meta["size_bytes"], "original WAV length differs")
+        files = list(incoming.iterdir())
+        require(len(files) == 1 and not files[0].is_symlink() and files[0].is_file()
+                and files[0].name == meta["filename"], "original attachment unavailable")
+        wav = files[0]
+        require(wav.stat().st_size == meta["size_bytes"], "original attachment length differs")
+        member_path = None
+        if is_zip:
+            wav, member_path = _zip_wav(wav, measurement["artifact_sha256"], package_refs, folder)
         require(config.read_bytes() == policy and ref.read_text() == json.dumps(reference),
                 "measurement inputs changed")
         value = checked_json([sys.executable, "-I", "-B", str(MEASURE), "measure",
-                              "--standard", str(ref), "--policy", str(config), "--wav", str(files[0]),
+                              "--standard", str(ref), "--policy", str(config), "--wav", str(wav),
                               "--units", str(slot["pronounced_han_characters"])])
+        require(all(value[k] == measurement[k] for k in ("artifact_sha256", "sample_rate_hz", "effective_frames"))
+                and value["status"] in ("meets_minimum", "below_minimum"),
+                "original WAV or independent timing mismatch; reconcile without recording")
         if sources is not None and value["status"] == "below_minimum":
-            sources.append((files[0].read_bytes(), reference, slot["pronounced_han_characters"]))
-    require(all(value[k] == measurement[k] for k in ("artifact_sha256", "sample_rate_hz", "effective_frames"))
-            and value["status"] in ("meets_minimum", "below_minimum"),
-            "original WAV or independent timing mismatch; reconcile without recording")
+            sources.append((wav.read_bytes(), reference, slot["pronounced_han_characters"]))
     return dict(attachment_id=attachment, execution_comment_id=execution_id,
+                **({"member_path": member_path} if member_path is not None else {}),
                 minimum_ratio_bps=value["standard"]["minimum_ratio_bps"],
                 **{k: value[k] for k in ("artifact_sha256", "actual_ratio_bps", "effective_frames",
                                          "sample_rate_hz", "status", "adjacent_listening_required")})
@@ -99,7 +140,8 @@ def candidate(host, reg, standard, policy, *, sources=None):
     checked_audio_receipts(host.pilot, host.thread, host.prep, reg, execution_id, execution, review)
     # Timing cannot repair a proven wrong word, failed voice or damaged audio.
     other_failure = any(state == "fail" for k,state in review["checks"].items() if k != "target_defect")
-    measured = remeasure(host, execution_id, standard, review["speed_measurement"], policy,
+    package_refs = set(execution["evidence_refs"]).intersection(review["evidence_refs"])
+    measured = remeasure(host, execution_id, standard, review["speed_measurement"], policy, package_refs=package_refs,
                          sources=None if other_failure else sources)
     return dict(measured, registration_id=reg, artifact_version=host.site.target_version,
                 verification_comment_id=review_id, observation_revision=ref["revision"])
