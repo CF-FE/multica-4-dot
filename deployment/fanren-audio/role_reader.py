@@ -159,6 +159,10 @@ def inspect(issue, profile, config):
                 if slot in pieces:
                     claim = selected_result(pieces[slot],claim)
                 targets[slot]["claim"] = claim
+                if slot in profile.get("segments", {}).get("sources", {}):
+                    targets[slot]["segments"] = {
+                        key: observe(freeze_slot(config, issue, key))
+                        for key, part in profile["segments"]["parts"].items() if part["parent"] == slot}
         sid = group["representative"]
         rep = pieces[sid]
         require(native["cast"][sid[1:4]]["character_id"] == role and group["first"] in pieces

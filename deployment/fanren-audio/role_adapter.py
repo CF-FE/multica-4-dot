@@ -20,7 +20,7 @@ CONFIG = HERE/"role_scopes.json"
 
 def scopes():
     raw = CONFIG.read_bytes()
-    require(sha256(raw).hexdigest() == "ed230543e2a963841a0849d03349d6eec444224b1d56bad42b47ebdce94bece4", "role bindings changed")
+    require(sha256(raw).hexdigest() == "9f384d3789adf29536072aabd562351bba2e7143491801a8ef0de7a265259c34", "role bindings changed")
     value = json.loads(raw)
     require(value["schema"] == "fanren.role-scopes.v1", "unsupported scope format")
     return value
@@ -86,6 +86,9 @@ def native_evidence(root, cli, config, issue, profile):
         check_grant(config, issue, thread(profile["grant"]))
         if "retake" in profile:
             check_retake(config, issue, thread(profile["retake"]["grant"]))
+        if "segments" in profile:
+            from role_first import check_segments
+            check_segments(config, issue, thread(profile["segments"]["grant"]))
         require(card["assignee_id"] == config["owner"] and card["status_category"] not in ("closed","done","cancelled")
                 and all(r["closed"] or r["via"] == "stage" for r in card["blocked_by"]), "new blocker or owner changed")
     return [r["identifier"] for r in card.get("blocked_by", []) if not r["closed"]]
@@ -221,6 +224,11 @@ def group_result(issue, profile, role, live, blockers, config=None):
     if gate["status"] not in ("representative_pass", "edited_representative_pass", "approved_reference_pass"):
         reasons.append(gate["status"])
     eligible = [] if set(reasons) - {"native_gate_closed"} else decision["eligible_slot_ids"]
+    if once and "segments" in profile and not (set(reasons) - {"native_gate_closed"}):
+        eligible = [key for item in live["targets"].values() if item["unresolved"] and not item["occupied"]
+                    for key in item.get("segments", {}) if ready_for_take(profile,group,key,item)]
+        if eligible and "native_gate_closed" in reasons:
+            reasons.remove("native_gate_closed")
     return dict(scope_id=scope_id, role=role, first=first, representative=rep, voice=voice,
                 representative_voice=sid_voice, selected_sha256=selected["artifact_sha256"],
                 adopted_sha256=live["adopted"], candidate_adopted=chosen,

@@ -142,6 +142,57 @@
           "run_id": "01a26f96-2007-7a71-8aa5-72a79ba52ceb",
           "sha256": "c90b058b09dc5722c13af1c5552112a145c831d8d31efb54fa9d702aa7157093"
         }
+      },
+      "segments": {
+        "grant": {
+          "id": "01a26fd3-de27-757b-b991-f21f911c729a",
+          "parent_id": "01a26fa4-a24b-7df5-9c39-9f44b98e5806",
+          "author_id": "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+          "author_type": "member",
+          "run_id": null,
+          "sha256": "354de2cfcca1ab3f1fea8a5de0223cf519b82cf30ea67c31305d391e9e0c2289"
+        },
+        "sources": {
+          "T026_000_021": {
+            "registration_id": "3fb71c38-ef1d-5d6f-993a-f5d9059389e7",
+            "request_sha256": "dca036f5f92af40dd6cd363ac9b288cefabaecb57627875dc87efd08987f4ab5",
+            "terminal_sha256": "ab2a363104fc7a59f7fefa99649adea1027136cd3783abe2eaf89a1125517ffd",
+            "wav_sha256": "fc81031e28650ba1b9af183ba39778c8b27f63b64e57837c2fd7d1c9556b2962"
+          },
+          "T033_000_052": {
+            "registration_id": "55cb0ee0-0931-57ac-85c5-5daad5a3808b",
+            "request_sha256": "04ac3fe816ade7f00f97b6418d7fded5a75322e563c1e57b907869df19849e9f",
+            "terminal_sha256": "2777ec604cf916fd9396bf2918d4d1ee84a24dc70b030a88eb0746d99850b203",
+            "wav_sha256": "254d7aaed0154431c0177724f976e7711b940d35dbd062bc7594f2de48bf2455"
+          }
+        },
+        "parts": {
+          "T026_000_005": {
+            "parent": "T026_000_021",
+            "text_sha256": "04b5682a8623d3ded5f9d7051eb3b597e557842220ec907e51a76d302c5aeb97",
+            "units": 4
+          },
+          "T026_005_021": {
+            "parent": "T026_000_021",
+            "text_sha256": "bab2b725154d305b4505ea4dd282eb2d9d8334665044d3de65c8de37c6b615be",
+            "units": 14
+          },
+          "T033_000_008": {
+            "parent": "T033_000_052",
+            "text_sha256": "d7fce9ec10d8bab268ff5cb0f1ebd3d0025400e089a1b4b0bc205d35b70b4791",
+            "units": 7
+          },
+          "T033_008_035": {
+            "parent": "T033_000_052",
+            "text_sha256": "1c56a01599059c60ae874396032852fab1ca40d2432f854da32fb20091a66e42",
+            "units": 24
+          },
+          "T033_035_052": {
+            "parent": "T033_000_052",
+            "text_sha256": "4b6768dd68948a39ba482a81951f4f3fcc456f416e1203e7950f569102c7b227",
+            "units": 15
+          }
+        }
       }
     },
     "01a22d2f-8b1c-7d59-84fa-c09b81e2f8f5": {

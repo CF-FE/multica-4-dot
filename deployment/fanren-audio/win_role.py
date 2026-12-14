@@ -32,7 +32,7 @@ def receive():
 
 def main(issue):
     require(os.environ.get("SSH_CONNECTION") and not sys.stdin.isatty(), "managed SSH session required")
-    config = json.loads(file(HERE/"role_scopes.json", "ed230543e2a963841a0849d03349d6eec444224b1d56bad42b47ebdce94bece4"))
+    config = json.loads(file(HERE/"role_scopes.json", "9f384d3789adf29536072aabd562351bba2e7143491801a8ef0de7a265259c34"))
     profile = config["episodes"][issue]
     task = receive()
     slot = task["slot_id"]
@@ -47,7 +47,9 @@ def main(issue):
         facts = observed["groups"][role]
         chosen = facts["edited"] or facts["raw"]
         reference = group.get("candidate", profile["selection"])
-        require(ready_for_take(profile, group, slot, facts["targets"][slot]) and chosen["status"] == "meets_minimum"
+        parent = profile.get("segments", {}).get("parts", {}).get(slot, {}).get("parent", slot)
+        require(("segments" not in profile or parent != slot)
+                and ready_for_take(profile, group, slot, facts["targets"][parent]) and chosen["status"] == "meets_minimum"
                 and chosen["artifact_sha256"] == reference["sha256"] and facts["voice"] == group["voice"]
                 and observed["policy_sha256"] == "46084c62a2dc3446a59ffdad695e700645de97541c0bc9133c77f36c93515a8c",
                 "native scope or current policy changed")

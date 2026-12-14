@@ -1,4 +1,4 @@
-"""Win-side one-attempt adapter for frozen whole turns approved by the owner."""
+"""Win-side one-attempt adapter for approved frozen turns or their exact segments."""
 
 from contextlib import ExitStack, closing
 from datetime import datetime, timedelta, timezone
@@ -105,13 +105,19 @@ class Cast:
         self.profile = self.profiles["episodes"][issue]
         self.group = self.profile["groups"][character]
         self.slot = slot
-        self.turn = re.fullmatch(r"T([0-9]{3,})_000_[0-9]{3,}", slot)
-        require(self.turn is not None, "only a single whole native turn may be generated")
+        self.part = self.profile.get("segments", {}).get("parts", {}).get(slot)
+        self.turn = re.fullmatch(r"T([0-9]{3,})_[0-9]{3,}_[0-9]{3,}", slot)
+        require(self.turn and (self.part or slot.split("_")[1] == "000"), "unbound slot range")
         self.turn = self.turn[1]
         self.folder = local(root / self.profile["directory"], root)
         ledger = self.folder / LEDGER
         grant = self.profile["grant"]["id"]
-        if self.binding["grant_id"] != grant:
+        if self.part:
+            from role_first import binding as freeze_slot
+            require(self.binding == freeze_slot(self.profiles, issue, slot), "invalid segment binding")
+            ledger = ledger / "segments-1"
+            grant = self.profile["segments"]["grant"]["id"]
+        elif self.binding["grant_id"] != grant:
             from role_first import binding as freeze_slot
             require(slot in self.profile.get("retake", {}).get("sources", {})
                     and self.binding == freeze_slot(self.profiles, issue, slot), "invalid retake scope, slot or voice")
@@ -123,8 +129,10 @@ class Cast:
         preset, seed = voice.split("/", 1)
         expected = {**{name: self.profile[name] for name in ("episode", "directory", "source_sha256", "freeze_sha256")},
                     **{name: self.profiles[name] for name in ("workspace_id", "project_id")},
-                    "text_version": self.profile["version"], "text_sha256": self.group["targets"][slot],
-                    "units": self.group["units"][slot], "preset": preset, "seed": int(seed), "maximum_attempts": 1,
+                    "text_version": self.profile["version"],
+                    "text_sha256": self.part["text_sha256"] if self.part else self.group["targets"][slot],
+                    "units": self.part["units"] if self.part else self.group["units"][slot],
+                    "preset": preset, "seed": int(seed), "maximum_attempts": 1,
                     "grant_id": grant, "scope_id": self.group["scope_id"]}
         require(all(type(self.binding[field]) is type(value) and self.binding[field] == value
                     for field, value in expected.items()) and self.group["authorization"] == "first_once",
@@ -242,7 +250,15 @@ class Cast:
         base = serial.base
         row = ctx.rows[self.turn]
         text = row["spoken_text"]
-        phrase = {"source_slot": episode.engine.source_slot(self.turn, row, 0, len(text)), "spoken_text": text}
+        start, end = 0, len(text)
+        if self.part:
+            start, end = map(int, self.slot.split("_")[1:])
+            parent = episode.engine.source_slot(self.turn, row, 0, len(text))
+            require(parent["id"] == self.part["parent"] and parent["sha256"] == self.group["targets"][parent["id"]]
+                    and 0 <= start < end <= len(text) and (not start or text[start-1] == "。")
+                    and text[end-1] == "。", "segment not aligned to the frozen sentence")
+            text = text[start:end]
+        phrase = {"source_slot": episode.engine.source_slot(self.turn, row, start, end), "spoken_text": text}
         role = episode.ROLES[row["speaker"]]
         require(phrase["source_slot"]["id"] == self.slot and phrase["source_slot"]["sha256"] == self.binding["text_sha256"]
                 and role["character_id"] == self.binding["character_id"]
@@ -456,13 +472,15 @@ def submit(binding, read_live_ticket):
 if __name__ == "__main__":
     mode, issue, slot = sys.argv[1:]
     require(mode == "_worker" and os.environ.get(NONCE), "worker requires the original supervised parent")
-    require(re.fullmatch(r"T[0-9]{3,}_000_[0-9]{3,}", slot), "invalid whole-turn worker slot")
+    require(re.fullmatch(r"T[0-9]{3,}_[0-9]{3,}_[0-9]{3,}", slot), "invalid worker slot")
     profiles = json.loads(local(ENTRY.with_name("role_scopes.json"), ROOT).read_bytes())
     folder = ROOT / profiles["episodes"][issue]["directory"]
     sys.path.insert(0, str(ENTRY.parent))
     ledger = folder / LEDGER
     retake = slot in profiles["episodes"][issue].get("retake", {}).get("sources", {})
-    if retake:
+    if slot in profiles["episodes"][issue].get("segments", {}).get("parts", {}):
+        ledger = ledger / "segments-1"
+    elif retake:
         ledger = ledger / "retake-1"
     claim_path = local(ledger / "claims" / slot, ROOT)
     if not retake and (claim_path/"resume").exists():

@@ -48,8 +48,46 @@ def check_retake(config, issue, note):
             "retake grant does not match the frozen sources")
 
 
+def check_segments(config, issue, note):
+    p = config["episodes"][issue]
+    batch = p["segments"]
+    require(note["author_type"] == "member" and note["author_id"] == p["grant"]["author_id"]
+            and note["id"] == batch["grant"]["id"] and note["revision"] == 1, "untrusted segment grant")
+    line, = [s for s in note["content"].splitlines() if s.startswith("FANREN-ROLE-SEGMENTS/1 ")]
+    parents = {part["parent"] for part in batch["parts"].values()}
+    require(parents == batch["sources"].keys() and parents <= p["retake"]["sources"].keys(),
+            "unbound segment source")
+    voices = set()
+    for parent in parents:
+        old = binding(config, issue, parent)
+        require(old["registration_id"] == batch["sources"][parent]["registration_id"], "different retake")
+        voices.add(f'{old["preset"]}/{old["seed"]}')
+        cursor = 0
+        for key, part in sorted(batch["parts"].items()):
+            if part["parent"] != parent:
+                continue
+            turn, start, end = key.split("_")
+            require(turn == parent[:4] and int(start) == cursor < int(end) and key != parent,
+                    "overlap or gap in frozen turn")
+            cursor = int(end)
+        require(cursor == int(parent.split("_")[2]), "incomplete frozen turn")
+    voice, = voices
+    expected = dict(workspace_id=config["workspace_id"],project_id=config["project_id"],issue_id=issue,
+                    owner_id=config["owner"],freeze_sha256=p["freeze_sha256"],retake=p["retake"]["grant"]["id"],
+                    voice=voice,sources=batch["sources"],parts=batch["parts"],maximum_attempts_per_segment=1,
+                    automatic_topup=False)
+    require(line.split(" ",1)[1] == json.dumps(expected,sort_keys=True,separators=(",",":")), "segment grant drift")
+
+
 def binding(config, issue, slot, *, first=False):
     profile = config["episodes"][issue]
+    part = profile.get("segments", {}).get("parts", {}).get(slot)
+    if part:
+        require(not first and part["parent"] in profile["retake"]["sources"], "invalid segment parent")
+        original = binding(config, issue, part["parent"])
+        return dict(original, slot_id=slot, text_sha256=part["text_sha256"], units=part["units"],
+                    grant_id=profile["segments"]["grant"]["id"],
+                    registration_id=str(uuid5(NAMESPACE_URL, original["registration_id"]+"/segment/"+slot)))
     role, = [k for k, g in profile["groups"].items() if slot in g["targets"]]
     group = profile["groups"][role]
     require(group["authorization"] == "first_once" and slot not in (group["first"], group["representative"]),
@@ -80,6 +118,10 @@ def verify_source(claim, source):
 
 
 def ready_for_take(profile, group, slot, item):
+    part = profile.get("segments", {}).get("parts", {}).get(slot)
+    if part:
+        verify_source(item["claim"], profile["segments"]["sources"][part["parent"]])
+        return ready_for_first(group, dict(item,claim=item["segments"][slot]))
     if "retake" in profile:
         source = profile["retake"]["sources"].get(slot)
         if not source or item["claim"]["status"] != "unclaimed":

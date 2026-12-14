@@ -91,3 +91,40 @@ class TestFirst(TestCase):
             record(root,"revision",self.issue)
         cls.return_value.take.assert_not_called()
 
+
+    def test_segment_grant_does_not_reopen_whole_turns(self):
+        from role_first import check_segments
+        import json
+        b = self.profile["segments"]
+        expected = dict(workspace_id=self.config["workspace_id"],project_id=self.config["project_id"],
+                        issue_id=self.issue,owner_id=self.config["owner"],freeze_sha256=self.profile["freeze_sha256"],
+                        retake=self.profile["retake"]["grant"]["id"],voice=self.group["voice"],sources=b["sources"],
+                        parts=b["parts"],maximum_attempts_per_segment=1,automatic_topup=False)
+        def grant():
+            return dict(b["grant"],revision=1,content="FANREN-ROLE-SEGMENTS/1 "+
+                        json.dumps(expected,sort_keys=True,separators=(",",":")))
+        check_segments(self.config,self.issue,grant())
+        ids = set()
+        for key,part in b["parts"].items():
+            current = binding(self.config,self.issue,key)
+            ids.add(current["registration_id"])
+            self.assertEqual(current["maximum_attempts"],1)
+            self.assertNotEqual(current["registration_id"],binding(self.config,self.issue,part["parent"])["registration_id"])
+            held = dict(b["sources"][part["parent"]],status="complete",disposition="quality_hold",
+                        job=dict(actual_exit_code=0,own_job_active_processes_after=0),integrity=dict(status="technical_hold"))
+            item = dict(self.item,claim=held,segments={key:dict(status="unclaimed")})
+            self.assertTrue(ready_for_take(self.profile,self.group,key,item))
+            self.assertFalse(ready_for_take(self.profile,self.group,key,dict(item,occupied=True)))
+            item["segments"][key]["status"]="complete"
+            self.assertFalse(ready_for_take(self.profile,self.group,key,item))
+            held["terminal_sha256"]="wrong"
+            with self.assertRaises(ValueError):
+                ready_for_take(self.profile,self.group,key,item)
+        self.assertEqual(len(ids),5)
+        expected["maximum_attempts_per_segment"]=2
+        with self.assertRaises(ValueError):
+            check_segments(self.config,self.issue,grant())
+        expected["maximum_attempts_per_segment"]=1
+        b["parts"].pop("T033_008_035")
+        with self.assertRaises(ValueError):
+            check_segments(self.config,self.issue,grant())
