@@ -61,11 +61,13 @@ hindsight:
 
 2026-11-18 接入时，win-work 用 DSH `0.2.2-rc.3`（Node `24.18.0`），通过插件管理器将官方包 `@vectorize-io/hindsight-coding-agents@0.8.7` 固定在 `~/.dsh/profiles/multica`。重建时用 `dsh plugin --profile multica add @vectorize-io/hindsight-coding-agents@0.8.7 --save-exact --ignore-scripts`，核对 profile 锁文件和下述本机兼容改动。官方一键安装会影响共享配置，本接入采用指定 profile 的包管理方式。[Hindsight 官方 DSH 集成](https://hindsight.vectorize.io/sdks/integrations/coding-agents#deepseek-harness) · [0.8.7 发布包](https://www.npmjs.com/package/@vectorize-io/hindsight-coding-agents/v/0.8.7)
 
-接入时使用私有目录 `~/.multica/integrations/dsh` 中的 `dsh-multica-workspace.cmd` 启动 Multica 专用 profile。预加载 `hindsight-project-binding.cjs` 先确认运行使用 `--profile multica` 且当前目录属于已确认的 Multica 工作区，再读取当次 `.multica/project/resources.json` 的 `project_id`。命中已确认项目使用 `hindsight-multica-4-dot.json`。未绑定或读取失败时使用 `hindsight-disabled.json`，DSH 任务继续，原生自动召回和写入均停用。绑定配置将 `bankId` 固定为 `multica-4-dot`，关闭 `dynamicBankId` 与 `resolveWorktrees`，避免随 Run 目录或 worktree 派生新库。
+2026-12-15，win-work 保留 `~/.multica/integrations/dsh/dsh-multica-workspace.cmd` 的默认禁用开关。插件先读环境变量，再读项目文件。默认关闭能避免独立 SSH 或未识别任务误用项目记忆。旧绑定依赖原目录下的 `.multica/project/resources.json`，漏掉独立审核 worktree，且旧补丁只接收 `multica-4-dot`。原 0.8.7 补丁后 `dist/dsh.js` 摘要前缀为 `830499e4cdfb`。
 
-用 `autoInject: recall` 启用首轮召回。用 `retainSessions: false`、`autoSeed: false`、`codebaseSurvey: false`、`gitIngest: none` 和 `manageBankConfig: false` 关闭相关自动写入。禁用默认知识页及 `autoUpdate`，避免启动时修改共享知识配置或改变已核版本。公子明确要求保存经验时，可用 `hindsight_ingest_document` 向当前项目 bank 提交脱敏记录，按返回的文档 ID 读回。现行 DSH 和 dsh-ops 版本、Multica 与 SSH 的入口及 `workspace-write` 复验见[运行时指南](harness-role-guide.md#win-work-dsh-ssh-直启故障案例)。
+在运行时启动器旁部署[项目绑定脚本](../deployment/dsh-ops/hindsight-project-binding.cjs)。只在原桌面 CLI 的 `--profile multica --stdio` 下用当前 Run 的原生 CLI 查询本岗在途任务及原 Issue。核工作区、岗位、Run、Issue 和项目后读取已有 `~/.multica/integrations/hindsight/omp-project-banks.json` 路由。仅允许原运行时验证项目对应的 `multica-4-dot` 和凡人项目对应的 `fanren-work`。无匹配、映射重复、身份不符、配置不符或查询失败时关闭本次召回。项目文件 `hindsight-<bank>.json` 的 `disabled: false` 只覆盖已核准的绑定。无需在 SSH 中模拟 Run。
 
-profile 用 `pnpm patchedDependencies` 固定兼容改动。补丁只修改该包的 `dist/dsh.js`，让加载器在本机 DSH 进程内利用既有凭据来源初始化客户端，并跳过首次会话往共享 skills 目录安装 Companion。补丁后文件 SHA-256 为 `830499e4cdfba10dc67ebd4ff88fef0ce7a4d7390d05913b83172c635649732f`。升级后先核上游是否已支持相同的凭据加载与安装行为，再处理补丁兼容性。
+用 pnpm 为 `@vectorize-io/hindsight-coding-agents@0.8.7` 固定[部署补丁](../deployment/dsh-ops/hindsight-coding-agents-0.8.7.patch)。核对本机回环服务及项目库后，沿原凭据来源初始化，跳过向共享 skills 安装 Companion。补丁后 `dist/dsh.js` 的 SHA-256 为 `acec8120899f2d2390b7bedf997d4fc747e2a855b95ba66c1efe019da3cc71b0`。本次仅启用首轮 `autoInject: recall` 与原生页面查询，关闭会话留存、自动播种、仓库调查、Git 导入、库配置管理和自动更新。另行挂载的 MCP 仍按原权限办理，写入经验须有明确授权。
+
+隔离测试分别召回 17 和 15 条。运行时验证项目 [CLOU-2 同轮回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-2#comment-01a277a4-f1d4-7479-a983-d387e6d9557c) 与宿主日志对应，首轮 `session_start` 命中 `multica-4-dot`，`inject_recall` 13 条、4212 ms，随后 `inject_ok`。凡人项目未另发业务 Run。条数仅作该轮证据。回退与版本见[运行时指南](harness-role-guide.md#win-work-dsh-ssh-直启故障案例)。
 
 ## Hermes 原生后端
 

@@ -1,0 +1,41 @@
+diff --git a/dist/dsh.js b/dist/dsh.js
+--- a/dist/dsh.js
++++ b/dist/dsh.js
+@@ -1735,8 +1735,18 @@ function resolveConfig(raw = {}) {
+   };
+ }
+ function readRaw(path) {
++  const boundConfig = process.env.MULTICA_DSH_HINDSIGHT_CONFIG;
++  if (!boundConfig || path !== boundConfig) return { disabled: true };
+   try {
+-    return JSON.parse(readFileSync3(path, "utf8"));
++    const localConfig = JSON.parse(readFileSync3(path, "utf8"));
++    if (localConfig.disabled) return localConfig;
++    if (localConfig.serverMode !== "self-hosted" || localConfig.apiUrl !== "http://127.0.0.1:8888" ||
++        !["multica-4-dot", "fanren-work"].includes(localConfig.bankId) || localConfig.bankId !== process.env.MULTICA_DSH_BANK) return { disabled: true };
++    const authSource = readFileSync3("D:/Hindsight/config/shared.env", "utf8").replace(/^\uFEFF/, "");
++    const credential = authSource.split(/\r?\n/).find((line) => line.startsWith("HINDSIGHT_API_TENANT_API_KEY="));
++    const token = credential?.slice("HINDSIGHT_API_TENANT_API_KEY=".length).trim().replace(/^(['"])(.*)\1$/, "$2");
++    if (!token) return { disabled: true };
++    return { ...localConfig, apiToken: token };
+   } catch (e) {
+     if (e?.code !== "ENOENT") {
+       console.error(`hindsight: ignoring invalid config at ${path}: ${e?.message || e}`);
+@@ -18835,7 +18845,7 @@ var RuntimeCore = class {
+    */
+   async seedIfCold(repoPath) {
+     if (process.env.HINDSIGHT_DISABLE_HOOKS) return;
+-    syncCompanionSkill(this.harness, { install: true });
++    // Multica loads its own skills per run; do not copy this package into the shared user skill root.
+     await ensureDaemon(this.cfg, this.harness, { waitMs: DAEMON_WAIT_SESSION_START_MS });
+     void maybeAutoUpdate(this.cfg);
+     try {
+@@ -19242,7 +19252,7 @@
+   });
+ }
+ function specsOf(workspace) {
+-  workspace.tools ??= workspace.core.toolSpecs();
++  workspace.tools ??= workspace.core.toolSpecs().filter(spec => ["hindsight_search_pages", "hindsight_list_pages", "hindsight_read_page"].includes(spec.name));
+   return workspace.tools;
+ }
+ function apply(ctx) {

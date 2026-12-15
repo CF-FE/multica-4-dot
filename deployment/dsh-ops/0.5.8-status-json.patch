@@ -1,0 +1,13 @@
+diff --git a/lib/integration/diagnostics.js b/lib/integration/diagnostics.js
+--- a/lib/integration/diagnostics.js
++++ b/lib/integration/diagnostics.js
+@@ -129,7 +129,8 @@
+         return { name, state: config.externalDisabled.includes(name) ? 'disabled' : !provider || !available ? 'unavailable'
+                 : admitted.get(name)?.output === provider.capability.definition.output ? 'active' : pending?.has(provider.token) ? 'pending' : 'available' };
+     });
+-    return { preset: presetOf(ctx, agent), state: !selected ? 'not-selected' : config?.enabled === false ? 'disabled' : issues.length ? 'degraded' : 'ready',
++    const preset = presetOf(ctx, agent);
++    return { ...(preset === undefined ? {} : { preset }), state: !selected ? 'not-selected' : config?.enabled === false ? 'disabled' : issues.length ? 'degraded' : 'ready',
+         tools: [...names].sort(), issues, external, ...await runtimeVersion(ctx) };
+ }
+ /**
