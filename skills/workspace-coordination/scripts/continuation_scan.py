@@ -86,8 +86,40 @@ def wakeup_state(row, now):
     return "verify"
 
 
+def release_check(request, rows, writer, candidate, deadline, now):
+    """Locate evidence from the designated member. Never infer acceptance from text."""
+    start = timestamp(request["created_at"])
+    require(deadline >= start and not request.get("deleted_at"))
+    require(re.fullmatch(r"[0-9a-fA-F]{8,64}", candidate))
+    digest = re.compile(r"(?<![0-9a-f])" + candidate + r"[0-9a-f]{0," +
+                        str(64 - len(candidate)) + r"}(?![0-9a-f])", re.I)
+    # Older operations requests cite the delivery comment instead of copying its digest.
+    cited = set(re.findall(r"#comment-([0-9a-f-]{36})(?![0-9a-f-])", request["content"]))
+    require(digest.search(request["content"]) or any(
+        row["id"] in cited and not row.get("deleted_at") and timestamp(row["created_at"]) <= start
+        and digest.search(row["content"]) for row in rows))
+    matches = []
+    for row in rows:
+        if (row["author_type"] != "member" or row["author_id"] != writer
+                or row.get("deleted_at") or row["id"] == request["id"]
+                or timestamp(row["created_at"]) < start):
+            continue
+        # A member session can leave a top-level /note citing the exact request.
+        direct = row.get("parent_id") == request["id"]
+        if not direct and not re.search(r"(?<![0-9a-f])" + re.escape(request["id"]) +
+                                        r"(?![0-9a-f-])", row["content"], re.I):
+            continue
+        if digest.search(row["content"]):
+            matches.append({"id": row["id"], "direct": direct,
+                            "revision": row.get("revision"), "created_at": row["created_at"]})
+    return {"writer_member": writer, "candidate": candidate, "check_at": deadline.isoformat(),
+            "writer_comments": matches,
+            "next_check": "verify_receipts" if matches else
+                          "reconcile_missing_receipt" if now >= deadline else "wait"}
+
+
 def inspect(card, lead, runs, wakeups, comments, current=None, *,
-            lead_type="agent", actor=None, source=None, now=None):
+            lead_type="agent", actor=None, source=None, now=None, release=None):
     issue, ws = card["id"], card["workspace_id"]
     for row in [*runs, *wakeups]:
         require(row["issue_id"] == issue and row["workspace_id"] == ws
@@ -187,6 +219,7 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             summary["outgoing_handoffs"] = handoffs[-4:]
             if len(handoffs) > 4:
                 summary["earlier_handoffs"] = len(handoffs) - 4
+    require(not release or source)
     if source:
         require(source in by_comment and not by_comment[source].get("deleted_at"))
         comment = by_comment[source]
@@ -211,13 +244,15 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         }
         if len(related_wakeups) > 4:
             summary["source"]["earlier_wakeups"] = len(related_wakeups) - 4
+        if release:
+            summary["source"]["release"] = release_check(comment, rows, *release, now)
     if runs:
         newest = runs[-1]
         summary["latest_run"] = [newest["id"], newest["status"]]
     return summary
 
 
-def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None):
+def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None, release=None):
     p = read("project", "get", project)
     require(p["id"] == project and p["workspace_id"] == ws and not p["archived_at"])
     lead = p.get("lead_id")
@@ -257,7 +292,7 @@ def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None
             runs = read("issue", "runs", cid)
             require(all(isinstance(x, list) for x in (comments, rules, runs)))
             result["cards"].append(inspect(c, lead, runs, rules, comments, current,
-                                           lead_type=p.get("lead_type"), actor=actor, source=source))
+                                           lead_type=p.get("lead_type"), actor=actor, source=source, release=release))
         except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
             result["unknown"].append([cid, type(exc).__name__])
     return result
@@ -270,11 +305,23 @@ def main():
     parser.add_argument("--issue", type=UUID)
     parser.add_argument("--current-run", type=UUID)
     parser.add_argument("--source-comment", type=UUID)
+    parser.add_argument("--writer-member", type=UUID, help="Publishing member's native user UUID")
+    parser.add_argument("--candidate", help="Release SHA-256 or a unique prefix of at least eight hex digits")
+    parser.add_argument("--check-at", help="Agreed check time with UTC offset")
     args = parser.parse_args()
     if args.current_run and not args.issue:
         parser.error("--current-run requires --issue")
     if args.source_comment and not args.issue:
         parser.error("--source-comment requires --issue")
+    release = None
+    if any(x is not None for x in (args.writer_member, args.candidate, args.check_at)):
+        if not (args.source_comment and args.writer_member and args.check_at
+                and re.fullmatch(r"[0-9a-fA-F]{8,64}", args.candidate or "")):
+            parser.error("release check requires --source-comment, --writer-member, --candidate and --check-at")
+        try:
+            release = (str(args.writer_member), args.candidate, timestamp(args.check_at))
+        except ValueError:
+            parser.error("--check-at must be a timestamp with UTC offset")
     ws = str(args.workspace_id)
 
     def read(*parts):
@@ -291,7 +338,7 @@ def main():
         if actor:
             actor = str(UUID(actor))
         result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
-                      actor=actor, source=args.source_comment and str(args.source_comment))
+                      actor=actor, source=args.source_comment and str(args.source_comment), release=release)
     except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         result = {"read_only": True, "unknown": [[str(args.project), type(exc).__name__]]}
     print(json.dumps(result, ensure_ascii=False))

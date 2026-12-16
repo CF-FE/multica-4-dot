@@ -8,6 +8,19 @@
 - 获准修改交接时，先核 `workflow get <workflow>` 的 `project_ids`、在途任务和原配置。仅 Agent 或 Squad 可用 `workflow handoff set <workflow> <status-key> --route-by-instructions`，会清空固定去向。单独传 `--next` 或 `--back` 会切回固定路由。`--copy-for-project` 成功时已创建副本并切换项目绑定。写后核项目绑定、处理人、说明、`route_by_instructions` 和 next/back 字段。
 - 交接后先核 `run_outcome` 和 `issue runs <issue> --output json`。遇到 `coalesced` 查被复用的 Run。按触发来源、步骤、实际执行者和候选核对，包括延迟和等待目录的任务。改派可能取消或调整尚未领取的普通指派 Run，已领取的 Run 仍可能继续。评论回复、小队和唤醒另查。没有新增 Run 或提示未触发时先查原交接，勿直接补发。
 
+## 按具体事件复查
+
+先查原卡 `issue wakeup list`、`issue runs`、父评论和已有提醒。正常交付由具名回件接续。已有成功回程但失败可能漏接时，可用一次性失败、取消事件，绑定正在执行的具体 Run。以下示例的期限按任务调整。先核该 Run 属于此卡和原触发评论，负责人仍在任。
+
+```sh
+multica --workspace-id "$WS" issue wakeup create "$ISSUE" --parent "$PARENT" \
+  --agent-id "$LEAD" --task-id "$RUN" --event task.failed,task.cancelled \
+  --mode once --expires-in 24h --on-timeout end \
+  --instruction "核原执行与回件；已接手、已交付或主动暂停时不补派。仅对账，禁止自动重跑或发布。"
+```
+
+创建后读回目标、原父评论、事件、任务过滤、次数和到期时间。响应不明先沿原号读回。正常完成后核交件，事件不可能再发生的规则可按原权限停用或让其到期。跨卡等完工用 `--until-issue "$UPSTREAM" --until-issue-state done`，不把取消算完成。成员接手没有对应 Run 时，沿原登记的约定时刻查账，缺覆盖才用一次性 `--kind at --at "$CHECK_AT"`。不要将任意新评论视为同一发布的接手信号。
+
 ## 项目与文档可见性
 
 - `project create` 默认对工作区可见。私有项目用 `--visibility private`，可重复传 `--member` 添加成员。更新项目时指定成员会添加成员。查不到目标时先核对工作区、身份和项目成员资格，避免重复建项。

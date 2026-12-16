@@ -26,6 +26,38 @@ REVIEWER = "83979b71-364a-4790-a81e-662183c14880"
 
 
 class Scan(unittest.TestCase):
+    def test_release_check_finds_cited_member_note_outside_recent_replies(self):
+        delivery = dict(NOTE, id=REVIEWER, content="候选 844d8390")
+        source = dict(NOTE, id="ask", content="原交付 #comment-" + REVIEWER)
+        receipt = dict(NOTE, id="receipt", content="/note 接手 ask 844d8390", revision=1)
+        noise = [dict(receipt, id="other", author_id="other"),
+                 dict(receipt, id="agent", author_type="agent"),
+                 dict(receipt, id="deleted", deleted_at=AT),
+                 dict(receipt, id="wrong", content="ask 91111111"),
+                 dict(receipt, id="different", content="844d8390"),
+                 dict(receipt, id="old", created_at="2026-12-11T22:00:00Z")]
+        args = dict(source="ask", release=("x", "844d8390", datetime.fromisoformat("2026-12-12T01:00+00:00")))
+        report = inspect(CARD, "lead", [], [], [source, delivery, receipt, *noise], **args)
+        check = report["source"]["release"]
+        self.assertEqual(check["next_check"], "verify_receipts")
+        self.assertEqual([c["id"] for c in check["writer_comments"]], ["receipt"])
+        self.assertNotIn("接手", str(report))
+        with self.assertRaises(ValueError):
+            inspect(CARD, "lead", [], [], [source, receipt], **args)
+
+    def test_release_deadline_is_a_check_not_dispatch(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        source = dict(NOTE, content="候选 844d8390")
+        def check(at, *replies):
+            return inspect(CARD, "lead", [RUN], [], [source, *replies], source="note",
+                           release=("x", "844d8390", now), now=at)["source"]["release"]
+        self.assertEqual(check(now.replace(hour=0))["next_check"], "wait")
+        self.assertEqual(check(now)["next_check"], "reconcile_missing_receipt")
+        replies = [dict(NOTE, parent_id="note", id=str(i), content="844d8390 待核") for i in range(6)]
+        self.assertEqual(len(check(now, *replies)["writer_comments"]), 6)
+        with self.assertRaises(ValueError):
+            inspect(CARD, "lead", [], [], [source], source="note", release=("x", "abc", now))
+
     def test_ready_empty_with_work_and_wait(self):
         a = inspect(CARD, "lead", [], [], [NOTE])
         self.assertEqual([a[k] for k in ("ready", "in_progress", "blocked", "waiting")],
