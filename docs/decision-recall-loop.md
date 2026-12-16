@@ -10,6 +10,8 @@
 
 ### 2026-12-02　旧发件入口退役回执
 
+> 只读归档。保留原件和恢复依据，禁止依据旧回执重新启用已退役入口。现行决策反馈与已有检查点的恢复继续按本文办理。
+
 - `cloud-work` 两套命名模板已移除 `started_2` 自动决策交接及复审中的转入指令。默认模板原无该交接，现行配置按旧状态查询为零条 Issue。三个原 Skill ID 分别读回 `workspace-coordination` revision 20、`multica-backend` revision 5、`decision-service` revision 5，现任凡人负责人、Mike、知识管理员的岗位指令已读回。17 个 Agent 的 Skill 与 MCP 分配逐项对账。
 - mac-work 与 win-work 原入口已读回同一恢复制品，源码为 `f7f041d3118f52795f8b3d0cd01efb25cb43955a`，制品 SHA-256 为 `82fa9dbae7221ec43d6467f1c88ed5c0d7b7c3c537a66b0e6a00050d130a6d68`。运行时用受管制品自带的 `recovery_main`。两个原账本均通过一致备份核验，原文件继续使用。mac-work 实际启动器通过完整隔离集成，win-work 实际启动器在临时 HOME 中核验新检查点退出 2、同号补齐首次采用与结果、重复读回唯一原件，并拒绝追加其他版本。
 - 原生 Autopilot、Quick Action 目录与宿主调度未发现并行执行 `decision_loop` 的入口。腾讯 `unblock` 当前两条旧通知均停用，原计时器、异步补报、云端审计和信箱继续按原职责办理。本次验的是原生配置与隔离回放，未用自然业务触发验收。

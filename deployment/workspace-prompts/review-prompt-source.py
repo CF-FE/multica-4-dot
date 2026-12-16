@@ -4,12 +4,31 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 
 ROOT = Path(__file__).resolve().parent
 WORKSPACE = "e25be43b-82b6-419d-9085-bb5c5700b1af"
+QUALITY_TEAM = "a6e2a426-e1d8-4e2d-ae90-118567d5f536"
+
+
+def check_review(workflow, workflow_id, expected):
+    steps = workflow["steps"]
+    reviews = [step for step in steps if step["status_key"] == "in_review"]
+    if workflow["id"] != workflow_id or len(reviews) != 1:
+        raise SystemExit(f"{workflow_id}: expected one in_review step on the requested workflow")
+    step = reviews[0]
+    if step.get("handler") != {"type": "squad", "id": QUALITY_TEAM}:
+        raise SystemExit(f"{workflow_id}: review handler differs from the quality squad")
+    if step.get("route_by_instructions") is not True or step.get("next_status_key") or step.get("back_status_key"):
+        raise SystemExit(f"{workflow_id}: expected instruction routing without fixed next/back")
+    if step.get("instructions") != expected:
+        raise SystemExit(f"{workflow_id}: workflow review instructions differ")
+    missing = set(re.findall(r"\{\{status:([^}]+)\}\}", expected)) - {s["status_key"] for s in steps}
+    if missing:
+        raise SystemExit(f"{workflow_id}: unavailable review statuses: {sorted(missing)}")
 
 
 def cli_json(*args):
@@ -53,9 +72,7 @@ def main():
 
     for workflow_id, expected in workflow_texts.items():
         workflow = cli_json("workflow", "get", workflow_id)
-        review_step, = (step for step in workflow["steps"] if step["status_key"] == "in_review")
-        if workflow["id"] != workflow_id or review_step["instructions"] != expected:
-            raise SystemExit(f"{workflow_id}: workflow review instructions differ")
+        check_review(workflow, workflow_id, expected)
         report(workflow_id, expected)
 
 

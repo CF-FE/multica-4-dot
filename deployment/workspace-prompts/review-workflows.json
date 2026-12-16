@@ -11,7 +11,8 @@
       "return_for_rework",
       "resubmit_or_block",
       "workspace_permissions",
-      "metadata_encoding"
+      "metadata_encoding",
+      "review_routes"
     ],
     "4a2e1770-6805-458e-9fca-13a026a21a6d": [
       "team_dispatch",
@@ -28,7 +29,8 @@
       "workspace_permissions",
       "metadata_encoding",
       "decision_handoff",
-      "review_available_parts"
+      "review_available_parts",
+      "review_routes"
     ],
     "422a6ad6-9fd3-4d77-bebf-f394d439fa12": [
       "team_dispatch",
@@ -43,7 +45,8 @@
       "workspace_permissions",
       "metadata_encoding",
       "decision_handoff",
-      "review_available_parts"
+      "review_available_parts",
+      "review_routes"
     ]
   },
   "paragraphs": {
@@ -63,6 +66,7 @@
     "fanren_resubmit_or_block": "执行者修改后写入新的review_submission、回传修正证据并送回 in_review（常规只改状态），原生工作流会把复审交回质量团队；原单已指定个人时，送审者同次设置 in_review 和具名审查员，再由该人复审，按新候选独立复审。自动返工最多3轮；第3轮修改后仍不通过、需要新增授权/凭据/外部决策、原执行者不明或不可调用、独立性不成立时，写 last_result=blocked 和原因，沿原卡转为 blocked，停止自动返工，并在同一轮完成以下交接。",
     "fanren_block_handoff": "【转阻塞的交接】队长（具名独审时由该审查人）核对同一卡、候选和卡点。先写明剩余动作，再按同一原卡、候选版本和具体动作核对请示、在途 Run 或有效签收；三者匹配并能读回原 ID 才沿用。交付入账、收到产物或旧阶段 Run 不能替“判断可否关卡”签收。已经 blocked 时收到新签认，同样复查剩余动作。只有仍有必须完成且确实无法推进的动作才保留 blocked。当前动作没有有效交接时，在原卡用普通回复原生 @ 一名能推进的接续人，写清卡点、下一动作及解除条件；整集范围判断优先交现任项目负责人。找不到具名接续人时，必须原生 @ 公子（本工作区 member e4bbeb4b-52ec-44bd-94c1-0795c376ed05），至少知会卡点、影响及缺的对口；确需公子决定时附一个明确问题。已有向公子送达的同一请示则沿用。静默备注或纯文字称呼不能代替交接。发送后核对原评论、实际被提及的身份及派发结果：Agent 查关联 Run，成员查原生提及通知能取得的回执；投递与本人已读、接手分别计。响应不明先沿原评论或幂等键对账，禁止换键重派。",
     "decision_handoff": "补充适用于本项目的决策交接。清楚的通过、可修正失败、返工上限及暂停仍按上文处理。需要就当前具体候选取舍时，在原 Issue 记录原执行者、候选、影响和现任负责人。由原业务负责人按已生效场景的项目规则入口办理一次。未启用登记的场景仍走同一个原业务入口，由具名原负责人按现有业务授权判断，需要更高授权时沿原卡请示。已冻结的旧决定沿原请求和检查点只读核对或补原回执。若原委托明确仅回信箱或由发起者处理状态，意外进入审核时终止本次审查，沿约定回程说明，避免再次触发自动派发。",
-    "review_available_parts": "局部缺失先复核其余可独立核验的候选部分，一起回报已验与缺项。仅缺一项可查事实时先核原件；可修正的问题沿上文返工，不因部分材料暂缺反复启动整轮复审。受原返工上限、独立性、暂停或授权限制时，沿原规则停止，交接解除条件、责任人和恢复动作。"
+    "review_available_parts": "局部缺失先复核其余可独立核验的候选部分，一起回报已验与缺项。仅缺一项可查事实时先核原件；可修正的问题沿上文返工，不因部分材料暂缺反复启动整轮复审。受原返工上限、独立性、暂停或授权限制时，沿原规则停止，交接解除条件、责任人和恢复动作。",
+    "review_routes": "按以上条件选择去向。通过且有权结束时进入 {{status:done}}，可返工时同次改派原执行者并进入 {{status:in_progress}}，新候选按原约定送回 {{status:in_review}}，满足阻塞条件时进入 {{status:blocked}}。"
   }
 }

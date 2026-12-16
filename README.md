@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [自部署工作流运行手册](docs/deploy/self-hosted-workflow-routing.md) · [ADR-010](docs/decisions/010-self-hosted-workflow-routing.md) | 全量启用复审按说明判断，核对生产配置、自然交接、独立验收和按工作流回退。 |
 | [从零部署 ADR-009 并验收首张原卡](docs/deploy/adr-009-from-scratch.md) | 在新服务器或已有工作区接入执行宿主、发布协作 Skill，用当地回执验证接续，按需增加裸调和云端网关。 |
 | [从零部署 T5.6 工作区自动接入](docs/deploy/t5-workspace-from-scratch.md) | 安装审批、网关、本机 SQLite 信箱和 Worker，配置工作区委托，验收首单、静默签收及中断恢复。 |
 | [工作区建岗建队操作手册](docs/deploy/workspace-squad-onboarding.md) | 配置岗位、小队、工具和权限，由队长在原卡实写 Git 索引和 bank，按远端文件与原文档读回验收。 |
