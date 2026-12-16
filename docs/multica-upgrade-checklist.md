@@ -1,5 +1,7 @@
 # Multica 全链路升级清单
 
+涉及 Hindsight 或 Memory Curator 时，另按[项目记忆 Skill 发布流程](../deployment/hindsight/README.md)核对各宿主、工作区和私有云端插件。
+
 每轮先从官方 Releases 选定已获准的 tag，解析到完整提交，记录各组件当前实际版本、目标版本、升级范围和维护窗口。核对这个版本的发布说明、适用平台、Compose、数据库迁移、API 与授权变化。服务端前后端和本轮纳入的宿主以同一 Multica 版本为目标。Skill、Backend MCP 和云端插件各自记录发行版本及验证范围。[官方发布](https://github.com/multica-ai/multica/releases) · [项目升级规范](../AGENTS.md#multica-升级规范)
 
 ## 通用执行清单

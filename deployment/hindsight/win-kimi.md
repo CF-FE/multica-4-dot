@@ -1,0 +1,3 @@
+## Kimi on win-work
+
+Use the shared Windows Kimi skill at `~/.kimi-code/skills/hindsight-memory`. From the actual task working directory, run `D:/Hindsight/app/.venv/Scripts/python.exe -I -B -X utf8` followed by the absolute path to `scripts/win_kimi_memory.py` and an operation. `tools` lists what the existing project proxy allows in that directory. For `recall` or `get_document`, pass a JSON object with explicit `bank_id` on standard input. Add `--receipt` for a compact result. Use `retain` only for authorized sanitized experience in the bound project and check asynchronous results by stable identifiers. The existing first-turn hook supplies a bounded project recall. Explicit calls use this helper on demand.

@@ -30,6 +30,7 @@
 | [4+1 架构视图](docs/share-doc/v2/README.md) | 组件分工、代码归属、运行机制、部署拓扑与标准请示时序 |
 | [插件能力清单](docs/plugin-inventory.md) | MCP、Skills、权限、数据契约与未来目录 |
 | [v0.1 历史验证方案](docs/validation-plan.md) | ADR-005 引用的初期验收门槛与故障演练依据 |
+| [项目记忆 Skill 发布](deployment/hindsight/README.md) | Mac、Windows、Multica 与私有云端插件的构建、验收和回退 |
 | [win-work 项目记忆接入](docs/win-work-hindsight.md) | OMP、DSH 与 Hermes 的 Hindsight 项目绑定、召回、留存和验证 |
 | [本地 Multica CLI 升级](#本地-multica-cli-升级) | macOS 上的 Homebrew CLI 版本检查与升级 |
 | [腾讯云升级手册](docs/tencent-upgrade.md) | Compose 版本更新、数据库与附件备份、验收、旧镜像清理和迁移后的回退 |
