@@ -83,6 +83,8 @@ python3 -B "$base/package_cloud.py" "$work/export.json" "$work/stage/cloud" "$ne
 ## 2026-12-16 回执
 
 - 源提交分别为 `d05ae11`、`1118e08`。Mac Hindsight 插件 1.0.2（Skill 1.0.1）、Memory Curator 0.2.1，安装文件 10、43 个逐一相同。Windows 公共目录、OMP、Kimi、Hermes 已读回，四处合计 changes 0。[Hermes 升级与复验](../../docs/win-work-hindsight.md#2026-12-16-使用-v104)。
-- [私有云端插件 1.0.1](https://chatgpt.com/plugins/plugin_asdk_app_6b1629a8aaa481919bd0ec9a0ef22b13) 发行 `splugrel_6b2208cf0a40819192ddaf8d2038fd30`。七个文件和 App 已核，云端连接读取原件成功。**Todo** 云端 Dot 新会话发现双 Skill。
+- [私有云端插件 1.0.1](https://chatgpt.com/plugins/plugin_asdk_app_6b1629a8aaa481919bd0ec9a0ef22b13) 发行 `splugrel_6b2208cf0a40819192ddaf8d2038fd30`。七个文件和 App 已核。维护端用 Plugin Creator 的 `get_plugin_metadata` 复核当前发行号、版本和 USER / PRIVATE 范围。G8 会话未暴露实际安装包版本，仍记 UNKNOWN。
+- 公子转回的 G8 新会话回执确认加载 hindsight-memory 1.0.1、memory-curator 0.2.1，并打开两份策展参考。两个项目的 recall 和 get_document 均成功。腾讯 cloud-work 可见 3 个项目，Mailbox 报告 all_projects=true、execution_enabled=false。仅确认这两个 bank 的跨项目读取，未测试跨库写入或管理权限。
+- G8 主题召回中，multica-4-dot 的 8 条有 2 条关联 `multica-v0160-native-review-adr010-20261216`，fanren-work 的 12 条均未直接关联 `fanren-clou-117-11-02-v1-script-freeze-qa-r19-r20`。维护端通过云端连接另查「CLOU-117 11-02 v1 台本冻结 独审 第19轮 第20轮 反驳」（budget=low，max_tokens=800），10 条中 2 条关联目标文档，首条命中。单卡核验优先按已知 ID 读原件，未知 ID 时加卡号、版本和轮次检索。不同条件的结果不用于判断召回质量升降。
 - cloud-work 全部 19 位核对，知识管理员新增两项。Hindsight revision 4 启用 13 位，Curator revision 2 启用 1 位，Kimi 专用 revision 2 启用 1 位，原停用项不变。星载-动环没有既有挂载，未新增。
 - [CLOU-11](http://10.207.56.3:3000/cloud-work/issues/CLOU-11) 首轮 7 个 Run 全部完成并读到新版。Hermes（升级前）、两位 Kimi、Mac Codex、主 DSH、OMP 回传迁移 809 → 855、附件 5208。质量审核员 Run `01a27cf6-1f09-76b0-b084-f3185125d7b2` 读到新版，岗位没有配置主 DSH 所用的 hindsight MCP。**Todo** 如需按 ID 访问原件，先确认该岗位范围再补验。未扩大权限。
