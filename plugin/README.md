@@ -26,6 +26,14 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-16 · 共享发布、简短确认和自然观察
+
+[Multica Backend Cloud 1.0.5](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b225a4a61708191a827fc536bd43d6a`。两份清单、原 App 绑定和三份 Skill 文件已读回，保留 USER / PRIVATE。云端连接实读 [CLOU-169](http://10.207.56.3:3000/cloud-work/issues/CLOU-169) 为 backlog，音频和封面均在等待，无可办项。G8 新会话加载版本待验，原巡查及个人自定义指令未改。
+
+cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot/commit/470f497d5275ff7b1bd18dfa28e52f5977d07716) 和 [凡人 Skill](https://github.com/CF-FE/fanren-work/commit/40bb889703193ec7ce432ffeddc60af474dc319b)，修订分别为 61、36、47。按原 ID 读回所有附件和 19 位 Agent 的挂载。发布接手检查使用平台读回脚本，从 [CLOU-121 运维请求](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a27ccb-ed49-7d15-9004-d52391e40671) 找到候选 844d8390 的[跨线程接手备注](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a27dcf-36be-74c0-be60-51069212a93d)。只返回需核的记录，不授予发布权。
+
+处理新项目沿用[发布接手核查](../skills/workspace-coordination/references/continuation-triggers.md#发布接手核查)和[按具体事件复查](../skills/multica-backend/references/cli-v0.16.0.md#按具体事件复查)。本次在 CLOU-121 的指定返工 Run 配置了一次性失败或取消复查，超时静默结束。CLOU-164、165 工程结项，真实样本待验。CLOU-148 的真人听核仍属原卡范围。上述 Skill 发行未更改音频生产准入。
+
 ### 2026-12-16 · 自部署 v0.16.0 复审与 G8 经办分流
 
 原私有插件从 1.0.3 更新至 [1.0.4](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b21fa30e6d8819199dd29857e05e339`。两份清单、App 绑定及三份 Skill 文件已读回，受众和连接未变。受管请求沿 Worker 独写，G8 私聊核证与定时巡查分开。复审核实际候选和接手人，查 Docs 先核共享范围。
