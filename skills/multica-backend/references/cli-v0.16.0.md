@@ -2,6 +2,12 @@
 
 腾讯云目标版本 [v0.16.0](https://github.com/multica-ai/multica/releases/tag/v0.16.0) 对应提交 `122478446817690efd8a94fa4af77927ed048be3`。以下按[固定提交的 CLI 手册](https://github.com/multica-ai/multica/blob/122478446817690efd8a94fa4af77927ed048be3/CLI_AND_DAEMON.md)、服务端代码和 Mac 0.16.0 CLI 帮助核对。既有任务派发与回执见 [v0.14.2 差异](cli-v0.14.2.md) 和 [v0.14.0 基线](cli-v0.14.0.md)。具体宿主的运行版本和实际权限分别读回。
 
+## 工作流与派发
+
+- 先用 `project workflow get <project>` 核对生效步骤。腾讯自部署 `cloud-work` 的三套复审在切换时均由质量团队按说明判断。以当下读回的处理人和步骤说明为准。引用 `{{status:<key>}}` 提示可选状态，实际推进仍需具备权限的接手人更新原卡。Run 结束不会自动过关。
+- 获准修改交接时，先核 `workflow get <workflow>` 的 `project_ids`、在途任务和原配置。仅 Agent 或 Squad 可用 `workflow handoff set <workflow> <status-key> --route-by-instructions`，会清空固定去向。单独传 `--next` 或 `--back` 会切回固定路由。`--copy-for-project` 成功时已创建副本并切换项目绑定。写后核项目绑定、处理人、说明、`route_by_instructions` 和 next/back 字段。
+- 交接后先核 `run_outcome` 和 `issue runs <issue> --output json`。遇到 `coalesced` 查被复用的 Run。按触发来源、步骤、实际执行者和候选核对，包括延迟和等待目录的任务。改派可能取消或调整尚未领取的普通指派 Run，已领取的 Run 仍可能继续。评论回复、小队和唤醒另查。没有新增 Run 或提示未触发时先查原交接，勿直接补发。
+
 ## 项目与文档可见性
 
 - `project create` 默认对工作区可见。私有项目用 `--visibility private`，可重复传 `--member` 添加成员。更新项目时指定成员会添加成员。查不到目标时先核对工作区、身份和项目成员资格，避免重复建项。

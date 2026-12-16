@@ -1,9 +1,21 @@
 # 私聊核证与原卡回程
 
-在 Decision Service 中沿现有项目授权查回执或发起请示。项目 `read` 或 `audit` 可按原号查询。项目登记或经办权限可查询，在启用项目也可发起请示，现任负责人按项目目录实时解析的权限办理。目标私聊显式选择 G8 的专用 Decision Service 连接。它使用单独的机密 OAuth 客户端和现有 GitHub 帐号。首次接入时用 `{}` 调用只读 `get_approval_connection`，核预期 `caller_scope`、`connection_type` 为 `confidential_oauth`、`project_id` 为试点项目。开权前 `permissions` 应无 `approval_attest`，服务维护方核实身份后再开启。部署验收只读，从首笔获准的真实自然任务开始写业务记录。核证回执的 `attested_by` 要与同一专用身份相符。既有共享连接继续按原权限办理。若同一 G8 也具备项目经办权，可直接登记，已有负责人完成登记时则接续原号。
+## 先确定转达方
 
-1. **登记并请示。** 在 Multica Backend 核对实例、工作区、项目、原 Issue、直接父评论和接续人。一次请示一件事。沿原请示的跟进记录保留稳定的 `request_id` 和冻结入参。先用 Decision Service 的 `open_approval_request` 登记 `project_id`、`request_id`、原卡 `issue_ref` 和冻结 `scope`。范围写清对象、动作、版本与额度。读回 pending 后在原私聊展示该请示号及同一范围。工具名、类型和必填项以目标会话发现的 `inputSchema` 为准。
+先按实例、工作区、项目 UUID 核生效委托、计划停写证据、项目资格和例外。标准件要同时匹配冻结的原卡及直接父评论、`t5-standard-` 前缀、`business.approval-relay`、终点 `accepted` 和收件人 `cloud-dot`。核请示、父评论、入箱时间与游标均在适用切换界线之后。前缀、工具可见、一次空轮或缺少绑定均不能证明归属。
+
+- 受管件完成下文第 3 步后由 Worker 续办。巡查按原 job、绑定与原线程核证，不自行回复或回报。批准时核 Worker 的原生投递、负责人 Run 及负责人直接回复的单行 `/note audit-handoff-accepted`，对齐交接号、动作、版本和实际下一步。拒绝只核处置。签收与业务交付分别验。
+- 历史在途沿原经办方，专用审批沿原入口。临界件、归属冲突、`drain` 或未完成交还时只读对账，交切换负责人核实。第 4、5 步仅用于明确归 G8 的非受管转达。
+
+## 登记和核证
+
+沿现有权限读原号。已有登记时复用，不重复开单。目标私聊显式选择 Decision Service · G8 专用，按实际工具声明调用 `get_approval_connection`，核项目、工作区、机密 OAuth 主体、`approval_attest` 与批准人目录。共享连接沿原权限使用。身份、目录或授权不明时保留待核。
+
+1. **登记并请示。** 在 Multica Backend 核对实例、工作区、项目、原 Issue、直接父评论和接续人。一次请示一件事。沿原请示的跟进记录保留稳定的 `request_id` 和冻结入参。仅在尚未登记且有经办权时用 Decision Service 的 `open_approval_request` 登记 `project_id`、`request_id`、原卡 `issue_ref` 和冻结 `scope`。范围写清对象、动作、版本与额度。读回 pending 后在原私聊展示该请示号及同一范围。工具名、类型和必填项以目标会话发现的 `inputSchema` 为准。
 2. **理解原答复。** 「收到」仅作收件。明确同意且对象唯一，或附带条件已全部写入冻结范围，才记 `approved`。明确拒绝记 `declined`。多笔同在而指向含糊时在原私聊消歧。新增条件或缩小范围先明确对应版本及适用范围，再走相符的请示，原冻结范围维持原样。
 3. **核证与读回。** 用 `record_approval_reply` 提交 `project_id`、原 `request_id`、`decision`、实际答复成员 `approver_id` 和可沿原会话定位的 `reply_ref`。消息标识仅在会话内唯一时带上会话标识。核证者由 Decision Service 认证连接给出。提交后用 `get_approval_request` 核对项目、原卡、范围、状态、批准人、来源及 `attested_by`。登记或回传丢回包，先按原号读回。仍需重试时沿原号和原输入，遇冲突交原请求核对，系统故障期间沿已有原答复恢复。私聊全文保留在获准的来源入口。
+
+## 仅限 G8 自行经办的非受管回程
+
 4. **原卡交接。** 明确拒绝按原回程反馈结果。已核批准仅交已授权的现任负责人，执行准入、撤销、版本和额度由项目执行端核定。沿同一请示线程，用 Multica Backend 的 `read_issue_thread` 核原件，再用 `reply_issue_thread` 在直接父评论下具名回件。正文提供请示号、冻结范围、决定、批准人、G8 核证主体、来源引用及签收所需的动作和版本。由网关加具名提及。首次发送前沿现有回程保留稳定的交接 UUID 和全部入参，恢复时沿同一 Multica 调用主体重放同一组参数。Decision Service 的请示号与 Multica 的交接 UUID 分别保留在原回程。
 5. **核实际接手。** 评论写入未知时先取完整原线程，与原交接 UUID、作者和直接父评论对账。使用同一回件参数恢复回执，仍未知就交原流程协调员，保持原负责人与复查点。换任时先核原投递和原签收，再由现任协调员按项目安排接续。要求接续人在投递评论下直接回复，首行使用 `audit-handoff-accepted {"handoff_id":"交接 UUID","action":"冻结动作","version":"冻结版本","next_step":"下一步"}`。从最新完整原线程核原生作者、直接父评论、交接号、动作、版本和非空下一步。分别报告批准已核、评论已保存、Run 已触发、具名已接手和项目执行结果。普通评论、模型转述或 Run 终态仅供对应环节核查。

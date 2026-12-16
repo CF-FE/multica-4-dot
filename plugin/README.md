@@ -26,6 +26,12 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-16 · 自部署 v0.16.0 复审与 G8 经办分流
+
+原私有插件从 1.0.3 更新至 [1.0.4](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b21fa30e6d8819199dd29857e05e339`。两份清单、App 绑定及三份 Skill 文件已读回，受众和连接未变。受管请求沿 Worker 独写，G8 私聊核证与定时巡查分开。复审核实际候选和接手人，查 Docs 先核共享范围。
+
+当前连接读回 CLOU-142 的状态与清单、16 条 Run、完整唤醒列表。未写业务对象。目标 G8 的 Skill 加载、[自定义指令与两条计划](../docs/g8-project-patrol-prompt.md)的手动更新、后台触发与实际回程另验。
+
 ### 2026-12-09 · v0.14.2 配套发行
 
 原私有插件从 `1.0.1` 更新至 `1.0.2`。随包 `multica-dot` 已补充原评论定位、CLI 历史过滤、超长 Docs 与小队点名回退的操作说明。两份清单及 Skill 原文从服务读回，六个文件齐全，App 绑定及两份原有参考文件逐字节一致。插件工具和 OAuth 继续使用原有 App。[随包 Skill](multica-backend/skills/multica-dot/SKILL.md) · [上游发布](https://github.com/multica-ai/multica/releases/tag/v0.14.2)
