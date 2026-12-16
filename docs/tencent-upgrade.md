@@ -303,6 +303,30 @@ done < "$backup_dir/old-image-refs.approved"
 
 ## 升级回执
 
+### 2026-12-16 v0.16.0 升级回执
+
+腾讯云 `/opt/multica` 由 `v0.14.2` 直接从官方 origin 拉取 [v0.16.0](https://github.com/multica-ai/multica/releases/tag/v0.16.0)，按原属主检出 `122478446817690efd8a94fa4af77927ed048be3`。官方 selfhost Compose 无差异，保留 EasyTier override，启用 backend、frontend 和 postgres。源码切换前的配置存于 `/var/backups/multica/source-v0.16.0-NmRyf6D4`。
+
+| 预拉镜像 | 已匹配的官方 GHCR linux/amd64 配置摘要 |
+|---|---|
+| multica-backend:v0.16.0 | `sha256:a253627732b7edba7fb357ec9f86591a0df8aebd71e65bd3a375b30aa4671e23` |
+| multica-web:v0.16.0 | `sha256:b221a7f6fcf3c9f147bfb3e35a029c2f2e60047d6f2b3db3469b44b777751979` |
+
+两份 OCI revision 均匹配目标提交。任务队列和 autopilot 在途均为 0，暂停解阻与补报定时器后，`multica-upgrade-0160.service` 运行 `/opt/upgrade-multica.sh v0.16.0`，北京时间 09:47:40 开始停应用。备份目录为 `/var/backups/multica/v0.14.2-before-v0.16.0-20261216T014739Z.LZSWUY9b`。
+
+09:53:37 服务恢复。五项备份校验通过。隔离恢复附件 5,208 份，共 3,085,207,741 字节，路径、大小及逐文件 SHA-256 均一致。隔离库恢复成功，演练及生产迁移记录均由 809 增至 855。前后端运行镜像均为目标版本，镜像 ID 对应已核验的本机 manifest。PG17 容器 `18a0534c6d9e` 健康，两卷沿用。Issue、Agent、Doc 数量保持 168、26、6。环回和 EasyTier 的 Web 与 readiness 均通过，Mac 私网直连 Web 200，数据库及迁移均为 ok。
+
+| 对象 | 升级后实读 |
+|---|---|
+| Mac | 首读 CLI/Daemon 0.14.2，项目脚本执行时 Homebrew 已装 0.16.0。由原 LaunchAgent 接管，CLI 和 Daemon 均为 0.16.0，代理 CONNECT 200。 |
+| 工作区 | 09:54:02 新心跳，cloud-work 的 Mac、Windows 主进程、win-work-review 分别为 3、6、1 条，星载-动环分别为 3、5、1 条，均在线并上报 0.16.0。经 SSH 实读 Windows 共用 CLI 为 0.16.0，提交 122478446。 |
+| 审核运行时 | 星载-动环的 Oh-My-Pi (win-work-review) 于 12 月 11 日离线。对比 Windows 上的 `before-omp.ps1` 与 `start-review.ps1`，唯一变化是将 OMP 加入审核进程的禁用列表。该记录无 Agent 绑定和历史 Run。原配置与离线记录均保留，主进程 OMP 和审核进程 DSH 在线。 |
+| 解阻与补报 | 腾讯 unblock CLI 从 v0.11.0 同步至 v0.16.0。两项定时器恢复，服务执行成功。两张已完成且未启用提醒的 CLOU-55、CLOU-56 只读预览均为 `coordinator_summary_unconfirmed`，未取得有效协调员摘要。未派发实际提醒或验证同键重放。解阻 125 项、补报 11 项、Skill 提示 3 项测试通过。 |
+| [后端 Skill](../skills/multica-backend/references/cli-v0.16.0.md) | 仓库及 cloud-work 均为 0.16.0，原 ID `0699d0f7-5e3e-4a03-a0e9-1b025dcba122` revision 27 → 31，正文、七份引用、九个启用挂载一致。星载-动环无同名 Skill，未新增。 |
+| MCP 与云端插件 | Vultr `0.1.0-wake-074fc5835666`，契约测试 165 项通过。云端插件 1.0.3 的两份清单、App 绑定及随包 Skill 已核，沿原连接读回三个项目、CLOU-154、11 条 Run、指定 Run `01a27264-6bd6-7ce2-9940-4ab34b91d141` 和 Docs 根目录。未另开 G8 会话或派单。 |
+
+新版 PAT 查询 Docs 默认覆盖账号自身可见的私有文档，现有 MCP 未限制 scope 或标识可见性。切换时全库私有文档为 0。后续如需在网关账号存放私有文档，应先核实共享范围。
+
 ### 2026-12-09 v0.14.2 升级回执
 
 腾讯云 `/opt/multica` 已取得官方 tag `v0.14.2`，完整提交为 `f496e547c504969b17d565783910449a5c1535f5`。直连 GitHub 取件超时后，在 Vultr 从官方仓库取同一 tag，制作以原提交 `3d2dbf62ad2030b0617ce0db2ba1d88496f94e69` 为前置的增量 Git bundle。腾讯端验证传输 SHA-256、bundle 前置及目标标签后，按仓库属主身份 fetch。[官方发布](https://github.com/multica-ai/multica/releases/tag/v0.14.2)
