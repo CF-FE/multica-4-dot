@@ -1,0 +1,79 @@
+--- a/KnowledgeHermes.cs
++++ b/KnowledgeHermes.cs
+@@ -162,4 +162,12 @@
+                       tail.Substring(envHeader.Length);
+         }
++        // v1.0.4 starts the gateway from ACP. Activate only the task-private
++        // empty provider slot. The plugin validates the project at initialize.
++        string empty = "memory:" + eol + "    provider: \"\"";
++        string provider = "memory:" + eol + "    provider: hindsight-multica";
++        if (updated.StartsWith(empty + eol, StringComparison.Ordinal))
++            updated = provider + updated.Substring(empty.Length);
++        else
++            updated = updated.Replace(eol + empty + eol, eol + provider + eol);
+         if (current == updated)
+             return;
+@@ -247,5 +255,5 @@
+         try
+         {
+-            if (IsGatewayRun(args))
++            if (IsGatewayRun(args) || (args.Length == 1 && args[0] == "acp"))
+             {
+                 string config = TaskConfig();
+--- a/KnowledgeHermesCheck.cs
++++ b/KnowledgeHermesCheck.cs
+@@ -37,4 +37,11 @@
+         try
+         {
++            File.WriteAllText(path, "memory:\n    provider: \"\"\n" + baseline);
++            method.Invoke(null, new object[] { path, false });
++            Check(File.ReadAllText(path).StartsWith("memory:\n    provider: hindsight-multica\n"), "isolated provider");
++            File.WriteAllText(path, "memory:\n    provider: custom\n" + baseline);
++            method.Invoke(null, new object[] { path, false });
++            Check(File.ReadAllText(path).StartsWith("memory:\n    provider: custom\n"), "explicit provider preserved");
++            File.WriteAllText(path, baseline);
+             method.Invoke(null, new object[] { path, true });
+             string inserted = File.ReadAllText(path);
+--- a/__init__.py
++++ b/__init__.py
+@@ -123,4 +123,9 @@
+
+     def initialize(self, session_id, **kwargs):
++        # Bind before the upstream provider opens a client. A persistent
++        # gateway must revalidate the current workdir for each session.
++        self._bound = None
++        if not self.bind_project(scoped_session_cwd() or kwargs.get("cwd") or os.getcwd()):
++            raise ValueError("No managed Multica project for this session")
+         config = _read(get_hermes_home() / "hindsight" / "config.json")
+         if (config.get("mode"), config.get("api_url"), config.get("bank_id")) != ("local_external", API_URL, BANK):
+@@ -171,5 +176,10 @@
+
+     def prefetch(self, query, *, session_id=""):
+-        return super().prefetch(query, session_id=session_id) if self._active() else ""
++        if not self._active():
++            return ""
++        result = super().prefetch(query, session_id=session_id)
++        import logging
++        logging.getLogger(__name__).info("Multica Hindsight prefetch nonempty=%s", bool(result))
++        return result
+
+     def system_prompt_block(self):
+@@ -180,4 +190,18 @@
+
+     def get_tool_schemas(self):
++        # Hermes 1.0.4 records tool routing before initialize(). Resolve only
++        # the verified task context, then recheck on initialize and each call.
++        if self._bound is None:
++            cwd = scoped_session_cwd()
++            if not cwd:
++                task_config = Path(os.environ.get("MULTICA_TASK_CONFIG_ROOT", ""))
++                if task_config.parent.parent == WORKSPACE and task_config.name == "multica-config":
++                    task = task_config.parent
++                    try:
++                        if _read(_plain(task) / ".task_owner").get("task_id") == os.environ.get("MULTICA_TASK_ID"):
++                            cwd = task / "workdir"
++                    except (OSError, ValueError):
++                        return []
++            self.bind_project(cwd or os.getcwd())
+         if not self._active():
+             return []

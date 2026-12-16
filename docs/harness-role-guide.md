@@ -90,7 +90,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 | win-work | Kimi 2.6.3（11-18），2.7.2（11-21） | `kimi acp` | Multica 研究附件、代码修改及独立测试，CLOU-6、CLOU-7 |
 | win-work | OMP 18.22.2（11-18），19.0.1（11-21） | `omp (json mode)` | Multica 运维、平台技能和项目记忆，CLOU-5、CLOU-9、CLOU-10 |
 | win-work | DSH 0.2.2-rc.3（11-18），0.2.3-alpha.2（11-30），0.3.0-rc.2（12-15） | `dsh --profile multica --stdio` | CLOU-1 至 CLOU-3、CLOU-8 验证了文件、搜索、Bash、返工及记忆。11-30 和 12-15 在 CLOU-2 复验 Bash 和 PowerShell 的工作区写入。SSH 用独立的 [`dsh-ssh`](#win-work-dsh-ssh-直启故障案例)。 |
-| win-work | Hermes 0.19.0（11-18 登记），0.23.2（11-20 实测），0.23.3（CLOU-43） | `hermes acp` | CLOU-16 的真实 ACP 新会话已验证首轮注入和跨库只读；故障后自动续跑待验。 |
+| win-work | Hermes 0.19.0（11-18 登记），0.23.2（11-20 实测），0.23.3（CLOU-43），[1.0.4（CLOU-11）](win-work-hindsight.md#2026-12-16-使用-v104) | `hermes acp` | CLOU-16 的真实 ACP 新会话已验证首轮注入和跨库只读；故障后自动续跑待验。 |
 
 mac-work 有经过返工复审验证的审查链路。win-work 上的工具、插件和模型配置更齐全，运维及执行角色同时依赖该机 daemon 的 Windows 身份和服务会话环境。在一端验证过的版本、沙箱或凭据迁移到另一端后，需要以另一端的新会话复核。宿主还查到 mac-work 的 Herdr 会话管理器、两端的 Zed 编辑器和 win-work 的 ZCode 3.16.3 桌面应用。ZCode 目前只确认了安装，仍缺可供 Multica 选择的运行时与任务回执。
 
@@ -390,6 +390,8 @@ DSH `0.2.2-rc.3` 的 stdio 子进程会过滤令牌类环境变量。`multica` p
 只撤一位时，等其在途 Run 结束，停用该角色的独立 MCP 分配并移除同名角色配置，保留其他条目。退任时按授权同步流程撤销该身份并更新 prompt。全量回退同版宿主补丁时，先确认受影响角色均已空闲，比对现文件和备份的完整摘要，再恢复同目录 `index.js.before-two-role-decision-20261121.bak`。若包已升级，按新版本回退路径处理。回退后用新会话核对哪些角色已失去该项目能力、哪些仍可调用，并验证原有 Hindsight 工具。
 
 ### Hermes 的任务私有配置
+
+win-work 当前沿用原岗位启动器。v1.0.4 的 ACP 自动拉起网关，入口适配和原生记忆复验见 [12 月 16 日回执](win-work-hindsight.md#2026-12-16-使用-v104)。
 
 知识管理员首次在 editor MCP 的 stdio 环境中传 `${DECISION_AGENT_TOKEN}`。Hermes `0.23.3` 的编辑器会话作用域无法解析该引用，新会话未得到决策工具，也没有产生决定。修复后，岗位专属启动器在任务前台网关启动前，用 daemon 注入的 CLI 与本 Run 身份核对实际 MCP 分配。经角色、工作区、任务身份及私有 `HERMES_HOME` 校验后，它在任务的 `config.yaml` 注册一个原生 stdio 条目，通过已有 Python/FastMCP 适配器 `decision-agent-stdio.py` 调用决策服务。配置中仅保留变量引用，实际值由该 Run 注入子进程。分配已停用或读取失败时，启动器移除其管理的条目，角色可继续其他工作。
 

@@ -1,5 +1,7 @@
 # win-work 上的 OMP、DSH 与 Hermes 项目记忆接入
 
+更新宿主技能、平台挂载和云端包时按[项目记忆 Skill 发布流程](../deployment/hindsight/README.md)执行。
+
 本方案适用于 win-work 上需要使用 Hindsight 的 OMP、DSH 和 Hermes 会话。各运行端复用 Windows 本机的 Hindsight 1.2.0。项目已有 `multica-4-dot` bank，运行端通过显式项目绑定使用原库。接入状态见[验收](#验收)。
 
 ## 使用约定
@@ -70,6 +72,20 @@ hindsight:
 隔离测试分别召回 17 和 15 条。运行时验证项目 [CLOU-2 同轮回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-2#comment-01a277a4-f1d4-7479-a983-d387e6d9557c) 与宿主日志对应，首轮 `session_start` 命中 `multica-4-dot`，`inject_recall` 13 条、4212 ms，随后 `inject_ok`。凡人项目未另发业务 Run。条数仅作该轮证据。回退与版本见[运行时指南](harness-role-guide.md#win-work-dsh-ssh-直启故障案例)。
 
 ## Hermes 原生后端
+
+### 2026-12-16 使用 v1.0.4
+
+win-work 受管安装位于 `%LOCALAPPDATA%\hermes`。[v1.0.4](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.4) 对应 `3158e0779add50282a6fa69e16e4eb2a26a9a623`，实际 CLI 和检出一致。主回执 `logs/update_receipts/latest-update.json` 为 partial，依赖、构建和重启成功，升级器保留了旧版 3 处本地改动。不要用插件同步结果覆盖这个结论。保留 stash `ca6b6575258eb15b757467aa5436d2937acae271` 供追溯。
+
+- 任务目录的 installs 联接已指向宿主 installs，本次新 Run 可正常启动。退役旧版 `hermes_bootstrap.py` 和 `pm/environments.py` 修改。后续升级复查联接和任务启动结果。
+- 退役 `agent/agent_init.py` 补丁。新 ACP 会自动拉起 gateway。知识管理员的 [专用启动器](harness-role-guide.md#hermes-的任务私有配置) 在独立 acp 和原受管 gateway run 入口核验角色和任务，按原分配加载决策服务，并仅在任务私有的空 provider 槽选择 hindsight-multica。插件在登记工具、初始化及实际调用时验证项目。权限不随 Skill 发布改变。
+- 宿主 config.yaml 仅在 `mcp_servers.node_repl` 内设置 `protocol: legacy`，该 stdio 服务要求先 initialize，收到 server/discover 会断开。其他连接保留原设置。Magpie 未运行时 artifacts 不可用，与本次升级前一致。
+- [增量补丁](../deployment/hindsight/hermes-1.0.4.patch) 以已装 CL68 启动器、检查程序和原 hindsight-multica 插件为基线。把二者的 C# 源文件和插件的 __init__.py 复制到同一私有候选目录，先 git apply --check，再 git apply。用 Framework64 v4.0.30319 的 csc 编译两份同名 exe，启动器加 /r:System.Web.Extensions.dll。先运行 KnowledgeHermesCheck.exe 驱动候选启动器，11 项全过再等岗位空闲，备份并逐文件替换，读回摘要后重跑检查。此次原件保存在 `%USERPROFILE%\.multica\ops-backups\dist-KuzcaUyj\h104\original`。回退时对照后续变更，仅恢复这两个程序及源码、插件和 node_repl 协议字段，重验新 Run。
+- [CLOU-11](http://10.207.56.3:3000/cloud-work/issues/CLOU-11) 升级后首次 Run `01a27d0f-22f9-7262-9d2b-7aef3f79b6ad` 能显式读取文档，缺节点工具、决策工具和原生注入。调整后 Run `01a27d14-4af1-7b12-a7a7-09ab45ce28f5` 完成，模型确认首轮收到项目记忆，实际读取原件和两份 Skill。网关注册 node_repl 4 项、Decision 10 项、Hindsight MCP 4 项。未执行决策或记忆写入。
+
+原生工具复验 Run `01a27d17-3ac2-7e11-a3dc-59dff8be959c` 已完成。网关日志记录 2 项原生工具注册、bank 为 multica-4-dot 和 `prefetch nonempty=True`。node_repl 的 js 实测返回 42。工具搜索只找到同类 MCP。随后 Run `01a27d1a-8fa8-75b7-843e-03d2546a1b59` 直接调用无前缀的 `hindsight_recall`，工具回执和宿主执行日志均确认返回（3.40 秒、8730 字符）。先检查本轮直接可用的函数，再查延迟工具目录。未调用 `hindsight_retain`。验收期间智能体在同卡工作目录生成了回复用 Markdown 临时文件，并通过 /note 回传。未把这些文件作为项目交付物。
+
+### 历史接入基线
 
 复用 win-work 已安装的 Hermes Agent v0.19.0 及随安装提供的 Hindsight provider。仅在 Hermes 自己的 Python 虚拟环境补装 `hindsight-client==0.6.1` 和 `aiohttp-retry==2.9.1`。该 provider 支持 `local_external`，可连接现有的 Windows loopback REST 服务。 [Hermes v0.19.0 发布说明](https://github.com/NousResearch/hermes-agent/releases/tag/v2026.7.20) · [随版本发布的 Hindsight provider](https://github.com/NousResearch/hermes-agent/blob/v2026.7.20/plugins/memory/hindsight/__init__.py#L884-L923)
 
