@@ -30,7 +30,7 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 原私有插件从 1.0.3 更新至 [1.0.4](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b21fa30e6d8819199dd29857e05e339`。两份清单、App 绑定及三份 Skill 文件已读回，受众和连接未变。受管请求沿 Worker 独写，G8 私聊核证与定时巡查分开。复审核实际候选和接手人，查 Docs 先核共享范围。
 
-当前连接读回 CLOU-142 的状态与清单、16 条 Run、完整唤醒列表。未写业务对象。目标 G8 的 Skill 加载、[自定义指令与两条计划](../docs/g8-project-patrol-prompt.md)的手动更新、后台触发与实际回程另验。
+当前连接读回 CLOU-142 的状态与清单、16 条 Run、完整唤醒列表。未写业务对象。G8 已确认两条原计划更新并读回正文，腾讯自部署连接可读。目标会话实际加载版本、自然触发及回程等见[云端更新回执与 Todo](../docs/g8-project-patrol-prompt.md#2026-12-16-云端更新回执)。
 
 ### 2026-12-09 · v0.14.2 配套发行
 
