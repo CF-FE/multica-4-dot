@@ -42,6 +42,14 @@ if ($LASTEXITCODE -ne 0) { throw 'DSH tempfile probe failed' }
 
 探针限原岗获准私有可写工作树，核当前目录与会话临时目录的子目录、读写、清理。首次接入、升级或排障时执行，同版已验可复用。探针通过后用同一解释器直接跑原驱动，保留输入摘要、退出码、测试分组、跳过数和残留检查。`-S` 会跳过适配。遇到拒绝，区分目录创建、子目录、读写、清理和控制台报错；记录 Run、实际解释器与首个失败点，禁止关闭沙箱、扩大 ACL 或用宿主成功代替原岗回执。
 
+## 腾讯服务端撤销核验
+
+按实际后果分级。L0 读原件、L1 隔离测试与登记决定通常只核原生权限。L2 生产采用与限额资源、L3 正式发布、提权和外部承诺必须在受控写者核权，L3 另核策略要求的独立审核。已接入的受保护动作不得因缺绑定、权限或服务而降级。原生停止与撤销不领票。当前 Guard 仅启用凡人 CLOU-121 的 P023 代表轮资格登记。录音和发布分别沿其现行入口，不得推定授权。
+
+本卡现任负责人本人在有效 Run 执行 `python3 -IB "$HOME/.config/decision-service/fanren-cover/p023-guard/guard.py" --inspect`。核原生身份、A/B 实物、覆盖起点、版本和拒因。诊断退出 2 且无票；仅异常或拒绝时不能确认接入成功。以启用时全卡基线和后续留痕为界，基线前不可追溯缺口不单独阻塞，不宣称过去从未撤销。当前明确撤销、自然语言异议未核清、后续改删断链均停止。沿原系统记录具体权威撤销，不能靠本地扫描放行。
+
+确认独立核验记录后，真实条件齐备且获准登记时按 authorization-guard 和凡人 Skill 用 `--register`，传入 --execution、--ab、--review、--adoption、--clearance；只在进程内取得和消费 120 秒一次性票，触发服务端原子扣额和登记。结果未知先用 `--receipt --execution 原执行UUID`，未查清不得重发。短票过期重核原授权，不重复问公子。不要复制、转交、打印或存储任务令牌和短票。登记不构成外部动作许可。升级须按仓库 `docs/multica-upgrade-checklist.md` 检查 Guard，确认停用期间留痕和恢复后旧票失效。
+
 ## Daemon 重启与原卡验证
 
 - 重启前用 `daemon status --output json` 核对目标 profile、Daemon ID、进程版本以及 `active_task_count`、`running_task_count`、`resource_wait_task_count`。按 Daemon ID 核对服务端运行时的在途 Run，覆盖关联工作区。等待目录的 Run 仍属在途。计数字段缺失时按服务端记录或本机日志补证。把最后一次空闲检查放在获准的 `daemon restart` 前。
