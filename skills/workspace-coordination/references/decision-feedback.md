@@ -1,5 +1,9 @@
 # 决策请求与反馈
 
+在普通 Decision Service 连接上按对象查询。v1 求值用原调用身份及 decision_id 或 request_id 二选一调用 `get_decision`。v2 选择和采用用项目与登记号查 `get_v2_registration`。历史结果与反例用 `list_v2_decision_outcomes` 按项目、精确 scene_id 和 sample_kind 翻页，保持筛选不变，next_cursor 为空才到末页。沿 reference.revision 用 `get_v2_decision_outcome` 的 observation_revision 核具体观察，区别于登记 revision。只复用 current 与 eligible_for_reuse 均成立且适用条件吻合的原件。保留 not_met 反例。not_found 先核对象、身份、项目和修订，不换号试写。
+
+Decision Service 的 `get_v2_guard_reference` 用 project_id 和原批准评论 UUID（source_id）核 observed_at、sequence 及脱敏回执。观察时间、查询时间和同步完成时间分开。镜像不授执行权，实时诊断及按执行号对账仍查 Guard。
+
 ## 先找本次检查点的入口
 
 新工作先核实际项目及业务场景、原卡与单元，并读项目发布规则和宿主绑定。有效 v2 场景只从原项目入口建立登记，在原登记上记录采用和结果，按原审计与交接回原卡。若登记入口确需 v1 有限判断，只沿该登记的冻结请求和决定 ID 读回。现有已登记的 v1 反馈欠项仍沿原 `decision_id`、`event_id`、修订和宿主检查点恢复。明确返回 `route=legacy` 或已核实该场景未启用 v2 时，由原业务负责人沿现行入口判断、执行和回证一次。入口权限、读回超时或激活状态未知时沿已有标识核实，能独立进行的工作照常推进。[切换与恢复约定](https://github.com/CF-FE/decision-service/blob/main/docs/v2/migration-and-cutover.md)

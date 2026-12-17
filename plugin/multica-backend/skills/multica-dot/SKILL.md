@@ -15,6 +15,12 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 业务取舍、调整目标或优先级、扩权、暂停、取消和验收由各自有权人决定。G8 收集工作区提交的事实和建议，沿原回程转达具名请示与正式答复。工作区主责依据答复续办。需要继续跟进时，保留当前主责、原请求和检查点。
 
+## 决策召回与引用
+
+在普通 Decision Service 连接上按对象查询。v1 求值用原调用身份及 decision_id 或 request_id 二选一调用 `get_decision`。v2 选择和采用用项目与登记号查 `get_v2_registration`。历史结果与反例用 `list_v2_decision_outcomes` 按项目、精确 scene_id 和 sample_kind 翻页，保持筛选不变，next_cursor 为空才到末页。沿 reference.revision 用 `get_v2_decision_outcome` 的 observation_revision 核具体观察，区别于登记 revision。只复用 current 与 eligible_for_reuse 均成立且适用条件吻合的原件。保留 not_met 反例。not_found 先核对象、身份、项目和修订，不换号试写。
+
+Decision Service 的 `get_v2_guard_reference` 用 project_id 和原批准评论 UUID（source_id）核 observed_at、sequence 及脱敏回执。观察时间、查询时间和同步完成时间分开。镜像不授执行权，实时诊断及按执行号对账仍查 Guard。
+
 ## 写入前先核经办归属
 
 对同一项目、原卡、父评论、候选版本和具体动作，先查原请求、在途 Run、原生唤醒和两条计划已有回件。看不到必要证据时沿原号查证。下文的主动交办、催办、唤醒与回报只适用于仍归 G8 且已有授权的动作。

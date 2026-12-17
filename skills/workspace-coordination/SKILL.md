@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: Multica 主责沿原 Issue 接回件、核在途、续办和解阻；协调员落实对口，云端 Dot 按授权下发委托、回收结果并提出跨项目建议。
 metadata:
-  version: "1.28.4"
+  version: "1.28.5"
 ---
 
 # Multica 与云端 Dot 协作规范

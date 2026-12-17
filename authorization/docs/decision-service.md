@@ -20,6 +20,8 @@ Guard 的 sources 按范围绑定唯一 logical_id、唯一原始 source_id、�
 
 Vultr 的专用 timer 每轮结束约五分钟后重新读一次腾讯固定范围的当前引用和全部已登记执行号，本期最多一个。由 [专用读取入口](../reference.py) 核独立服务身份，使用 [同一数据库快照](../reference.sql)。不传评论、原始票据或任务令牌。仅保留项目绑定、原始 ID、版本、来源摘要、观察时间、变更序号和登记事实。换任保留原执行者及历史登记，阻断旧绑定。未采集只读诊断和准备过程，查票据状态沿 Guard 原执行号。
 
+普通 Decision Service MCP 使用 get_v2_guard_reference，传项目号和原批准评论 UUID（source_id）。v1 get_decision 仅查原调用方的求值记录，v2 get_v2_registration 仅查登记。历史结果按场景调用 list_v2_decision_outcomes，再按登记号与观察修订号调用 get_v2_decision_outcome。[查询契约](https://github.com/CF-FE/decision-service/blob/1736cb7/docs/api-contract.md#mcp-只读召回与查询边界)。
+
 Decision Service 项目读者可查询 GET /v2/projects/{project_id}/guard-references/{decision_id}。核 observed_at 与 sequence。review_required 仍需业务证据，blocked 表示存在阻断或待核信号，unknown 表示连续性等未证实。registered 只表示资格登记。未返回原号时状态未知。超时、丢包、服务恢复或乱序时只重拉快照并按原执行号对账。镜像不可用不影响原生撤销，不阻塞无关任务。
 
 ## 部署与回退

@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.11"
+  version: "0.16.12"
 ---
 
 # Multica 后端接入
@@ -28,7 +28,7 @@ win-work DSH 新会话运行标准库 Python 临时目录任务，先核[受管�
 
 ## Daemon 与原卡验证
 
-CLOU-121 P023 代表轮的授权状态使用[腾讯服务端撤销核验](references/access.md#腾讯服务端撤销核验)。原生 CLI 读原件和卡片归属，按 authorization-guard 区分只读查询和资格登记，只有登记由负责人沿原任务在线消费一次凭据。未接入项目不套用。P023 采用原生评论 UUID 关联 Decision Service，镜像仅供对账。原生暂停撤销立即停新，不等镜像刷新。腾讯只读看板 http://10.207.56.3:18741/ 仅在 EasyTier 内网使用，在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
+CLOU-121 P023 代表轮的授权状态使用[腾讯服务端撤销核验](references/access.md#腾讯服务端撤销核验)。原生 CLI 读原件和卡片归属，按 authorization-guard 区分只读查询和资格登记，只有登记由负责人沿原任务在线消费一次凭据。未接入项目不套用。P023 采用原生评论 UUID 关联 Decision Service，镜像仅供对账。原生暂停撤销立即停新，不等镜像刷新。Decision Service 的 `get_v2_guard_reference` 用 project_id 和原批准评论 UUID（source_id）核 observed_at、sequence 及脱敏回执。观察时间、查询时间和同步完成时间分开。镜像不授执行权，实时诊断及按执行号对账仍查 Guard。腾讯只读看板 http://10.207.56.3:18741/ 仅在 EasyTier 内网使用，在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
 
 涉及上游工单、GitHub Issue 等外部回件，按[外部等待复查](references/cli-v0.16.0.md#外部等待复查)核实事件来源和回收人。按实际阻塞程度选择原生复查间隔，调档先核历史、剩余次数及截止时间，沿原规则操作。只读跟进不包含对外发言授权。
 
