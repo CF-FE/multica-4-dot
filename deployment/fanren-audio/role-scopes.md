@@ -2,6 +2,9 @@
 
 ## 2026-12-17 Windows 入口复核
 
+[CLOU-172 只读身份回执](http://10.207.56.3:3000/cloud-work/issues/CLOU-172#comment-01a28397-de36-7b44-80c3-38833668baa3)已验收。原生运维 Run 使用隔离目录 native-check-172 中的 check_win_identity.py --identity-only。结果 verified、bindings=0、execution_permitted=false。该检查只验本机任务身份，生产桥完整性仍由具备原权限的维护人另验。禁止把诊断包当作生产入口。[网络及回退](../../authorization/docs/operations.md#win-work-原生身份通路)
+
+
 | 入口 | 实测 | 边界与处置 |
 | --- | --- | --- |
 | Multica 本机身份 | win-work CLI 0.16.0（122478446），Codex 运行时 3dd5afbf 在线。负责人仍绑定 Mac ee00c659，CLOU-122 由该负责人承接，CLOU-123 已完成 | Mac 的 role_record.relay 移除 MULTICA_ 环境，win_role 仅接受受管 SSH 会话。SSH 端缺原生任务身份，不能代领或传递 Mac 令牌。仅在有权的本机 Run 执行只读检查，不能将此当作已解决跨宿主写入身份 |

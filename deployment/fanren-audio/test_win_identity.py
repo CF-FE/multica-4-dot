@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
-from check_win_identity import check
+from check_win_identity import check, verify_identity
 
 
 class IdentityTest(unittest.TestCase):
@@ -24,6 +24,9 @@ class IdentityTest(unittest.TestCase):
             self.assertFalse(result["execution_permitted"])
             self.assertNotIn("secret", json.dumps(result))
             resolve.assert_called_once_with(bridge / "guard_writer.py", "recording.claim")
+            self.assertNotIn("slot_sha256", verify_identity(bridge, expected, Mock(return_value=resolve.return_value)))
+            with self.assertRaises(PermissionError):
+                verify_identity(bridge, expected, lambda *_: ({}, "secret", []))
             for directory in ("releases", "old-staging", "stage-before-guard-id", "old-rollback"):
                 old = bridge / directory / "old"
                 old.mkdir(parents=True)

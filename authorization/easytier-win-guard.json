@@ -1,0 +1,36 @@
+[
+  {
+    "name": "guard_win_request",
+    "priority": 100,
+    "enabled": true,
+    "protocol": 1,
+    "action": 1,
+    "stateful": true,
+    "source_ips": [
+      "10.207.56.2/32"
+    ],
+    "destination_ips": [
+      "10.207.56.3/32"
+    ],
+    "ports": [
+      "18443"
+    ]
+  },
+  {
+    "name": "guard_win_reply",
+    "priority": 100,
+    "enabled": true,
+    "protocol": 1,
+    "action": 1,
+    "stateful": true,
+    "source_ips": [
+      "10.207.56.3/32"
+    ],
+    "destination_ips": [
+      "10.207.56.2/32"
+    ],
+    "source_ports": [
+      "18443"
+    ]
+  }
+]

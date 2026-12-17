@@ -132,3 +132,9 @@ review_return.py 核 OMP 时要求项目主责原生点名、审核 Run 的触�
 Win 旧版 db115b61 与仓库基线逐字节相符，原岗空闲时用 File.Replace 切入 420c3bb3a448bb1021d87e1c5cd6c18e7c4c86bfccc55cab975afdf075ec62e6，保留 backups/review_listen.db115b61.py。已从现役路径核 Python 3.11.15、两种命令、岗位指令及原运行时。回退先对账正在听核的原号、进程与已交证据，空闲后还原备份及原岗位指令的对应段，保留输出目录。
 
 [122 补件](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a268cd-30f9-7adc-8326-cbde00de8425) 的三件直连 31.409667 秒仍被拒绝。用原件独立预演，仅生成模型输入并复核字节。P034→P035 B、P035 B→P036 首槽分别为 19.809667、18.209667 秒，输入 WAV 摘要前缀 886d44b0、f18527d2。同角 P021 B、P023 各与目标直连为 11.789417、13.729667 秒，前缀 0ca8a9a3、f47acc51。重复素材不能累计为新增覆盖。实审沿[唯一补听交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a2693a-ec45-7acc-b818-c2aac3bc23ff)核查，预演不计作听核。
+
+## 2026-12-17 凡人质量队长原卡复验
+
+质量队长的 [原触发](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28392-000a-7d2c-bf30-ccd1c7b51d69)首次运行时，生产根目录属管理员组，DSH 无法准备工具目录。使用已有 review-workspace.cjs（29339854），按 workspace、agent、issue、trigger_comment 和原目录精确匹配，在用户私有的 MulticaReview 下建立独立空目录。原配置保留，仅在质量队长对应的 stdio 启动条件调用同一匹配器。未变更生产根目录所有权、ACL、模型或全盘权限。
+
+原触发 fresh Run 01a28399-0d6c-76eb-a6d9-2c653f35ca65 已能查原卡和岗位，实际写入独立目录并[具名回程](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839a-a36f-7da7-9fbc-df43121dd516)。此项只验工作目录，质量队长未直接听辨。回退前先核空闲及后续版本，原启动器和配置备份在宿主 integrations/dsh/backups/clou121-lead-01a28392。若另有变更，只移除本次单条路由和启动条件。

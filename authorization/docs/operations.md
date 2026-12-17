@@ -75,3 +75,12 @@ python3 -IB compatibility.py --live /opt/multica --installed
 ec91e6c 的隔离恢复目录为 /var/backups/guard-shadow.yG1Exzvh，腾讯切换前备份为 /var/backups/guard-rekey.CoZzSpZy。先核最近变更、票据、预占、执行和独审。迁移只改活动关联键并轮换 epoch 和 challenge，批准与历史证据不变。Vultr 只读配置备份 /var/backups/refs.PD8iFYLL，Decision Service 原投影备份 /var/backups/ds-grant.vctpFej0。恢复不能复活旧实例或重置用量。
 
 fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备份 /var/backups/multica-backend.YlaVqebg。遇故障先停受影响动作，保留现行账本、触发器和权限约束。在隔离库重验变更连续性、当前授权键、停用状态、未结执行及旧凭据拒绝后再恢复。看板可单独停用。备份只供恢复核证，不直接启动旧包。
+
+## Win-work 原生身份通路
+
+2026-12-17 仅批准 win-work 10.207.56.2/32 到腾讯 10.207.56.3/32 的 TCP 18443 及对应回包。[两条脱敏规则](../easytier-win-guard.json)对应同一连接，按现有 EasyTier acl_v1 链安装。请求放 Win outbound 与腾讯 inbound，回复放腾讯 outbound 与 Win inbound。保留 stateful、原默认拒绝及其余链。禁止合并到同时含 Mac 或 18741 的现有规则。看板、其他端口、公网及业务权限均未放开。
+
+- 管理源为 Win 用户 EasyTier GUI 的 config.d 当前站点 TOML 与腾讯 /etc/easytier/tencent.toml。完整配置和凭据留在宿主。分别通过独立的局域网管理连接和腾讯管理连接备份。变更前确认无活动 Run，先校验 TOML，依次重新加载腾讯 easytier 和 Win easytier-gui。重启后从解析结果中移去这对新增规则，与备份逐项相同才通过。
+- Win 原生任务最初在生产目录遇到读取拒绝。将固定摘要的 check_win_identity.py、guard_writer.py、cert.pem 和 endpoint.json 安装在 D:/fanren-workspace/native-check-172。仅给实际宿主身份该独立目录的读取和执行权限。无生产密钥、任务身份文件或实时桥配置。原生 Run 内执行 `python -IB D:/fanren-workspace/native-check-172/check_win_identity.py --identity-only`。不把令牌传给其他宿主，不从 SSH 代验原生 Run。业务桥的版本、历史写者和许可仍需原岗位单独验证。
+- 初测 TCP 超时。切换后 Win 原生地址完成 TLS 1.3 及端点证书校验，Win、Mac、Vultr 使用无效身份均返回 403。以闭环结果核服务与原工作区任务，不从网络通畅推定授权。
+- 回退时先核在途，逐端移除本次两项，保留后续无关变更。仅当当前配置相对备份只差这两项时可复用原备份。腾讯为 /var/backups/easytier-pre-clou172.toml，Win 为 %ProgramData%/HerdrNetwork/guard172-backup/pre-clou172.toml。重载后核两端连接、Mac 和 Vultr 既有访问及 Win 拒绝。停用诊断包不影响语音桥。

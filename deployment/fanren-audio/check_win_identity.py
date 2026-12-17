@@ -31,6 +31,12 @@ def check(root, guard, resolve):
                 retired.name.startswith(("before-guard-", "stage-before-guard-"))):
             if any(f.suffix.lower() in (".py", ".ps1") for f in retired.rglob("*")):
                 raise PermissionError("retired entry present")
+    result = verify_identity(folder, guard, resolve)
+    result["slot_sha256"] = sha256((folder / "audio_speed_slots.py").read_bytes()).hexdigest()
+    return result
+
+
+def verify_identity(folder, guard, resolve):
     for name, expected in guard.items():
         live = folder / name
         if not live.is_file() or live.resolve() != live or sha256(live.read_bytes()).hexdigest() != expected:
@@ -39,7 +45,7 @@ def check(root, guard, resolve):
     if not all(actor.get(k) for k in ("workspace", "project", "issue", "agent", "task")):
         raise PermissionError("missing task context")
     return {"identity": "verified", "action": ACTION, "bindings": len(bindings),
-            "slot_sha256": sha256((folder / "audio_speed_slots.py").read_bytes()).hexdigest(),
+            "task": actor["task"], "issue": actor["issue"], "agent": actor["agent"], "project": actor["project"],
             "execution_permitted": False}
 
 
@@ -58,7 +64,14 @@ def main():
     if sys.platform != "win32":
         raise SystemExit("run on win-work only")
     try:
-        result = check(ROOT, DIGESTS, native)
+        if sys.argv[1:] == ["--identity-only"]:
+            public = {k: DIGESTS[k] for k in ("guard_writer.py", "cert.pem", "endpoint.json")}
+            result = verify_identity(Path(__file__).resolve().parent, public, native)
+            result["bridge_verified"] = False
+        elif not sys.argv[1:]:
+            result = check(ROOT, DIGESTS, native)
+        else:
+            raise SystemExit("expected no arguments or --identity-only")
     except MissingNativeRun:
         result = {"identity": "UNKNOWN", "failure": "missing_native_run", "execution_permitted": False}
     except (ValueError, KeyError, OSError, TypeError, AttributeError) as error:

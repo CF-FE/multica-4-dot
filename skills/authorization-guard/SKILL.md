@@ -2,10 +2,12 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.10"
+  version: "1.0.11"
 ---
 
 # Authorization Guard
+
+Win 身份验收以实际原生 Run 的任务、项目、Issue 和主体匹配为准。独立诊断包只验身份，不能证明生产桥、岗位许可或听审能力。P023 的原审核岗绑定须与同版直接听辨回件相符，换人先核资格和绑定，不代签。
 
 在 get_authorization 读取当前实例的 delegation。none 仅表示该实例没有关联委托，not_collected、UNKNOWN、权限拒绝和服务故障分开记录。对照主体、当前与请求修订、状态和撤销影响，不推定获得审批或执行权。
 

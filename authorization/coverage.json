@@ -12,7 +12,7 @@
     "version": "292e51d",
     "verified_at": "2026-12-17T17:03:59+08:00",
     "evidence": "原负责人 Run 01a2833d-64d8-7ed3-ade0-b3002d08b636，A/B 核验通过，缺独立核源，余额 1",
-    "gap": "原件证明修复件采用，未证登记用途、次数与独立核源。上限 1 不代表获准。",
+    "gap": "原 DSH 和质量队长均未能直接听辨。独立异议处置、随后采用、用途和次数仍缺证。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "project_policy": null,
     "policy_version": "292e51d"
@@ -61,12 +61,12 @@
     "host": "win-work",
     "entry": "role_cast.py · 领用",
     "state": "partial",
-    "gap": "预检拒绝缺原生 Run 的 SSH。历史模型直调仍待收口。",
+    "gap": "仅独立身份包通过，未证明生产写者可用。禁止借用 Mac 令牌。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
+    "verified_at": "2026-12-17T18:41:44+08:00",
     "version": "cdc29186",
-    "evidence": "旧 staging 及 releases 中 20 个脚本已校验归档，未借用 Mac 身份。"
+    "evidence": "CLOU-172 运维原生 Run 01a28397-5b70-7476-93c8-e215e2bad39e 验身份通过，绑定 0，未获执行许可。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -78,7 +78,7 @@
     "host": "win-work",
     "entry": "role_cast.py · 生成",
     "state": "partial",
-    "gap": "旧角色包已退役。历史单集脚本仍能直接调用模型。",
+    "gap": "旧单集 2 个直调脚本有 13 个直接引用。114 个相关文件仍在校验链中，未退役。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
     "verified_at": "2026-12-17T17:02:00+08:00",
@@ -129,7 +129,7 @@
     "host": "设计岗位",
     "entry": "原生制图工具",
     "state": "missing",
-    "gap": "领用入口不能约束直接调用制图工具。",
+    "gap": "已拦受管派发与领用，仍不能拦内置制图工具直调。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d"
   },
@@ -140,10 +140,10 @@
     "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
     "action": "episode.accept",
     "resource": "整集验收",
-    "host": "待核",
-    "entry": "最终验收写者待核",
+    "host": "win-work",
+    "entry": "单集 package 与总卡交付核收",
     "state": "unknown",
-    "gap": "未核实最终验收写入入口及岗位。",
+    "gap": "内部组包由负责人操作，未验证整集正式验收及外发写者。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d"
   },

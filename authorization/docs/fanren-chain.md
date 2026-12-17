@@ -58,3 +58,11 @@ ec91e6c 之后，资格登记只通过原生任务发现当前 grant 实例。P0
 - mac-work。生产选择器从 ce5c1d6e 到 d7a67d20。受管封面派发、领用和 SQLite 均拦截未接入的 imagegen，真实 layout 仍核原许可，既有领用沿原号交件。升级前无在途槽位、无待回传，SQLite 备份 slots.before-guard-20261217T102337280568Z，触发器 d8eacdd7 两次复验一致。回退先停新，保留拒绝旧写者的触发器，不恢复旧表覆盖后续记录。
 - win-work。20 个旧 staging 和 releases 脚本退役，见[宿主检查](../../deployment/fanren-audio/role-scopes.md)。D:/fanren-workspace/audio-speed-bridge/check_win_identity.py 摘要前缀 65e7139a。SSH 实测 missing_native_run、execution_permitted=false。原负责人当前运行时在 Mac，Win 原生 Run 正例仍缺。未换人或转发令牌。
 - 受管入口隔离测试通过生产周期 45、音频 88、封面 28、登记器 19 和 8 项。丢响应按原号恢复三次。腾讯读回 12 项，部分接入 9、未接入 1、未知 2。独立制图仍能绕过领用路径。历史单集两个直调模型脚本有 13 处摘要依赖。主机维护人应先迁移验真依赖，业务负责人和渠道持有人需确认正式采用、整集验收与人工上传的实际写者。
+
+## 18:41 Windows 原生身份及旁路复验
+
+[凡人项目 CLOU-172](http://10.207.56.3:3000/cloud-work/issues/CLOU-172) 已核收。首轮原生 Win 工具无权读取生产目录。分离诊断包后 TCP 超时。[限定 EasyTier 规则](operations.md#win-work-原生身份通路)生效后，运维 Run 01a28397-5b70-7476-93c8-e215e2bad39e 在 43bd3542 运行时正常结束。工具原始输出与本卡、项目、运行主体和任务号完全一致。原卡[回执](http://10.207.56.3:3000/cloud-work/issues/CLOU-172#comment-01a28397-de36-7b44-80c3-38833668baa3)主动隐藏任务号，核收时已对照工具记录。bindings=0，未取得执行许可。仅覆盖原生运维任务上下文，未证明生产岗领用、生成或身份跨机传递。不得将已完成的运维卡重用于业务。
+
+- 语音维护人。CLOU-99 两个旧入口的 13 个直接引用共牵涉 27 个目录里的 114 个脚本。[离线验真](../../deployment/fanren-audio/legacy99/README.md)核到 18 份请求。生产原件依赖脚本自身摘要，共享模型另有 12 份环境引用。旧写能力尚未移除。下一次迁移先复核完整 53 件、角色读取和历史回程，再将直接脚本从活动目录移除。
+- 设计师与项目负责人。CLOU-121 [封面 r16 原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a24985-0cb6-76d8-9e21-c117bb69d418)仅覆盖本集封面。[负责人接件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2498a-e64b-7469-8f3f-511a0afcc194)与 Win 输入索引 1c940ad9 和图片 b73ce4e5 对应。历史 package 链只能核随包引用与文件摘要，仍需在正式采用前将批准评论、版本与实际 PNG 摘要核对。独立制图工具无法由领用账拦截。
+- 总卡负责人和发布渠道持有人。CLOU-115 的 delivered 及 G8 核收只证明约定范围的内部交付。CLOU-87 至 89 所载本人发布安排不能推定适用于其他集。现行第三方发布账号、人工上传与正式回执控制点待核，外发不放行。
