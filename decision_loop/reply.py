@@ -6,7 +6,13 @@ import sqlite3
 import sys
 from uuid import UUID
 
-from .runtime import resolve
+from pathlib import Path
+
+if __package__:
+    from .runtime import resolve
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from decision_loop.runtime import resolve
 
 INTENTS = {"choice": "select", "feedback": "feedback"}
 
@@ -58,7 +64,10 @@ def main():
     parser.add_argument("--read", action="store_true", help="revalidate an existing checkpoint reply")
     args = parser.parse_args()
     try:
-        from authorization.reply_client import classify
+        if __package__:
+            from authorization.reply_client import classify
+        else:
+            from reply_client import classify
         rt = resolve(args.kind, args.issue, args.checkpoint)
         result = record_reply(rt.checkpoint, args.kind, json.load(sys.stdin), classify, read=args.read)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, sqlite3.Error, ImportError):

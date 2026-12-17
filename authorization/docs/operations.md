@@ -136,6 +136,6 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 | stop | 原生评论变更触发留痕，Guard 在签票与消费时阻止暂停、撤销和冲突 | 「可以，但先不要执行」暂停。同号核在途，不自动重批 |
 | continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 仅原负责人核既有封面交接回执，不新增领用或重派 |
 
-选择与反馈使用 `python -m decision_loop.reply choice --issue 原卡 --checkpoint 稳定检查点`，反馈改用 feedback。标准输入为 question_id、answer_id、question_revision、answer_revision、question_sha、answer_sha 六字段 JSON。摘要按原始 UTF-8 计算。--read 重新核对原件与检查点。使用现有岗位配置及私有检查点，旧决策恢复命令保持原用途。
+选择与反馈使用 `python -m decision_loop.reply choice --issue 原卡 --checkpoint 稳定检查点`，反馈改用 feedback。Mac 已部署入口为 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py`，参数相同。标准输入为 question_id、answer_id、question_revision、answer_revision、question_sha、answer_sha 六字段 JSON。摘要按原始 UTF-8 计算。--read 重新核对原件与检查点。使用现有岗位配置及私有检查点，旧决策恢复命令保持原用途。
 
 隔离验证调用 `python3 -IB test_semantic.py` 和在仓库根执行 `../decision-service/.venv/bin/python -IB authorization/test_semantic_contract.py`。后者使用真实应用路由和临时库，模拟模型供应商。新授权及六类原生问答的 PostgreSQL 联测需相邻 decision_loop 与 deployment/fanren-audio/qualification 目录，沿 check-native-sources.sh 运行。
