@@ -21,9 +21,14 @@ def install(path):
         existing = db.execute(
             "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='fanren_cover_guard_v1'"
         ).fetchone()
-        if existing:
-            require(existing[0] == CLAIM_TRIGGER, "interlock mismatch")
+        if existing and existing[0] == CLAIM_TRIGGER:
             return "present", counts
+        if existing:
+            require(sha256(existing[0].encode()).hexdigest() ==
+                    "ed8bdc52ef33ff6bef049dffeaa274b9e45dc6570f2cd0e4c50bc29d4711c668",
+                    "interlock mismatch")
+        require(db.execute("""SELECT json_extract('{"method":"layout"}','$.method')""").fetchone()
+                == ("layout",), "SQLite JSON support required")
         backup = path.with_suffix(".before-guard-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
         backup.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as src, \
@@ -32,6 +37,8 @@ def install(path):
             require(dest.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
                     and dest.execute("SELECT state,count(*) FROM slots GROUP BY state").fetchall() == counts,
                     "invalid backup")
+        if existing:
+            db.execute("DROP TRIGGER fanren_cover_guard_v1")
         db.execute(CLAIM_TRIGGER)
         return str(backup), counts
 

@@ -34,7 +34,7 @@ docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 </opt/multica-guard/
 docker exec -i "$pg" psql -U multica -Xq -v bindings="$(cat code/bindings.json)" -v ON_ERROR_STOP=1 <install.sql
 printf '%s\n%s\n' "$password" "$password" | docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 -c '\password release_guard_reader'
 unset password
-for sql in board_access.sql read_api.sql reference.sql sources.sql effect.sql context.sql delegation.sql; do
+for sql in board_access.sql read_api.sql reference.sql sources.sql effect.sql context.sql delegation.sql delegation_read.sql; do
   docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 -v readers="$(cat code/readers.json)" <"$sql"
 done
 bash setup-dispatch.sh

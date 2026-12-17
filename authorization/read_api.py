@@ -8,7 +8,8 @@ import protocol as p
 SQL = Path(__file__).with_name("board.sql").read_bytes()
 p.require(SQL.count(b"COMMIT;") == SQL.count(b"BEGIN READ ONLY;") == 1, "projection contract")
 SQL = SQL.replace(b"BEGIN READ ONLY;", b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;").replace(
-    b"COMMIT;", b"SELECT release_guard.read_flags(:'scopes', :'viewer'::uuid); COMMIT;"
+    b"COMMIT;", b"SELECT release_guard.read_flags(:'scopes', :'viewer'::uuid) || "
+    b"jsonb_build_object('delegation',release_guard.delegation_read(:'scopes', :'viewer'::uuid)); COMMIT;"
 )
 
 

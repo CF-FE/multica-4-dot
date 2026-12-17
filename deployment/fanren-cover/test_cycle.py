@@ -27,7 +27,7 @@ class Contract(unittest.TestCase):
         for i in range(1, 4):
             source = uid(i)
             row = self.slots.reserve(
-                source, "q", 3, str(i), previous, {"version": next_version(source)}
+                source, "q", 3, str(i), previous, {"version": next_version(source), "plan":{"method":"layout"}}
             )
             self.assertEqual(row["state"], "new")
             self.assertEqual(
@@ -58,7 +58,7 @@ class Contract(unittest.TestCase):
         source = uid(1)
 
         def run(_):
-            return Slots(self.db).reserve(source, "q", 3, "abc", None, {"v": "1"})[
+            return Slots(self.db).reserve(source, "q", 3, "abc", None, {"v": "1", "plan":{"method":"layout"}})[
                 "state"
             ]
 
@@ -68,7 +68,7 @@ class Contract(unittest.TestCase):
             self.slots.reserve(uid(2), "q", 3, "different", source, {})
         with self.assertRaises(ValueError):
             self.slots.reserve(source, "other", 3, "abc", None, {})
-        self.slots.sending(source, {"v": "1"})
+        self.slots.sending(source, {"v": "1", "plan":{"method":"layout"}})
         self.slots.posted(source, uid(20))
         with ThreadPoolExecutor(4) as pool:
             self.assertEqual(
@@ -80,6 +80,20 @@ class Contract(unittest.TestCase):
                 ),
                 1,
             )
+
+    def test_uncontrolled_generation_cannot_claim_or_spend(self):
+        source, dispatch = uid(53), uid(54)
+        data = {"plan":{"method":"imagegen"}}
+        self.slots.reserve(source, "grant", 1, "abc", None, data)
+        self.slots.sending(source, data)
+        self.slots.posted(source, dispatch)
+        with self.assertRaisesRegex(ValueError, "writer not enforced"):
+            self.slots.claim(source, dispatch, uid(55))
+        self.guard.assert_not_called()
+        with self.slots.write() as db, self.assertRaisesRegex(sqlite3.IntegrityError, "image writer"):
+            db.create_function("fanren_cover_permit", 3, lambda *_: 1)
+            db.execute("UPDATE slots SET claimant='legacy' WHERE source=?", (source,))
+        self.assertEqual(self.slots.get(source)["state"], "posted")
 
     def test_upgrade_existing_ledger_once(self):
         from install_claim_guard import install
@@ -102,8 +116,8 @@ class Contract(unittest.TestCase):
 
     def test_guard_interlock_rejection_and_lost_ack(self):
         source, dispatch, claimant = uid(40), uid(41), uid(42)
-        self.slots.reserve(source, "grant", 1, "abc", None, {"version": next_version(source)})
-        self.slots.sending(source, {"version": next_version(source)})
+        self.slots.reserve(source, "grant", 1, "abc", None, {"version": next_version(source), "plan":{"method":"layout"}})
+        self.slots.sending(source, {"version": next_version(source), "plan":{"method":"layout"}})
         self.slots.posted(source, dispatch)
         with self.slots.write() as db, self.assertRaises(sqlite3.OperationalError):
             db.execute("UPDATE slots SET claimant=?,state='claimed' WHERE source=?", (claimant, source))

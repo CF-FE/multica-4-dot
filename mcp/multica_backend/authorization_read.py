@@ -61,6 +61,29 @@ def instant(value):
     return t.astimezone(timezone.utc)
 
 
+def delegation(flags, scope):
+    if "delegation" not in flags:
+        return {"state": "not_collected"}
+    row = flags["delegation"]
+    if row == {"state": "none"}:
+        return row
+    if not isinstance(row, dict) or row.get("state") != "recorded":
+        return {"state": "UNKNOWN"}
+    if row.get("scope") != scope:
+        raise PermissionError()
+    keys = ("state", "scope", "scope_kind", "principal", "delegate", "approver", "revision",
+            "request_revision", "request_id", "decision", "status", "impact")
+    if (row.get("scope_kind") not in ("issue", "project", "workspace")
+            or row.get("status") not in ("active", "paused", "revoked", "retired", "expired", "not_started", "unverified")
+            or row.get("decision") not in ("pending", "approve", "reject", "return", "escalate")
+            or row.get("impact") not in ("writer_recheck_required", "stop_and_reconcile")
+            or any(type(row.get(k)) is not int or row[k] < 1 for k in ("revision", "request_revision"))
+            or not all(isinstance(row.get(k), str) and row[k] for k in ("principal", "delegate", "request_id"))
+            or row.get("approver") not in (None, row["delegate"])):
+        return {"state": "UNKNOWN"}
+    return {k: row.get(k) for k in keys}
+
+
 def project(data, name, args, card):
     events = []
     for row in data["events"]:
@@ -100,7 +123,8 @@ def project(data, name, args, card):
     if args.get("action", baseline["action"]) != baseline["action"] and not name.startswith("list_"):
         raise PermissionError()
     if name == "get_authorization":
-        return dict(result, binding=info, baseline=baseline, source_ids=[str(UUID(str(i))) for i in data["sources"]])
+        return dict(result, binding=info, baseline=baseline, delegation=delegation(data["flags"], card["scope"]),
+                    source_ids=[str(UUID(str(i))) for i in data["sources"]])
     if name == "check_authorization":
         blockers = []
         flags = data["flags"]

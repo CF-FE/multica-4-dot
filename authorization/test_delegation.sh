@@ -7,7 +7,7 @@ for i in {1..45}; do docker exec "$id" pg_isready -h 127.0.0.1 -U multica && bre
 docker exec "$id" createdb -U multica synthetic
 bindings=$(python3 -IB test_effects.py bindings)
 pg(){ docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -d synthetic "$@"; }
-(cat fixture.sql;python3 -IB test_effects.py seed;cat install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql delegation.sql) |pg -v readers='[]' -v bindings="$bindings"
+(cat fixture.sql;python3 -IB test_effects.py seed;cat install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql delegation.sql delegation_read.sql) |pg -v readers='[]' -v bindings="$bindings"
 python3 -IB test_effects.py evidence | pg
 # Same frozen child under explicit ongoing project and workspace mandates.
 for kind in project workspace;do
@@ -43,6 +43,13 @@ BEGIN
  SELECT request_id INTO STRICT rid FROM delegation_request WHERE scope=s;
  SELECT principal INTO STRICT v FROM delegation;
  ASSERT delegation_status(s,gen_random_uuid())='[]'::jsonb;
+ ASSERT delegation_read(s,v) IS NULL;
+ INSERT INTO viewer_acl SELECT scope,'connector',viewer,workspace_id,project_id,issue_id FROM viewer_acl WHERE scope=s;
+ ASSERT delegation_read(s,v)->>'decision'='pending';
+ ASSERT NOT (delegation_read(s,v) ?| ARRAY['remaining','reason','evidence']);
+ DELETE FROM viewer_acl WHERE channel='connector';
+ ASSERT delegation_read(s,v) IS NULL;
+ INSERT INTO viewer_acl SELECT scope,'connector',viewer,workspace_id,project_id,issue_id FROM viewer_acl WHERE scope=s;
  BEGIN PERFORM attempt(s,0); ASSERT false; EXCEPTION WHEN raise_exception THEN NULL; END;
  BEGIN PERFORM decide_delegation('other',rid,1,'approve','test'); ASSERT false; EXCEPTION WHEN raise_exception THEN NULL; END;
  BEGIN PERFORM decide_delegation('cloud-dot',request_id,1,'approve','test') FROM delegation_request WHERE scope='test.media.publish'; ASSERT false; EXCEPTION WHEN no_data_found THEN NULL; END;
@@ -94,6 +101,7 @@ BEGIN
  UPDATE delegation SET revision=revision+1,status='paused';
  BEGIN UPDATE ticket SET used_at=now() WHERE used_at IS NULL; ASSERT false; EXCEPTION WHEN no_data_found THEN NULL; END;
  UPDATE delegation SET revision=revision+1,status='revoked';
+ ASSERT (SELECT delegation_read(scope,viewer)->>'status' FROM viewer_acl WHERE channel='connector')='revoked';
  BEGIN UPDATE delegation SET revision=revision+1,status='active'; ASSERT false; EXCEPTION WHEN raise_exception THEN NULL; END;
 END $$;
 SQL

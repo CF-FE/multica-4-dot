@@ -24,6 +24,14 @@ class IdentityTest(unittest.TestCase):
             self.assertFalse(result["execution_permitted"])
             self.assertNotIn("secret", json.dumps(result))
             resolve.assert_called_once_with(bridge / "guard_writer.py", "recording.claim")
+            for directory in ("releases", "old-staging", "stage-before-guard-id", "old-rollback"):
+                old = bridge / directory / "old"
+                old.mkdir(parents=True)
+                script = old / "install.PS1"
+                script.write_text("obsolete")
+                with self.assertRaisesRegex(PermissionError, "retired entry"):
+                    check(root, expected, resolve)
+                script.rename(old / "install.PS1.retired")
             (bridge / "endpoint.json").write_text("drift")
             with self.assertRaises(PermissionError):
                 check(root, expected, resolve)

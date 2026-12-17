@@ -58,6 +58,26 @@ class ReadTests(unittest.TestCase):
         result = self.g.call("owner", "get_authorization", dict(self.card, scope=item["scope"]))
         self.assertEqual(result["applicability"]["scope"], item["scope"])
 
+    def test_delegation_scope(self):
+        def read():
+            return self.call("get_authorization")["delegation"]
+        flags = self.fetch.return_value["flags"]
+        self.assertEqual(read()["state"], "not_collected")
+        flags["delegation"] = None
+        self.assertEqual(read()["state"], "UNKNOWN")
+        flags["delegation"] = {"state": "none"}
+        self.assertEqual(read()["state"], "none")
+        row = dict(state="recorded", scope=self.scope, scope_kind="project", principal=str(uuid4()),
+                   delegate="delegate", approver="delegate", revision=2, request_revision=1,
+                   request_id=str(uuid4()), decision="approve", status="revoked", impact="stop_and_reconcile",
+                   reason="private", token="secret", remaining=12)
+        flags["delegation"] = row
+        result = read()
+        self.assertEqual(result["status"], "revoked")
+        self.assertFalse(set(result) & {"token", "reason", "remaining"})
+        row["scope"] = "other"
+        self.assertNotIn("delegation", self.call("get_authorization"))
+
     def test_read_only(self):
         catalog = [t for t in TOOL_CATALOG if t["name"] in ar.DESCRIPTIONS]
         self.assertEqual(len(catalog), 6)

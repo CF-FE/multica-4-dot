@@ -370,6 +370,8 @@ class Host:
             "source changed before dispatch",
         )
         proof = self.permission(row, plan)
+        if plan["method"] != "layout":
+            return Hold({"status": "blocked", "reason": "cover_produce_writer_unavailable"})
         data = dict(
             plan=plan,
             proposal=row["id"],
@@ -392,6 +394,7 @@ class Host:
         return slot
 
     def submit(self, intent):
+        require(intent["data"]["plan"]["method"] == "layout", "cover.produce writer not enforced")
         return self.post(
             dispatch_text(self.policy, intent["data"], intent["round"]),
             "cover-revise-" + self.source,
@@ -451,6 +454,8 @@ class Host:
             "grant changed",
         )
         self.eligible()
+        if plan["method"] != "layout":
+            return {"status": "blocked", "reason": "cover_produce_writer_unavailable"}
         granted = self.slots.claim(self.source, self.parent, self.run)
         return dict(
             status="granted" if granted else "already_claimed",

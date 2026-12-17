@@ -206,9 +206,9 @@ class Handoff(unittest.TestCase):
             target=dict(artifact_version=version),
         )
 
-    def approve(self):
+    def approve(self, method="layout"):
         h = self.h
-        quote = h.propose(h.source_check(True), self.brief["id"], 3, "layout", "native")
+        quote = h.propose(h.source_check(True), self.brief["id"], 3, method, "native")
         self.reply = self.note(uid(71), h.policy["approver"], "同意")
         self.reply.update(
             author_type="member",
@@ -306,9 +306,17 @@ class Handoff(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.eligible()
 
+    def test_imagegen_dispatch_held_before_reservation(self):
+        self.approve("imagegen")
+        h = self.h
+        with patch.object(h, "post") as post:
+            self.assertEqual(h.attempt(), {"status":"blocked","reason":"cover_produce_writer_unavailable"})
+            post.assert_not_called()
+        self.assertIsNone(h.slots.get(h.source))
+
     def test_private_receipt_must_match_and_conflicting_native_stop_wins(self):
         h = self.h
-        quote = h.propose(h.source_check(True), self.brief["id"], 1, "imagegen", "g8")
+        quote = h.propose(h.source_check(True), self.brief["id"], 1, "layout", "g8")
         original = h.runtime.response.return_value
         proof = dict(
             quote["request"],

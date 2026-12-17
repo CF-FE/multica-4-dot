@@ -1,5 +1,14 @@
 # 角色续制范围与正式选版
 
+## 2026-12-17 Windows 入口复核
+
+| 入口 | 实测 | 边界与处置 |
+| --- | --- | --- |
+| Multica 本机身份 | win-work CLI 0.16.0（122478446），Codex 运行时 3dd5afbf 在线。负责人仍绑定 Mac ee00c659，CLOU-122 由该负责人承接，CLOU-123 已完成 | Mac 的 role_record.relay 移除 MULTICA_ 环境，win_role 仅接受受管 SSH 会话。SSH 端缺原生任务身份，不能代领或传递 Mac 令牌。仅在有权的本机 Run 执行只读检查，不能将此当作已解决跨宿主写入身份 |
+| 当前语速桥 | bridge 14b3c1fd、slots bd0c423b、supervisor 5a54b541、Guard 8460aca1。角色包 cdc29186，单集验真 c62ed591 | 在原 Win Python 使用 `python -IB check_win_identity.py`。核桥接脚本、证书与旧入口后只读 resolve。SSH 实测退出条件 missing_native_run。无授权或无 Run 均保持停写。诊断不授予领用、录音、发布权限 |
+| 桥接旧发布 | 两个 ops staging、一个 stage-before-guard 和 releases/private-approval-4414c8dcf094 共 14 个 Python、6 个 PowerShell 文件 | 检查在途及定时引用，逐字节比对归档后移出。原位置残留 0。audio-speed-runtime/retired-bridge-ec91e6c.zip 摘要 532237120dc484f84f14dba71e542061768fae607c0e0c251d9e3ba3f1cea71a。恢复仅供隔离核验，禁止回填旧 writer |
+| 模型直接调用 | clou99-0904/tools 下 casting_proposals.py 和 dialogue_continuation.py 仍调用 generate_custom_voice。13 个文件固定引用两者之一的摘要 | **未接入**。先替换历史读者的摘要依赖，并将模型访问收敛至获准写者，再做切断直调的正反例。持有主机管理员权限仍可解包，归档不能证明底层隔离 |
+
 ## 如何用
 
 在 mac-work 原授权身份下，按原卡 UUID 读本集的所有组。读取会查原登记、Multica 回执及其附件、当前 Win 生产目录和策略摘要。禁止用别的项目身份补读。已有绑定不需要逐槽重填。

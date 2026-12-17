@@ -86,6 +86,8 @@ def check_permission(policy, proposal, expected, comments, receipt):
 CLAIM_TRIGGER = """CREATE TRIGGER fanren_cover_guard_v1 BEFORE UPDATE OF claimant ON slots
 WHEN NEW.claimant IS NOT OLD.claimant
 BEGIN
+ SELECT CASE WHEN json_extract(OLD.data,'$.plan.method') IS NOT 'layout'
+ THEN RAISE(ABORT,'missing controlled image writer') END;
  SELECT CASE WHEN fanren_cover_permit(NEW.source,NEW.dispatch,NEW.claimant) IS NOT 1
  THEN RAISE(ABORT,'missing Guard claim') END;
 END"""
@@ -228,6 +230,8 @@ class Slots:
                 "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='fanren_cover_guard_v1'"
             ).fetchone()
             require(trigger and trigger[0] == CLAIM_TRIGGER, "cover guard interlock missing or changed")
+            require(row["data"].get("plan", {}).get("method") == "layout",
+                    "cover.produce writer not enforced")
             require(run and not row["claimant"], "invalid claimant")
             subject = {
                 "operation_id": source,
