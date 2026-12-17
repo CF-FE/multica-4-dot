@@ -409,3 +409,13 @@ Vultr 从 `0.1.0-guard-fed653960bab` 切到 `0.1.0-guard-41e398570a47`。独立�
 沿原连接查询 CLOU-121 获得 delegation.state=none，错项目 scope_unavailable。必要时先回退 MCP 指针，核原服务与认证，再恢复腾讯只读模块。旧版无 delegation 时记未采集，不清空授权事实、票据或执行记录。契约见[委托读取](../../authorization/docs/delegation.md#原连接读回)。
 
 2026-12-17 晚间 e21f188。177 项测试通过。Vultr 发布 0.1.0-guard-e21f188a3199，核安装包和实际模块，内外认证发现通过。原连接读回策略。输入或范围拒绝沿工具错误，运行故障读 ok=false、read_status=unavailable、authorization=UNKNOWN 和 diagnostic 的 code、stage、trace_id、retryable，按追踪号核对超时、上游不可用、响应格式、配置及内部异常。禁止记录凭据或将未知当成空集。回退按本手册恢复 0.1.0-guard-138004c22a40，备份 /var/backups/multica-backend.X7v4R3p6。
+
+## 普通单的项目核收
+
+旧链路只持久化信箱回报，T5 sweep 跳过普通事件。P023 原线程没有后续交接评论，无法由该评论触发负责人。无证据表明 T5 摘要滞后使原生触发失败。
+
+沿现有两班巡查，明确要求核收的原始请求首行 G8-REVIEW/1，信箱按[单件契约](https://github.com/CF-FE/task-mailbox-mcp/blob/f7b1657/SPEC.md)登记。不新增服务或巡查。发布读回或恢复未结时，G8 在原回复授权内原样传 get_job.project_receipt 到 reply_issue_thread。服务端按原实例、项目与启用的回复范围、原生权限、原请求、版本、摘要、在途及现任负责人再核。只读服务身份获两字段校验值，不能读取普通信箱正文。对账按原 request_id 和原参数，禁止另发。依赖失联或回件缺失时仅留该项未结，最多一次同号对账，交原主责。已覆盖不重新投递。
+
+回报预检、投递、Run 和核收按阶段留证。没有跨服务事务，核权到发帖之间若发生取消、换人或版本变化，停后续动作并核在途。仅转递固定结论类别及摘要，不授予审批或执行权。回退先暂停新增交接，保留原日志与已投递记录，回退 Multica Backend 再回退信箱。旧版本缺少服务端核验，不能继续发送该格式。
+
+2026-12-17 运行版本为 sqlite-receipt-1797515754（f7b1657）与 0.1.0-return-a1545d9d2d8f。回退使用 0.1.0-guard-e21f188a3199 与 sqlite-check-1797506928，备份 /var/backups/multica-backend.gjcB11Rl，信箱仅撤 zzzzzzzzz-project-receipt.conf。VPS 四组回环、16 项 T5、Backend 178 项通过。合成结果经真实参数生成和本地 HTTP 适配器，并发两次及重放只有一次 POST。原 P023 查回 v1 未生成新交接。Todo 新格式的首次天然回报与原生负责人核收。

@@ -172,3 +172,9 @@ Vultr MCP 0.1.0-guard-292e51dab622 的本机和公网挑战、发现和 PKCE 检
 ### P023 单件回报增量
 
 信箱 40757f0 实际服务目录 sqlite-check-1797506928，保留原数据与写者校验。回退仅撤本次 zzzzzzzz-report-check.conf 覆盖后重载并重启，回到 sqlite-t56-a36e0759a66a。独立目录 16 项及 4 组回环通过。通过云端连接读回事件 126 对应的相同 payload_hash，report_check 为 ordinary / original_route，can_report_as_assigned_recipient=true，PERSISTED、结果版本 0。该字段是原收件人传输条件，不能以共享账户代 G8 写回。Todo 由 G8 复用已核结论，沿原 job 回报并读回，负责人核收该版本。与此前音频独审核收分开。
+
+## 2026-12-17 P023 原号核收
+
+原信箱 p023-source-01a283b2-6556-7500-bca7-e868e59deb4a 已由 G8 回报 v1，REPORTED_COMPLETED，结果摘要 f485b730e19f02992383cfd574a7b325588f504d3875bc12631bd9f46a7bfce1。维护端读回相符。原请求后无新评论，核当时负责人及在途为空后[人工补交](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28442-ea7a-7ed3-b2a1-2631530bd72d)，负责人 Run 01a28442-eabd-7ded-8851-86e9e90dd277 已[具名核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28443-bd31-719b-9a31-877211bab74f)。先前 v0 与未核收 Todo 关闭。该单没有新版显式路由，不能回填为自动投递样本。
+
+已有 B 装配和 C053 声线、节奏样板无需新决定。办理一次代表轮资格登记才需要有权人明确同版用途、次数，并由独立岗核源，负责人复核时序和异议。无录音、领用或发布授权。未变更 Guard 状态。

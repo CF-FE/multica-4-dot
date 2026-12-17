@@ -2,12 +2,18 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.18"
+  version: "0.16.19"
 ---
 
 # Multica 后端接入
 
 Guard 六项查询若返回 ok=false、read_status=unavailable，结果为 UNKNOWN。核 diagnostic.code、stage、trace_id 与 retryable，记录追踪号，禁止当作空列表或有效许可。invalid_arguments 核参数，scope_unavailable 核原生范围，不换身份。仅瞬时故障在确需时沿原参有限重读。
+
+## 项目核收
+
+原请求方仅在确需项目负责人核收、已获准定向接续的普通核查单使用。原生岗位在原卡评论独占首行写 G8-REVIEW/1，下文说明核查目标、范围和回程。原信箱 job_id 为 review-<原评论 UUID>，origin_task_id 为该 UUID，project_receipt 为 lead-v1，recipient 为 cloud-dot，report_route 为 task-mailbox:original-job。target 只含 instance_id、workspace_id、project_id、issue_id、thread_id（根）、comment_id（请求）、lead_id（现任项目负责人 Agent）。按原号查重，委托人和收件人可以不同。
+
+普通单由已获权的 G8 按 get_job.project_receipt 原参数接续。已有在途不重复触发，结果未知同号查账，T5 受管单仍由 Worker 独写。负责人在原交接下具名回复原号与版本、依据、采用范围、阻断和下一步。缺回件不以投递或 Run 完成代签，不将核收视作许可。
 
 Win DSH 按原生 Run 身份、任务归属和实际工作方式选择工作目录。无需登记固定路径或依赖评论关键词。已有原地写入和制作任务保持原路径。隔离审查只读获准原件，产物写入当前 Run 私有工作根。权限、临时目录、服务连接与听审能力分别核实。需要在进行中卡片隔离审核时，由委派 Run 在原生定向评论首行写紧凑 JSON `{"mode":"isolated_review","issue":"卡UUID","agent":"受托岗位UUID","source":"本次委派Run UUID"}`，按此键序代入实际 ID。只选目录，不授予权限。审核中卡片的非主责原生委派无需声明。
 

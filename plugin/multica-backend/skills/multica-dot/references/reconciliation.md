@@ -10,6 +10,15 @@ G8 收到明确指派且在现有职责与授权内、可独立完成的只读�
 
 沿共享账核已读未结项，换班继续，不能只看游标以后的新件。核 get_job 的指派与取消状态、原卡原帖和 get_result 已有版本。接手先记原号与经办人，不把签收当结果。获准回原信箱时用 publish_result，首发前保存原 job_id、稳定 event_id 和内容，丢响应先查原号，重传复用原参数，读回版本。报告说明核查结论和原件位置，核查完成不代表业务获准。回报不可用时保留未结及原因，不能另换通道扩权。
 
+## 项目核收
+
+原请求方仅在确需项目负责人核收、已获准定向接续的普通核查单使用。原生岗位在原卡评论独占首行写 G8-REVIEW/1，下文说明核查目标、范围和回程。原信箱 job_id 为 review-<原评论 UUID>，origin_task_id 为该 UUID，project_receipt 为 lead-v1，recipient 为 cloud-dot，report_route 为 task-mailbox:original-job。target 只含 instance_id、workspace_id、project_id、issue_id、thread_id（根）、comment_id（请求）、lead_id（现任项目负责人 Agent）。按原号查重，委托人和收件人可以不同。
+
+1. 只在明确受托时核查。信箱结果沿原事件回报，reporter=cloud-dot，source_comment_id 为原请求 UUID，finding 取 verified、gap、conflict，另附可核摘要。查明缺证可以是已完成的核查，不表示获批。信箱上报与 Multica 定向回复分别核权。
+2. 原发布读回后立即处理，同时沿两班共享账恢复漏接。取 get_job 最新版本及同版 get_result，确认版本、摘要、原委托与结果一致。核当前原卡、完整父链、原请求与现任项目负责人、在途 Run、已回复或已核收。仅非受管且独立有回复权、状态明确、无覆盖时，将服务返回的 project_receipt 对象原样作为 reply_issue_thread 参数执行一次。不要自行拼参数、改目标或转发未核正文。已回报的 check_existing_result 仅提示先查结果，不禁止核实后交接。
+3. 原 job、版本、父帖共同防重。跨班共享请求号及回执。响应不明先核原帖及动作日志，最多一次用完全相同参数对账。负责人变更、未获权、原件变化、未返回参数或冲突只留未结交原主责，不能补造请求、换号或手动绕过。已有在途先收其回件，下一自然轮至多再核一次，无进展交原主责。T5 仍由 Worker 独写。
+4. 投递后沿评论 ID 核本人 Run 和具名直接回件，明确同版结论、适用范围、阻断及下一步才计核收。无回件先查原生触发、合并 Run 与在途，不能重新派工。无真实许可不得据此推进生产。
+
 ## 先核原请求
 
 用同一连接核对实例、工作区、项目、Issue 与原评论 UUID，读 `read_issue_thread` 并确认 `complete=true`、父链与作者。遇到 `scope_unavailable` 或缺页时先核连接身份和原生项目、卡片归属。其他账号补证单列，不能证明原连接已恢复。不要为查原件申请回复授权或试发评论。普通定向回复单独核授权，T5 受管单仍按绑定由唯一写者回件。
