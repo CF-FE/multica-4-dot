@@ -10,60 +10,19 @@ import secrets
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
-from types import SimpleNamespace
 from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from role_first import binding
-from role_reader import ROOT, file, check, read_base, measure
+from role_reader import ROOT, file, read_base, measure
 from selection_plan import digest, encode, merge, parse, receipt, require, selected_audio, validate_wav, verify_repair
 
 
-def load(path, expected):
-    module = dict(__file__=str(path), __name__="internal_validation")
-    exec(compile(file(path,expected),str(path),"exec"),module)
-    return SimpleNamespace(**module)
-
-
-def validate_media(folder, profile, index):
-    """Use the original episode validator. Only voices from the attested index may
-    fill missing legacy cast entries or replace the historical voice for one turn."""
-    selection = profile["selection"]
-    if "assembly" in selection:
-        deployed = load(folder/selection["assembly"],selection["assembly_sha256"])
-        old = load(folder/"tools/adopt_p003_r7.py",deployed.LEGACY_SHA)
-        engine, media = old.engine,old.media
-    else:
-        engine = load(folder/"tools/continue_episode.py",profile["native_sha256"]).engine
-        media = engine.media
-    rows = engine.media_rows()
-    bound = {p["source_slot"]["id"]:p for p in index["pieces"]}
-    original = media.validate_slot
-    def validate(slot, data):
-        item = bound[slot["id"]]
-        require(item["source_slot"] == slot and item["voice"], "foreign source slot")
-        speaker = slot["speaker"]
-        if speaker not in media.VOICES:
-            media.VOICES[speaker] = item["voice"]
-        text,voice = original(slot,data)
-        if item.get("adoption") or speaker in approved_cast:
-            voice = item["voice"]
-        return text,voice
-    approved_cast = {r["source_slot"]["speaker"] for r in index["pieces"]
-                     if r["source_slot"]["speaker"] not in media.VOICES}
-    media.validate_slot = validate
-    try:
-        report,_ = media.check_index(SimpleNamespace(read_bytes=lambda:encode(index)),rows)
-    finally:
-        media.validate_slot = original
-        for speaker in approved_cast:
-            media.VOICES.pop(speaker,None)
-    missing = {f"T{p['turn']}_{p['start']:03}_{p['end']:03}" for p in report["missing"]}
-    require(not report["errors"] and report["verified_pieces"] == len(index["pieces"])
-            and missing == {p["source_slot"] for p in index["unresolved"]},
-            f"media validation failed: {report['errors'][:2]} gaps={sorted(missing)}")
-    return report["status"]
+if (HERE/"assembly_history.py").is_file():
+    from assembly_history import validate_media, SEALED
+else:
+    from assembly.assembly_history import validate_media, SEALED
 
 
 def prefix(profile):
@@ -85,7 +44,7 @@ def current(folder, profile, baseline):
         if suffix.isdigit() and int(suffix)>start:
             dirs.append((int(suffix),path))
     for count,path in sorted(dirs):
-        meta = parse(file(path/"role-selection.json"))
+        meta = parse(file(path/"role-selection.json", SEALED.get(path.name)))
         require(meta["parent_sha256"] == digest(encode(index)) and meta["proof"]["issue_id"] == index["issue_id"]
                 and count > len(index["pieces"]) and meta["proof"]["choice"]["scope"] == "internal_assembly_only",
                 "assembly chain changed")
@@ -132,7 +91,8 @@ def prepare(config, issue, index, proof, document, package, stage):
     previous,count,records = receipt(config,issue,scope,signature,proof["confirmation"])
     require(digest(encode(index)) == previous and len(index["pieces"]) == count, "new base; reconcile owner receipt")
     waves,manifest = selected_audio(package,scope,reviewed="repair_review" in proof)
-    native = check(folder/"tools/continue_episode.py",p["native_sha256"],"check")
+    from role_source import read_frozen
+    native = read_frozen(folder,issue,p,file)
     require(all(index[k] == native[k] for k in ("issue_id","source_sha256","episode","text_version","freeze_sha256"))
             and native["freeze_sha256"] == p["freeze_sha256"] and index["issue_id"] == issue
             and native["source_sha256"] == p["source_sha256"], "freeze drift")
@@ -186,7 +146,7 @@ def prepare(config, issue, index, proof, document, package, stage):
                                         registration_id=b["registration_id"],scope=scope["scope"],
                                         receipt_sha256=proof["receipt_sha256"],scope_id=b["scope_id"]))
     combined = merge(index,added)
-    validate_media(folder,p,combined)
+    validate_media(folder,p,combined,(stage,added))
     return combined,added
 
 

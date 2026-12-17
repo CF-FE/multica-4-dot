@@ -1,6 +1,6 @@
 # 11-07 v1 历史装配回放（40 → 45 件）
 
-现行[角色读取器](../role_reader.py)仍通过本批 `assembly-plan` 重建底稿，再合并后续采用记录。请保留固定读取器、原批目录和回执。缺槽按[正式索引](../role-scopes.md#正式装配与角色回执)核对。11-08 的独立工具见[整集装配与恢复](../role-scopes.md#11-08-v2-整集装配与恢复)。
+本节记录历史方法。现行[角色读取器](../role_reader.py)的切换方案见末节，历史发行仅在隔离环境复核。请保留固定读取器、原批目录和回执。缺槽按[正式索引](../role-scopes.md#正式装配与角色回执)核对。11-08 的独立工具见[整集装配与恢复](../role-scopes.md#11-08-v2-整集装配与恢复)。
 
 适用 [CLOU-122](http://10.207.56.3:3000/cloud-work/issues/CLOU-122) 已批准的五个指定版本。供后续单集复用的方法是分开核历史回执和当前适用性，再校验新增选版与旧槽无冲突。此发行中的授权、冻结稿和原 Job 只对应本次五件。未改录制入口、GPU 排程或额度表。
 
@@ -49,8 +49,17 @@ python3 -IB check_release.py verified/assembly-v2
 
 ## CLOU-123 只读验真迁移
 
-2026-12-17，Win 工作目录 `D:/fanren-workspace/clou123-1108` 仅使用原 Python 环境运行 `& $py -IB -X utf8 tools/selected_episode_check.py check`。部署源 [selected_episode.py](selected_episode.py)，SHA-256 为 `b2bffb4557dbf0ea973d79e01a31920cbe87f15fc156b16adc6589ffa17680e6`。非 check 模式在读取证据前拒绝。正式装配、转录、恢复、交付和外发不经此入口。
+2026-12-17，Win 工作目录 `D:/fanren-workspace/clou123-1108` 仅使用原 Python 环境运行 `& $py -IB -X utf8 tools/selected_episode_check.py check`。历史部署源 selected_episode.py（已退役），SHA-256 为 `b2bffb4557dbf0ea973d79e01a31920cbe87f15fc156b16adc6589ffa17680e6`。非 check 模式在读取证据前拒绝。正式装配、转录、恢复、交付和外发不经此入口。
 
-[freeze_reader.py](freeze_reader.py) 仅用于离线重建。用 `python3 -IB freeze_reader.py <已解包原目录> <空输出父目录>` 核完整历史包，再截取验真依赖。仅部署输出的四文件目录 `c62ed591c64026e90efa730f1dde2754d27c5dea7d1c786aa8809f1cba1cd41f` 至 audio-speed-runtime/role-readers。原始代码不得回填运行目录。重新验真需 53 件、无缺失、无异议项、索引摘要 ee460973 与脚本固定值完全一致。
+[freeze_reader.py](freeze_reader.py) 仅用于离线重建。用 `python3 -IB freeze_reader.py <已解包原目录> <空输出父目录>` 核完整历史包，再截取验真依赖。历史部署仅使用输出的四文件目录 `c62ed591c64026e90efa730f1dde2754d27c5dea7d1c786aa8809f1cba1cd41f` 至 audio-speed-runtime/role-readers。原始代码不得回填运行目录。重新验真需 53 件、无缺失、无异议项、索引摘要 ee460973 与脚本固定值完全一致。
 
 切换前后实机均核到 53 件，通过只读检查。无效模式退出 1。两版旧入口、206a0289 包和此前 17 份退役脚本共 29 文件，归档在 audio-speed-runtime/retired-c123-readonly.zip，SHA-256 为 `935ab4f9ff3ff451f2b85b976d1d31f204bc0ff0dc082c09d58540a7281eca31`。解压核全部文件摘要后已移除散落脚本。只剩 cdc29186 包含 win_role.py。归档防止沿旧路径直接运行，仍需独立约束宿主解包和模型直调能力。
+
+
+## 2026-12-18 纯数据回放
+
+[assembly_history.py](assembly_history.py) 与 win_assembly.py 在角色包同级部署。CLOU-123 另以相同内容替换单集 tools/selected_episode_check.py，运行目录和 check 命令不变。原 c62ed591 校验器和单集工具均曾导入 continue_episode.py，不能靠限制命令名隔离历史写代码。新验真只解析数据，不导入旧脚本，不生成音频。新入口的实际部署以宿主读回为准。
+
+- CLOU-123 从固定 45 件索引和 P005 采用回执核到 52、53 件，逐层核已封存角色选择、负责人回执和索引摘要。逐件查冻结原稿、清单、说话人、文本切片、完整覆盖、WAV 摘要、PCM 格式和帧数。出现更高批号时停止旧版验真。
+- CLOU-122 从固定 50 件索引反解本批新增的五个原槽，必须逐字节重建 03e0a6d3… 的 45 件底稿，再沿原选择链前进。T007/T009 的 repaired.wav 顶层 bytes 记录修复前大小，按原封存回执中的 final 摘要和帧数验证修复件，仍核实际 WAV 原字节与 PCM 长度，不改写史料。
+- 本轮以 Win 解释器从标准输入加载新只读代码，核 53 件 ready，45 件及现行 51 件 held。CLOU-122 尚缺 T026 和 T033，不补造文件。仅验证原输出可回放，不证明新采用、真人终听、母带验收或外发许可。若取证失败，保留原始数据，停止依赖步骤，不恢复旧写者。

@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"e662ce16490504374d38226e666eb2f82ec12383eafd8c75156919b3ad579755\n"
+PREVIOUS = b"ac99879829a5089617cf8514c6ccb4c1fc2681cc9cf7a948b1207db7288d12ab\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 FILES = (
     "production_cycle/engine.py",
@@ -47,6 +47,9 @@ FILES = (
     "fanren-audio/win_assembly.py",
     "fanren-audio/selection_plan.py",
 )
+NEW_AUDIO = ("fanren-audio/role_source.py","fanren-audio/managed_voice.py",
+             "fanren-audio/assembly/assembly_history.py")
+FILES += NEW_AUDIO
 PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
 ORIGINAL = {
     "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
@@ -180,8 +183,8 @@ def deploy(root, action):
             action = "restore-previous"
         if current == PREVIOUS or action == "restore-previous":
             previous = base/PREVIOUS.decode().strip()
-            # This adjacent release has the same ordered manifest, including pace files.
-            digest = release_id((name, read(previous/name)) for name in files)
+            # Validate the outgoing manifest before the one-way cutover.
+            digest = release_id((name, read(previous/name)) for name in files if name not in NEW_AUDIO)
             check(digest == previous.name, "previous release changed")
         for n,v in files.items():
             p = release/n

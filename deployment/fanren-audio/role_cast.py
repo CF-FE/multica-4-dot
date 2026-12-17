@@ -3,7 +3,6 @@
 from contextlib import ExitStack, closing
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 from pathlib import Path
@@ -17,7 +16,10 @@ from uuid import UUID
 
 ENTRY = Path(__file__).resolve()
 ROOT = Path("D:/fanren-workspace")
-SERIAL_SHA = "645b032d80abc1d4109b69b6ca9a0ef43aea5cb4ad7d5df687a905162656a939"
+if __name__ == "__main__":
+    sys.path.insert(0, str(ENTRY.parent))
+import managed_voice
+import role_source
 NONCE = "FANREN_ROLE_CAST_NONCE"
 BUDGET = "FANREN_ROLE_CAST_BUDGET"
 LEDGER = "role-first-v1"
@@ -65,14 +67,6 @@ def local(path, root):
     return path
 
 
-def pinned(path, digest, root):
-    data = local(path, root).read_bytes()
-    require(sha256(data).hexdigest() == digest, f"pinned supervisor changed: {path.name}")
-    module = module_from_spec(spec_from_file_location("fanren_role_native", path))
-    exec(compile(data, str(path), "exec"), vars(module))
-    return module
-
-
 def utc(value):
     value = datetime.fromisoformat(value)
     require(value.utcoffset() == timedelta(0), "ticket timestamps must be in UTC")
@@ -85,6 +79,7 @@ def check_window(ticket, now, remaining=0):
 
 
 def check_ticket(ticket, binding, owner, now, wall_seconds):
+    managed_voice.require_execution(ticket)
     require(all(ticket[field] == binding[field] for field in FROZEN + EXECUTION), "live ticket changed the frozen claim")
     window = ticket["window"]
     require(uuid(owner) and ticket["owner_id"] == owner and window["resource"] == "win-work/GPU0"
@@ -176,14 +171,16 @@ class Cast:
     def action_key(self):
         return f'{self.binding["registration_id"]}/{self.slot}/generate_custom_voice/1'
 
+    def claim_subject(self):
+        version = sha256(json.dumps(self.binding, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        return dict(operation_id=self.action_key(), resource=self.slot, version=version,
+                    **{key:self.binding[key] for key in ("workspace_id", "project_id", "issue_id", "grant_id")})
+
     def protected(self, action, effect):
         adapter = ENTRY.with_name("guard_writer.py")
         require(adapter.is_file() and adapter.resolve() == adapter, "missing or redirected role guard")
         run_protected = runpy.run_path(str(adapter))["run_protected"]
-        version = sha256(json.dumps(self.binding, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        subject = dict(operation_id=self.action_key(), resource=self.slot, version=version,
-                       **{key:self.binding[key] for key in ("workspace_id", "project_id", "issue_id", "grant_id")})
-        return run_protected(action, subject, effect)
+        return run_protected(action, self.claim_subject(), effect)
 
     def old_claim(self):
         # Native retries may have suffixes and split a whole turn into smaller slots.
@@ -227,10 +224,12 @@ class Cast:
         return None
 
     def native_profile(self, held=None):
-        episode = pinned(self.folder / "tools/continue_episode.py", self.profile["native_sha256"], self.root)
-        require(all(episode.SCOPE[name] == self.binding[name] for name in
-                    ("issue_id", "episode", "text_version", "source_sha256", "freeze_sha256")), "native episode freeze changed")
-        return episode, episode.engine.load_cast(held)
+        from role_reader import file
+        scope = role_source.read_frozen(self.folder, self.binding["issue_id"], self.profile, file)
+        episode = SimpleNamespace(SCOPE=scope, FIRST_SHA=role_source.FIRST[scope["episode"]],
+                                  ROLES=role_source.ROLES[scope["episode"]], engine=role_source)
+        ctx = managed_voice.load_context(scope["rows"], sha256(Path(managed_voice.__file__).read_bytes()).hexdigest(), held)
+        return episode, ctx
 
     def pace_context(self):
         path = local(self.root / "audio-speed-runtime/pace-v1/project-policy.json", self.root)
@@ -258,8 +257,7 @@ class Cast:
 
     def native_job(self, profile, claim, *, plan_new=False):
         episode, ctx = profile
-        serial = pinned(self.root / "clou99-0904/tools/dialogue_continuation.py", SERIAL_SHA, self.root)
-        base = serial.base
+        base = managed_voice
         row = ctx.rows[self.turn]
         text = row["spoken_text"]
         start, end = 0, len(text)
@@ -307,20 +305,20 @@ class Cast:
                     "recorded generation plan changes the frozen speech or voice parameters")
             unit.update(generation=settings, instruct=plan["draft_instruction"], generation_plan=plan)
         job_ctx = SimpleNamespace(**{**vars(ctx), "units": {self.slot: unit}})
-        base.__file__, base.HERE, base.EPISODE = claim["worker_entry"], self.entry.parent, episode.EPISODE
-        base.OUTPUT_ROOT = self.output.parent
-        base.ISSUE, base.EPISODE_ID, base.TEXT_VERSION = (self.binding[name] for name in ("issue_id", "episode", "text_version"))
-        base.FIRST_PIECES_SHA, base.TRIGGER = episode.FIRST_SHA, self.binding["grant_id"]
-        base.NONCE_ENV, base.BUDGET_ENV, base.PROPOSAL = NONCE, BUDGET, {}
-        base.action_for = lambda _run, _slot: self.action_key()
+        if plan_new:
+            claim["managed_adapter"] = ctx.adapter_sha256
+        if "managed_adapter" in claim:
+            require(claim["managed_adapter"] == ctx.adapter_sha256, "managed adapter drift")
+        else:
+            require(not plan_new, "new claim requires a managed adapter")
+            job_ctx.adapter_sha256 = role_source.HISTORICAL[self.binding["episode"]]
         schema = "fanren.role-first-slot.v2" if "generation_plan" in claim else "fanren.role-first-slot.v1"
-        base.request_binding = lambda c, key, folder: {
-            **base.provenance(c), **c.units[key], "schema": schema, "authority": claim["ticket"],
-            "versions": c.versions, "character_id": self.binding["character_id"], "purpose": "owner_approved_role_continuation",
-            "method": "generate_custom_voice", "max_generation_calls": 1, "output": str(folder / (key+".wav")),
-        }
-        serial.GATED, serial.load = (), lambda: job_ctx
-        return job_ctx, serial
+        job = managed_voice.Job(job_ctx, episode=episode, entry=self.entry, output=self.output,
+                                trigger=self.binding["grant_id"], nonce_env=NONCE, budget_env=BUDGET,
+                                ticket=claim["ticket"], action=self.recording_action, claim_subject=self.claim_subject(),
+                                action_key=self.action_key(), extra=dict(schema=schema, authority=claim["ticket"],
+                                character_id=self.binding["character_id"], purpose="owner_approved_role_continuation"))
+        return job_ctx, job
 
     def command(self, ctx, worker_entry, *, historical=False):
         return [str(ctx.runtime.PYTHON), "-I", "-B", "-X", f"pycache_prefix={ctx.core.RUNTIME / 'python-cache'}",
@@ -345,7 +343,7 @@ class Cast:
                 return dict(result, status="reconcile", reason="claim exists without a verified original Job terminal")
             ctx, serial = self.native_job(self.native_profile(), claim)
             core, controls = ctx.core, ctx.controls
-            request, req_sha = serial.base.read_request(ctx, self.slot, self.output)
+            request, req_sha = serial.read_request(ctx, self.slot, self.output)
             terminal, digest = core.read_object(controls, self.output / "run.json")
             job, mutex = terminal["job"], terminal["mutex"]
             require(claim.get("worker_grant_id", self.binding["grant_id"]) == self.binding["grant_id"]
@@ -452,7 +450,7 @@ class Cast:
                         return original(self.command(ctx, str(self.entry)), *args)
 
                     controls.supervise = supervise
-                    directory, terminal = serial.base.launch(ctx, self.slot, binding["run_id"],
+                    directory, terminal = serial.launch(ctx, self.slot, binding["run_id"],
                                                             token["Windows_session_id"], nvml, resources)
                 finally:
                     nvml.close()
@@ -470,18 +468,13 @@ class Cast:
                                            {**self.binding, **self.execution}.items()),
                 "native worker differs from the original claim")
         _, serial = self.native_job(self.native_profile(), claim)
-        original = serial.generate_once
+        require("managed_adapter" in claim, "historical claims are read only")
 
-        def generate_once(*args):
+        def check_current():
             check_window(claim["ticket"], self.clock())
-            def produce():
-                check_window(claim["ticket"], self.clock())
-                return original(*args)
-            return self.protected(self.recording_action, produce)
 
-        serial.generate_once = generate_once
-        check_window(claim["ticket"], self.clock())
-        serial.worker(self.slot)
+        check_current()
+        serial.worker(self.slot, check_current)
 
 
 def observe(binding):

@@ -1,5 +1,7 @@
 # Windows 角色包退役记录
 
+以下为历史迁移记录。12 月 18 日清除旧执行副本后，旧包摘要和恢复步骤已失效。按[当前记录](windows-audio.md)核验。
+
 2026-12-18，win-work，根目录 `D:\fanren-workspace\audio-speed-runtime`。以下结果以退役切换时点为准，后续运行版本另核生产选择器。
 
 ## 依赖和在途

@@ -14,9 +14,11 @@ DIGESTS = {'guard_writer.py': '8460aca19139509660f5549b36c2fd3c7615a960d148f9e78
 
 
 DIGESTS.update({
-    "audio_speed_bridge.py": "14b3c1fde0cc397767c76ab8422e738856f96b5e0755c8fc021b041abff2c1c0",
-    "audio_speed_slots.py": "bd0c423b629127187d5588c9f982062ef3290f0d37f261118b0f4d862f69c78c",
-    "audio_speed_supervisor.py": "5a54b54116fd43efb0466462d1098d1cd8c7e8dcb7bee90a5b8192ec607614bd",
+    "managed_voice.py": "c0b62b80ba9793a8671f2958394e057fc302fbbfdbd24713c7cfa694e0c2dd95",
+    "audio_speed_slots.py": "9a5c2197e49c640e176fe2913532c6207a034188fe4b9f3828d0246c16bac078",
+    "audio_speed_bridge.py": "b1b8b46677f0c3c3d508d387e1a8a746205779873adbc8e1ab0eb7365a74ffdb",
+    "audio_speed_supervisor.py": "e840ca293418ae9f12bd8452669e64234cf8980a795e2de1bc25e76655cdaa23",
+    "speed_evidence.json": "a1d76fdba6e645620cd52b0e36aa42cb7d9f528cabe823ffa46edf30ea6ca175"
 })
 
 

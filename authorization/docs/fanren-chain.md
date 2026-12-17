@@ -46,7 +46,7 @@
 - **整集接受**。旧版 69048b3 的直接 decide 可以跳过外层原件校验。现行 [workflow.py](https://github.com/CF-FE/fanren-work/blob/b537fa0/workflows/episode-delivery/workflow.py) 对 episode_delivery 的 accept 在 import_record 持写锁后重核负责人原件与同版产物，调用 episode.accept。提交后保存 acceptance_execution，才回报写者返回。历史检查点 6e7efb7a 只读，旧版二进制或直接写库仍可能绕过。普通单元和 hold、revise 保留原业务流程。旧在途单由总卡负责人按原号核对，不能直接改版本摘要。Windows 新版脚本已安装，原生生产 Run 未验。
 - **发布**。当前包没有可核实的平台上传调用。渠道持有人沿原卡明确最终账号、客户端、发布对象及回执位置。人工入口仍在控制范围外。历史角色样片的公开归档许可仅覆盖原范围，不能推及整集发布。
 
-退出旧路径时核对[桥接退役与只读验真](../../deployment/fanren-audio/role-scopes.md)。已移出的 20 个桥接脚本和改用只读验真的单集旧包，与下文 CLOU-99 两个旧直调脚本分开核收。禁用旧路径不等于已证明所有底层凭据均受控。
+退出旧路径时核对[桥接退役与只读验真](../../deployment/fanren-audio/role-scopes.md)。已移出的 20 个桥接脚本和改用只读验真的单集旧包，与已删除的 CLOU-99 两个旧直调脚本分开核收。禁用旧路径不等于已证明所有底层凭据均受控。
 
 ## 按用途复核执行入口
 
@@ -108,7 +108,7 @@ ec91e6c 之后，资格登记只通过原生任务发现当前 grant 实例。P0
 
 [凡人项目 CLOU-172](http://10.207.56.3:3000/cloud-work/issues/CLOU-172) 已核收。首轮原生 Win 工具无权读取生产目录。分离诊断包后 TCP 超时。[限定 EasyTier 规则](operations.md#win-work-原生身份通路)生效后，运维 Run 01a28397-5b70-7476-93c8-e215e2bad39e 在 43bd3542 运行时正常结束。工具原始输出与本卡、项目、运行主体和任务号完全一致。原卡[回执](http://10.207.56.3:3000/cloud-work/issues/CLOU-172#comment-01a28397-de36-7b44-80c3-38833668baa3)主动隐藏任务号，核收时已对照工具记录。bindings=0，未取得执行许可。仅覆盖原生运维任务上下文，未证明生产岗领用、生成或身份跨机传递。不得将已完成的运维卡重用于业务。
 
-- 语音维护人。CLOU-99 两个旧入口的 13 个直接引用共牵涉 27 个目录里的 114 个脚本。[离线验真](../../deployment/fanren-audio/legacy99/README.md)核到 18 份请求。生产原件依赖脚本自身摘要，共享模型另有 12 份环境引用。旧写能力尚未移除。下一次迁移先复核完整 53 件、角色读取和历史回程，再将直接脚本从活动目录移除。
+- 语音维护人核 [Windows 受管写者](windows-audio.md)。CLOU-99 两份脚本及专用执行链已删除，共享模型访问及生产岗待验。
 - 设计师与项目负责人。CLOU-121 [封面 r16 原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a24985-0cb6-76d8-9e21-c117bb69d418)仅覆盖本集封面。[负责人接件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2498a-e64b-7469-8f3f-511a0afcc194)与 Win 输入索引 1c940ad9 和图片 b73ce4e5 对应。历史 package 链只能核随包引用与文件摘要，仍需在正式采用前将批准评论、版本与实际 PNG 摘要核对。独立制图工具无法由领用账拦截。
 - 总卡负责人和发布渠道持有人。CLOU-115 的 delivered 及 G8 核收只证明约定范围的内部交付。CLOU-87 至 89 所载本人发布安排不能推定适用于其他集。现行第三方发布账号、人工上传与正式回执控制点待核，外发不放行。
 
@@ -124,6 +124,6 @@ Mac 生产包从 d7a67d20 切换 e662ce16，stage、enable、verify 实读一致
 
 以本节更新前面时点记录。冻结、封面及整集只在已部署受控入口核验。验收覆盖与未受控入口分别见[冻结与制作读取](freeze.md)、[封面制图和采用](cover.md)、[Win 语音依赖](windows-audio.md)、[旧包退役](role-retirement.md)。原负责人沿原卡核候选与采用。生产状态不能从工程部署推定。
 
-- Mac 的原卡冻结入口位于 ~/.config/authorization-guard/freeze_script.py。角色包按实际文件计算。原选择器算得 934262a7，Win 只有 cdc29186，差异为 guard_writer.py。先验证新包再切 Mac 客户端。两端现在都选 0341cc7b。Mac 共享引擎 ac998798，两个待回程队列为零。
+- Mac 的原卡冻结入口位于 ~/.config/authorization-guard/freeze_script.py。角色包按实际文件计算。原选择器算得 934262a7，Win 只有 cdc29186，差异为 guard_writer.py。先验证新包再切 Mac 客户端。该轮两端曾选 0341cc7b，现行 10c027b3。Mac 共享引擎 ac998798，两个待回程队列为零。
 - Win 的 D:/fanren-workspace/cover-guard 存放受管封面写者，用户私有 .config/authorization-guard 提供整集 Guard 客户端。fanren-work、fanren-auth 仅更新已核对的工作流、入口和两个 Skill，保留各自分支及原有修改。未覆盖 D:/fanren-work 下独立历史资料、_work 审核副本和手工修改路径。Win 临时目录使用已有 python-tempfile-v1 受管解释器及私有可写目录。整集原件先同步文件字节，Windows 再读回硬链接，避免用 POSIX 目录描述符导致权限拒绝。此处没有承诺断电后目录项持久性。
 - 切换前限定工作区查到两个 intake.sqlite 与一个 slots.sqlite，均非整集 checkpoint。未见整集写入进程，未迁移未知路径的历史状态。只读核对历史 LF 及 Windows CRLF 版本，禁用旧写入入口回滚。新客户端或服务故障先停对应写者，按原号对账。备份见[发布记录](acceptance.md#受管写入与加载优化)。

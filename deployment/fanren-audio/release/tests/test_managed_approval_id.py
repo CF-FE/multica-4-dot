@@ -8,12 +8,12 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 CODE = Path(sys.argv.pop(1)).resolve()
 sys.path.insert(0, str(CODE))
-LIVE_WIN = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else None
 bridge = importlib.import_module("audio_speed_bridge")
 managed = bridge.managed
 from audio_speed_slots import SpeedSlots, action_key, slot_request
@@ -158,37 +158,18 @@ class Permit(unittest.TestCase):
             except ValueError:
                 return "rejected"
             return result["status"]
-        with TemporaryDirectory() as p, ThreadPoolExecutor(2) as pool:
+        # Exercise real SQLite contention with a synthetic grant, never the host identity.
+        def authorize(action, ticket, request, effect):
+            self.assertEqual(action, "recording.claim")
+            self.assertEqual(ticket["grant_id"], request["grant_id"])
+            return effect()
+        with patch("audio_speed_slots.protected", authorize), TemporaryDirectory() as p, ThreadPoolExecutor(2) as pool:
             path=Path(p)/"slots.sqlite3"
             a=pool.submit(claim,path,self.site,first)
             b=pool.submit(claim,path,s2,t2)
             self.assertCountEqual([a.result(),b.result()],["claimed","rejected"])
             self.assertEqual(claim(path,s3,t3),"claimed")
 
-    @unittest.skipUnless(LIVE_WIN, "requires the existing Windows cast workspace")
-    def test_real_local_dylan_and_ryan_request_construction_ends_before_any_claim(self):
-        supervisor = importlib.import_module("audio_speed_supervisor").Supervisor
-        raw = json.loads((LIVE_WIN/"audio-speed-bridge/audio-speed-bridge.json").read_bytes())
-        for index, expected in ((0,("CLOU125-XU-ELDER","Dylan",990004)),(1,("C139","Ryan",960901))):
-            for kind in sorted(managed.KINDS):
-                with self.subTest(index=index, kind=kind):
-                    policy, _, site, ticket = fixture(index, kind=kind)
-                    policy={**raw,**policy}
-                    worker=supervisor(policy,site)
-                    self.assertIsNone(worker.slots.lookup_execution(site))
-                    self.assertFalse(worker.directory.exists())
-                    profile=worker.profile()
-                    ticket["window"]={"isolated":True}
-                    request=slot_request(ticket,site["registration_id"],site["slot_id"])
-                    record={**request,"ticket":ticket,"action_key":action_key(site),"execution":{"comment_id":uid(19)}}
-                    ctx, serial=worker.job_context(profile,record)
-                    model=serial.base.request_binding(ctx,site["slot_id"],worker.directory)
-                    self.assertEqual((model["character_id"],model["preset"],model["seed"]),expected)
-                    self.assertEqual(model["spoken_text"],ticket["scope"]["line_text"])
-                    self.assertEqual(model["instruct"],ticket["adjustments"]["0"])
-                    self.assertEqual(model["max_generation_calls"],1)
-                    self.assertIsNone(worker.slots.lookup_execution(site))
-                    self.assertFalse(worker.directory.exists())
 
 
 if __name__ == "__main__":

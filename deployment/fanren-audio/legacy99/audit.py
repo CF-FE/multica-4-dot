@@ -43,7 +43,7 @@ def closure(files, pins):
 
 
 def verify_history(row, group, slot, originals):
-    # Original bytes remain passive evidence. Never execute them or replace a digest in a receipt.
+    # The old code no longer exists. Preserve the recorded identity and digest.
     name, expected = HISTORY[group]
     if originals[expected] != BASE + name or row["adapter_sha256"] != expected:
         raise ValueError("wrong historical adapter")
@@ -60,26 +60,42 @@ def verify_history(row, group, slot, originals):
 
 
 def audit(root):
-    files = {f.relative_to(root).as_posix(): f.read_bytes() for f in root.glob("clou*/tools/*.py")}
-    direct, reached = closure(files, ORIGINALS)
-    originals = {digest(files[name]): name for name in reached}
-    components = [root / "audio-speed-bridge/audio_speed_supervisor.py",
-                  *root.glob("audio-speed-runtime/role-readers/*/role_scopes.json"),
-                  *root.glob("clou*/tools/*.json")]
-    locks = {}
-    for path in components:
-        refs = {originals[h.decode()] for h in PIN.findall(path.read_bytes()) if h.decode() in originals}
-        if refs:
-            locks[path.relative_to(root).as_posix()] = sorted(refs)
-    history = {}
-    for path in (root / "clou99-0904").glob("*/*/request.json"):
-        row = json.loads(path.read_bytes())
-        if path.parent.parent.name in HISTORY:
-            source = verify_history(row, path.parent.parent.name, path.parent.name, originals)
-            history[source] = history.get(source, 0) + 1
-    return dict(scanned=len(files), direct=direct, closure=reached, consumers=locks, history=history,
-                switch_allowed=False)
+    """Check historical bytes against the sealed manifest without importing code."""
+    originals = {sha: BASE + name for name, sha in HISTORY.values()}
+    records = {}
+    for group in HISTORY:
+        for path in sorted((root/"clou99-0904"/group).glob("*/request.json")):
+            folder = path.parent
+            label = folder.relative_to(root).as_posix()
+            request = json.loads(path.read_bytes())
+            verify_history(request, group, folder.name, originals)
+            terminal = folder/"run.json"
+            report = json.loads(terminal.read_bytes())
+            job = report["job"]
+            if (report["request_sha256"] != digest(path.read_bytes()) or
+                    report["run_id"] != request["run_id"] or report["api_action"] != request["api_action"]
+                    or job["own_job_active_processes_after"] != 0 or not job["finished_utc"]):
+                raise ValueError("unreconciled original: " + label)
+            row = dict(request=report["request_sha256"],terminal=digest(terminal.read_bytes()),
+                       exit=job["actual_exit_code"])
+            if not row["exit"]:
+                evidence = folder/"wave.json"
+                wave = json.loads(evidence.read_bytes())
+                wav, = folder.glob("*.wav")
+                if (digest(wav.read_bytes()) != wave["sha256"] or wav.stat().st_size != wave["bytes"]
+                        or wave.get("api_action", report["api_action"]) != report["api_action"]):
+                    raise ValueError("audio changed: "+label)
+                row.update(wav=wave["sha256"],metadata=digest(evidence.read_bytes()))
+            elif list(folder.glob("*.wav")) or (folder/"wave.json").exists():
+                raise ValueError("unresolved failed output: "+label)
+            records[label]=row
+    if len(records)!=18 or sum(bool(r["exit"]) for r in records.values())!=1:
+        raise ValueError("changed history coverage")
+    return records
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(Path(sys.argv[1])), sort_keys=True))
+    data = audit(Path(sys.argv[1]))
+    if data != json.loads(Path(__file__).with_name("receipts.json").read_bytes()):
+        raise SystemExit("receipt manifest mismatch")
+    print(json.dumps({"checked":len(data),"successful":17,"failed":1,"generated":0}))

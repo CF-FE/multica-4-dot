@@ -2,12 +2,12 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.22"
+  version: "0.16.23"
 ---
 
 # Multica 后端接入
 
-同轮复用同一身份、项目、原号和版本已核的结果。换人、变更或权限不明先重读。实际写入前重验权限、版本、撤销和在途，结果未知先查原执行号，不换号重试。公子简答沿唯一原问题理解，不丢否定和条件。缺证只停依赖步骤，已有答复不重问。
+同轮同身份、项目、原号和版本可复用读数。reply_intent 按原任务和父帖核修订，候选序号沿原顺序。写前重验权限、版本和撤销，未知先查原号。简答沿唯一原问，保留否定与条件，只补缺项。
 
 工作区原生 owner/admin 按实际身份和当前权限判断。同一主体同权同范围下，API Token、浏览器、桌面、CLI、MCP 等效，来源仅审计，缺失记 UNKNOWN。见证、委托审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议与历史决定不授执行权。
 

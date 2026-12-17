@@ -20,7 +20,7 @@ CONFIG = HERE/"role_scopes.json"
 
 def scopes():
     raw = CONFIG.read_bytes()
-    require(sha256(raw).hexdigest() == "9f384d3789adf29536072aabd562351bba2e7143491801a8ef0de7a265259c34", "role bindings changed")
+    require(sha256(raw).hexdigest() == "c310bce282210cdb67fe1bec2772aab704513acc8c15a96842a6c9204028e286", "role bindings changed")
     value = json.loads(raw)
     require(value["schema"] == "fanren.role-scopes.v1", "unsupported scope format")
     return value

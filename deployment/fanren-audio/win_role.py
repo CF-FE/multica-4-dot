@@ -32,7 +32,7 @@ def receive():
 
 def main(issue):
     require(os.environ.get("SSH_CONNECTION") and not sys.stdin.isatty(), "managed SSH session required")
-    config = json.loads(file(HERE/"role_scopes.json", "9f384d3789adf29536072aabd562351bba2e7143491801a8ef0de7a265259c34"))
+    config = json.loads(file(HERE/"role_scopes.json", "c310bce282210cdb67fe1bec2772aab704513acc8c15a96842a6c9204028e286"))
     profile = config["episodes"][issue]
     task = receive()
     slot = task["slot_id"]

@@ -80,7 +80,7 @@ class Freeze(unittest.TestCase):
 
     def test_reader_rejects_replaced_source_or_manifest(self):
         import role_reader
-        p = dict(directory="ep",episode="ep",version="v1",native_sha256="0"*64,
+        p = dict(directory="ep",episode="ep",version="v1",
                  source_sha256="1"*64,freeze_sha256="2"*64)
         base = dict(issue_id=self.actor["issue"],episode="ep",text_version="v1",
                     source_sha256=p["source_sha256"],freeze_sha256=p["freeze_sha256"],
@@ -89,7 +89,7 @@ class Freeze(unittest.TestCase):
             for idx in (0,1):
                 items = [base.copy(),base.copy()]
                 items[idx][field] = "3"*64
-                with patch.object(role_reader,"check",return_value=items[0]), patch.object(
+                with patch("role_source.read_frozen",return_value=items[0]), patch.object(
                         role_reader,"read_index",return_value=items[1]), self.assertRaisesRegex(ValueError,"changed freeze"):
                     role_reader.inspect(self.actor["issue"],p,{})
 

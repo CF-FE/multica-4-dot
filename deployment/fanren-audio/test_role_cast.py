@@ -155,7 +155,7 @@ class RoleCastTests(unittest.TestCase):
         ctx = SimpleNamespace(core=core, controls=controls)
         self.addCleanup(patch.stopall)
         patch.object(cast, "native_profile", return_value=(None, ctx)).start()
-        patch.object(cast, "native_job", return_value=(ctx, SimpleNamespace(base=SimpleNamespace(launch=launch)))).start()
+        patch.object(cast, "native_job", return_value=(ctx, SimpleNamespace(launch=launch))).start()
 
     def test_live_window_short_fails_before_persistent_claim(self):
         cast = self.cast()
@@ -195,16 +195,14 @@ class RoleCastTests(unittest.TestCase):
                      worker_grant_id=cast.binding["grant_id"])
         (cast.claim/"attempt.json").write_text(json.dumps(claim))
         called = []
-        serial = SimpleNamespace(worker=called.append, generate_once=lambda: None)
+        claim["managed_adapter"] = "a"*64
+        (cast.claim/"attempt.json").write_text(json.dumps(claim))
+        serial = SimpleNamespace(worker=lambda slot, check: (check(), called.append(slot)))
         with patch.dict("os.environ", FANREN_ROLE_CAST_NONCE="isolated"), \
                 patch.object(cast, "native_profile", return_value=None), \
                 patch.object(cast, "native_job", return_value=(None, serial)):
             cast.worker()
-            serial.generate_once()
-            self.assertEqual(self.guarded.call_args.args[1], "recording.produce")
-            self.guarded.side_effect = PermissionError("no active Run")
-            with self.assertRaises(PermissionError):
-                serial.generate_once()
+            self.guarded.assert_not_called()
             for field in ("dispatch_id","run_id","window_id","issue_id","grant_id"):
                 altered = dict(claim, ticket={**self.ticket, field:uid(36)})
                 (cast.claim/"attempt.json").write_text(json.dumps(altered))
@@ -230,11 +228,11 @@ class RoleCastTests(unittest.TestCase):
                     "model": "test-voice", "model_revision": "1", "model_manifest_sha256": "5"*64,
                     "model_path": str(self.root/"mock-model"), "generation": generation, "spoken_text": "样例。"}
         source = dict(id=cast.slot, sha256=digest)
-        episode = SimpleNamespace(engine=SimpleNamespace(source_slot=lambda *_: source),
+        episode = SimpleNamespace(SCOPE=cast.binding, engine=SimpleNamespace(source_slot=lambda *_: source),
                                   ROLES={"测试": dict(character_id="C139", instruct="沉稳。")},
                                   EPISODE=self.folder, FIRST_SHA="1"*64)
         row = dict(spoken_text=text, speaker="测试", evidence="fixture", performance="确认前情")
-        ctx = SimpleNamespace(rows={cast.turn: row}, controls=None, versions={}, model_path=Path(original["model_path"]),
+        ctx = SimpleNamespace(adapter_sha256="e"*64, runtime=SimpleNamespace(CURRENT_CONTROLS_SHA="e"*64),rows={cast.turn: row}, controls=None, versions={}, model_path=Path(original["model_path"]),
                               core=SimpleNamespace(pin=lambda *_: json.dumps(original)))
         serial = SimpleNamespace(base=SimpleNamespace(MODEL_ID=original["model"], MODEL_REVISION=original["model_revision"],
                                  MANIFEST_SHA=original["model_manifest_sha256"], provenance=lambda _: {}))
@@ -242,7 +240,8 @@ class RoleCastTests(unittest.TestCase):
                     policy_version="3"*64, policy_file_sha256="4"*64, draft_instruction="按原词自然接话。",
                     voice={key: original[key] for key in VOICE_FIELDS}, generation=dict(generation, max_new_tokens=160))
         self.addCleanup(patch.stopall)
-        patch("role_cast.pinned", return_value=serial).start()
+        for k in ("MODEL_ID", "MODEL_REVISION", "MANIFEST_SHA"):
+            patch("role_cast.managed_voice."+k, getattr(serial.base, k)).start()
         return cast, (episode, ctx), plan
 
     def test_original_request_stays_legacy_and_new_worker_reads_frozen_plan(self):
@@ -250,7 +249,7 @@ class RoleCastTests(unittest.TestCase):
         claim = dict(ticket=self.ticket, worker_entry=str(cast.entry), job_id=cast.action_key())
         def request():
             context, serial = cast.native_job(native, claim)
-            return serial.base.request_binding(context, cast.slot, cast.output)
+            return serial.request_binding(context, cast.slot, cast.output)
 
         with patch.object(cast, "plan_generation", side_effect=AssertionError("do not replan on read")):
             legacy = request()

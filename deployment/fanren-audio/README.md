@@ -22,7 +22,7 @@ Mac 原来源账对同一失败件查重，Win 依项目、卡、工作单元、
 
 ## 发布与撤回
 
-当前发布与回退见[角色接续手册](role-scopes.md#发布回退与证据)。CLOU-164 原配置停新时，先在 Mac 执行 `enable_clou164_audio_profiles.py stop-new`，再在 Win 使用已签名的 `enable-clou164-audio-profiles.ps1` 的 `StopNew`。核原窗、认领、Job 和回程，保留已提交动作的核账能力。停新后重新启用须复核边界。
+现行桥见[切换记录](../../authorization/docs/windows-audio.md)。异常停新，核原窗、认领、Job 与回程。只修复受管链路，不还原旧执行包。
 
 [首次部署记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/fanren-audio/README.md#发布与撤回)与 [原桥摘要](release/manifest.json) 供复核补丁、签名和权限。共享引擎已接管的宿主禁止单独覆盖启动器。
 

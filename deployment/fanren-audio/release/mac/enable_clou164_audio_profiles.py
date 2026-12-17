@@ -18,7 +18,7 @@ STOPPED_DELTA = 'f16daba6bca5ca1fd7e5eb785eb4b9ab1d16619268aa83881a0659a9b30cdf1
 ACTIVE = '16e6f400ccb02bdb04cdab8c0177a761bfa4650fe4b025a073c86b4adead64d9'
 STOPPED = 'b046c47cf51f2e2d6171d89203265defd0246472bdbb02e05c714bf09aa3ca68'
 CODE = {
-    'audio_speed_bridge.py': '60d076ae0fcd8f94c1f679c4c4a0f1f28d76de674e5dea7a96cce253140f5624',
+    'audio_speed_bridge.py': 'eeb17851082ef426b646c11808014c9617feef75a592823ac616c398e65396bd',
     'audio_managed_profiles.py': '543fad38dda6d854ef70b40f001a7cfa6fffb41daa539dff6be93dc0500a1c50',
 }
 

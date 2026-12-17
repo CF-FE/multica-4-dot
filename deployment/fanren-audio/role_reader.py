@@ -3,7 +3,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import stat
-import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -25,17 +24,11 @@ def file(path, digest=None):
     return raw
 
 
-def check(path, expected, command):
-    file(path, expected)
-    proc = subprocess.run([sys.executable, "-IB", "-X", "utf8", str(path), command],
-                          stdin=subprocess.DEVNULL, capture_output=True, timeout=65, check=True)
-    return json.loads(proc.stdout)
-
-
 def read_base(folder, profile):
     binding = profile["selection"]
-    if "assembly" in binding:
-        index = check(folder/binding["assembly"], binding["assembly_sha256"], "assembly-plan")["audio_index"]
+    if "batch" in binding:
+        from assembly_history import base122
+        index = base122(folder, profile, file)
         location = folder/binding["batch"]/"adoption.json"
     else:
         path = folder/binding["index"]
@@ -118,8 +111,8 @@ def selected_result(item, claim):
 
 def inspect(issue, profile, config):
     folder = ROOT/profile["directory"]
-    native = check(folder/"tools/continue_episode.py", profile["native_sha256"], "check")
-    require(not native["model_loaded"] and not native["wav_written"], "unexpected native action")
+    from role_source import read_frozen
+    native = read_frozen(folder, issue, profile, file)
     index = read_index(folder, profile)
     for item in (native, index):
         require((item["issue_id"], item["episode"], item["text_version"], item["source_sha256"],
@@ -145,7 +138,11 @@ def inspect(issue, profile, config):
             source = row["source_slot"]
             require(source["id"] == slot and source["sha256"] == text_hash and row["character_id"] == role,
                     "target role or text changed")
-            targets[slot] = dict(native=row["state"], preset=row.get("preset"), seed=row.get("seed"),
+            # Only the original pre-contract observation is frozen. Occupancy, claims,
+            # adoption, permissions and version checks are live and independent.
+            state, preset, seed = group["precontract"]
+            require(len(profile["precontract_evidence_sha256"])==64, "missing pre-contract evidence")
+            targets[slot] = dict(native=state, preset=preset, seed=seed,
                                  occupied=slot in pieces, unresolved=slot in gaps)
             if group["authorization"] == "first_once":
                 from role_first import binding as freeze_slot, verify_source

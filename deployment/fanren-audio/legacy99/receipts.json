@@ -1,0 +1,126 @@
+{
+  "clou99-0904/020-reuse-dylan-r2/T020_000_015": {
+    "exit": 0,
+    "metadata": "e459fa4ad6e6c0710ee2d7871253e06b2704e50b67c955e92e76d11c7deb1d7b",
+    "request": "f8563fc2c65ef107a76dfb0d24fb9207a11526a4406d102bb537639190a1c587",
+    "terminal": "7766b0e9e6e69b60bc03f73280e7d37520f8aa24aef9a1bdb91cdb6324f816cc",
+    "wav": "bfaed1edb84c2bbd50bc0534b94b34918cce276f2e5ead08b388eb87af27cbb5"
+  },
+  "clou99-0904/020-reuse-dylan-r2/T020_015_030": {
+    "exit": 0,
+    "metadata": "3a961021d415ab9cd1ed3d689ba0916380199fa8770272c9181f471190a3fc9d",
+    "request": "c8f7c901f1a8ed74075a3598c02be4ca83981cd070cd6ec57ac4fd99323d450a",
+    "terminal": "80cb846c477493716f6dca1eb19be3ad6b05863331c4db2e2b70e059847324b3",
+    "wav": "f067058eaf8a4b05afe80a2f68b5b725048513c4ddad431fe4c0763aae44a258"
+  },
+  "clou99-0904/020-reuse-dylan-r2/T020_030_045": {
+    "exit": 0,
+    "metadata": "c6e00c38265396f0a9490e5d3bf243fb6dbcb7b7d0b0d8ae8476ade88b21a43b",
+    "request": "859d728c632e514e7e5ffa427547bfa59b935508ec1bd4d3f3ac3ed9ceac314d",
+    "terminal": "fc2bef312ba32edd6b40a23b2c26e3d81724e693dcec738f30cdaef93e7add28",
+    "wav": "a4d250dff541b8b531588d97a03e49187448c5c3a446a4fabeace3ea76261f40"
+  },
+  "clou99-0904/020-serial-r2-01/T020_000_015": {
+    "exit": 0,
+    "metadata": "f0a62a7ef7daf11b5935a680eaa7bbed0da92bef7337039d3f09ff28428529d2",
+    "request": "5bc0d1fbc59450ec445db090e898be9d0407d59a084b583633af47e34b0f8bd5",
+    "terminal": "6508a76576951acb2d5428d454d2032571de80eeec40c37cbffcf8cbfffd8d3b",
+    "wav": "5033ad80f4cfff1987add9ac89cb6ee4d37e945c96ee0968156dadf7fa8af824"
+  },
+  "clou99-0904/020-serial-r2-01/T020_015_030": {
+    "exit": 0,
+    "metadata": "f007fd5c5b536119ad6755641b5659e392c9cd9a10906a81f9d712b70d533434",
+    "request": "938753337325b442581c9eb4335422e9c0f3bbcf92aee6598d11cfbfd5c192c1",
+    "terminal": "4953180be7b79531a1636974fc9ebc34f2d4e172b49f2837c59ec7e2c7dce476",
+    "wav": "825ad4870f67a4a6b68296354af2bc822d73f321b6f180aa5b9b28ba377e5e16"
+  },
+  "clou99-0904/020-serial-r2-01/T020_030_045": {
+    "exit": 0,
+    "metadata": "e0cda7c4c1b8ac1f10b6c5e921173f000b01ca6ec39091edbb677585124ebdba",
+    "request": "53acbd929a51cac3054c6a4bbbf1a44aa413d720312b9c2f5d0ca04078e0d377",
+    "terminal": "52d170fa21789bbd150a617936d4c0edcf842f97917510c45071b2961204c167",
+    "wav": "27abfa6fa5e2d2416afaf0720f5d1ac14f991a257c657c078edd9d7ee6eeccc4"
+  },
+  "clou99-0904/020-uncle-fu-r2-01/T020_000_015": {
+    "exit": 0,
+    "metadata": "1780dbe5c1518a34b12cb5833396b07189bff09af341afef8a260fdb8212e304",
+    "request": "313d55f88c27ff164eb752e523273e111d54a4941bc80fec983db0f3862907f1",
+    "terminal": "51fb72f6b6525e6628410fbd1c164dd3d9bcb5a509ee0509d999f66cbc52d7f3",
+    "wav": "ee54db56123e287e9a88057d93bbece51430130ac12e419e2ebef853158cdeab"
+  },
+  "clou99-0904/020-uncle-fu-r2-01/T020_015_030": {
+    "exit": 0,
+    "metadata": "010d1bc8e2fe34ed15940ba933f3905072f76e3d21d0a5c30ba8ba2a0acc0b02",
+    "request": "e0c0f6b8419527016952b3ff5fc4d16ab10693752ebd6db64f8210b2264f1cf7",
+    "terminal": "e4a43ae394ed60d42a9bfb70546b7158161e8781ddd76bf10ad79610fbda62f0",
+    "wav": "9babd9cc89a07dbf9b0fe20a15dd90e2c065f030761fe26f9a6dbfabc0c8ecc8"
+  },
+  "clou99-0904/020-uncle-fu-r2-01/T020_030_045": {
+    "exit": 0,
+    "metadata": "1dca86b4889e6d8c88e0ed1eca0eb592de9e6b685f64334fcdec143ee8d17229",
+    "request": "f2a2cd43d7a5fc35aba9f55dafe9c46ef2dbdf7604687864ec862f891083ecd4",
+    "terminal": "e6768501b15ff3650c1d719b856567df9b9c44a1c1b13d4cd978a5a5b06276a8",
+    "wav": "486131ab44fe800cf25f430f558ff7f61ff9a8a9852651a881b2f5d5c8757729"
+  },
+  "clou99-0904/024-026-dylan-r2/T024_000_018": {
+    "exit": 0,
+    "metadata": "6744e290316d8dfe42971cacfacddae6537eca62c706638ce5650c774ffaac19",
+    "request": "5f0967b883c3106dfb0adb4097996a14a9acff2d4c24098de022f36ed4b59d59",
+    "terminal": "7aec06bb84692f57582d0a768c9da5b35235d4e1dc96de9e11eece64126f2e93",
+    "wav": "bd1459f7941e58a45dec2309cce649e148352cb144f5281dffa36bb771eee64a"
+  },
+  "clou99-0904/024-026-dylan-r2/T026_000_025": {
+    "exit": 0,
+    "metadata": "ea0ca58ed926242c7a2e3875205666986800b75ae177bbaa1ba8932bbce70a89",
+    "request": "61276ccbd4c8bfdcb2769cf9e1bad788d0d98bf3088be1a62868d648729d1a8d",
+    "terminal": "57b7136d80c556040d13e9465818b2b0e43b2861ba1f7123ad199c5f081b6b5a",
+    "wav": "f9e7f4a00bb9db046e1b02b2503afd70a50589a03770fab53d63c8a1a32cdc20"
+  },
+  "clou99-0904/024-026-dylan-r2/T026_025_037": {
+    "exit": 0,
+    "metadata": "a4865631918068c376cb5f19ee677fab79189797b7e614feefd27c484ce695db",
+    "request": "b0ba425e967ce986438cdaec1c025af2edbad89991480d59bf811a290598fd49",
+    "terminal": "bc07b8b9142faf38ae9b923fbed68587e42f333262d8dfe401ef74d667b5f239",
+    "wav": "b9393bcceb183f5a368594cd93aca1ebfaf7bba6cab4fa9ba6d85e6972d57132"
+  },
+  "clou99-0904/024-026-dylan-r2/T026_037_066": {
+    "exit": 0,
+    "metadata": "98ba0c2fc1b495c8181f31d711fdb5d283fbe8fa770b45780bb47996fab8616a",
+    "request": "d3d0f90fe2dd444d89e3dbfafb218203c23f42ec56b2446db46e00605b2c950c",
+    "terminal": "12d3692e4fa6c7f0040e35da302b7ef2f654300f75b158c39f99fcbaff5d8271",
+    "wav": "a5f9a83b1d0f1611221299d5fe196ae747a5627fe07f2cf99d0b410a31e79955"
+  },
+  "clou99-0904/casting-proposals-r2/T004_000_027": {
+    "exit": 0,
+    "metadata": "2e2c77be3b17c94f83792640d3a63e3658500ff79a189a176302709c1da1f678",
+    "request": "f0f8f2617b4c77b78af77040e28e80fb5d74b75c8925a5e7d6fc21c23e9c64c3",
+    "terminal": "b97e83d48100306e508ffc4771d230fbf318423c010abce76d34fa4ad5aa5691",
+    "wav": "85a20614fded9df149e5519e640e47710265638266fce377097cf479410fd960"
+  },
+  "clou99-0904/casting-proposals-r2/T014_000_068": {
+    "exit": 0,
+    "metadata": "0db5fe77bd8fb617047156bd6fad890430ed93fa89beb5d4935c19a25979af54",
+    "request": "d97be002b8137e3d2afc605839e2ff595b0fa3254b722edd5d4b0559c532358d",
+    "terminal": "c0db825fe0e8b931b5be712592e6e4f13de84a614c0b9cc076e749bd953ca63f",
+    "wav": "be31fbc8c1e8e232b666dc1e06e4bd21e66e7edb984e53accbb934fc04b509d9"
+  },
+  "clou99-0904/casting-proposals-r2/T020_000_045": {
+    "exit": 0,
+    "metadata": "b0cd8b9263b45a5dbb6f2a5afeafd19bb8bb8f0acca23b9a09bcefc2c261d180",
+    "request": "67cbc16a5d680fdc674b27dcfbe444414fa51cf639f9aee69efb1c0c78eec0de",
+    "terminal": "163d3c85b789c99f106b3e2f53db14ca50de8bac86aaa07de13801e50f8e1420",
+    "wav": "5cd1338df5fd1b12d791de0341f2c854259e13f868a2c85047aaf3d8650efb55"
+  },
+  "clou99-0904/dialogue-continuation-r2/T016_000_051": {
+    "exit": 0,
+    "metadata": "76e28081149119f45c78a703128a7db16b9b37963180ae50c3115058005a9eef",
+    "request": "0d84eb8527fb058bdfac33d46566c5d93dd5ffd156b14d00e6b66617d53c5029",
+    "terminal": "76913f29966dac71c059cd9fa65dfe610f662e9dbf885831a03a60755ccdf6f1",
+    "wav": "94c5e167fd11dca91ca0a4a43c74e676f6a5937952453e5b27c3c6d6b0576611"
+  },
+  "clou99-0904/dialogue-continuation-r2/T020_000_045": {
+    "exit": 1,
+    "request": "3a6497b2c4159f8ff83248183dca348ef96c04c6d26d451c980d8127e9b8fc73",
+    "terminal": "fd6fe85836c0272fb87ca6b8301b889d3900a36b6a470d7503cf7a65e377c9ae"
+  }
+}

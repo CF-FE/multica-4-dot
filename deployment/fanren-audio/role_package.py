@@ -10,14 +10,14 @@ from uuid import UUID
 HERE = Path(__file__).resolve().parent
 REMOTE = "D:/fanren-workspace/audio-speed-runtime/role-readers"
 FILES = ("role_reader.py", "role_scopes.json", "audio_pace.py", "role_first.py", "role_cast.py", "win_role.py",
-         "selection_plan.py", "win_assembly.py", "audio_integrity.py", "audio_pace_policy.py")
+         "selection_plan.py", "win_assembly.py", "role_source.py", "managed_voice.py", "assembly_history.py", "audio_integrity.py", "audio_pace_policy.py")
 
 
 def sources():
     pace = HERE/"pace/audio_pace.py"
     if not pace.exists() and HERE.name == "fanren-audio" and HERE.parent.name == "deployment":
         pace = HERE.parents[2]/"fanren-work/scripts/audio_pace.py"
-    paths = {"audio_pace.py":pace,"audio_pace_policy.py":pace.with_name("audio_pace_policy.py"),
+    paths = {"assembly_history.py": HERE/"assembly/assembly_history.py", "audio_pace.py":pace,"audio_pace_policy.py":pace.with_name("audio_pace_policy.py"),
              "audio_integrity.py":HERE.parent/"production_cycle/audio_integrity.py"}
     guard = Path.home()/".config/authorization-guard"
     files = {name: paths.get(name, HERE/name).read_bytes() for name in FILES}
