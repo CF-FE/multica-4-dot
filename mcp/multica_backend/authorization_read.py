@@ -54,6 +54,13 @@ def project(data, name, args):
                                     "status", "reason", "remaining")}
         if any(isinstance(v, (dict, list)) for v in event.values()):
             raise ValueError()
+        for k in ("authority", "source_revision", "logical_id", "source_id", "sync_at"):
+            value = row.get(k)
+            if value is not None and type(value) not in (str, int):
+                raise ValueError()
+            event[k] = value if value is not None else "UNKNOWN"
+        if event["authority"] not in ("multica", "decision_service", "UNKNOWN"):
+            raise ValueError()
         events.append(event)
     events.sort(key=lambda e: (instant(e["at"]), e["event_id"]), reverse=True)
     if len(events) > 500 or len({e["event_id"] for e in events}) != len(events):
@@ -66,6 +73,13 @@ def project(data, name, args):
     now = datetime.now(timezone.utc)
     result = dict(as_of=now.isoformat(), authorization="UNKNOWN", coverage_start=baseline["at"],
                   coverage="baseline + latest ticket states + registrations only; revocations and denials not listed")
+    result["applicability"] = {k: baseline[k] for k in (
+        "scope", "workspace_id", "project_id", "issue_id", "action", "level", "purpose"
+    )}
+    for key in ("authority", "source_revision", "logical_id", "source_id", "sync_at"):
+        if any(row[key] != baseline[key] for row in events):
+            raise ValueError()
+        result[key] = baseline[key]
     if args.get("action", baseline["action"]) != baseline["action"] and not name.startswith("list_"):
         raise PermissionError()
     if name == "get_authorization":

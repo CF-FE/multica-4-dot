@@ -58,6 +58,25 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(self.call("get_authorization_receipt", execution_id=str(uuid4()))["receipt"], "UNKNOWN")
         self.assertEqual(self.call("get_authorization_receipt", execution_id=self.eid)["receipt"]["status"], "registered")
 
+    def test_authority_projection(self):
+        old = self.call()
+        self.assertEqual(old["sync_at"], "UNKNOWN")
+        for key in ("authority", "logical_id", "source_revision", "source_id", "sync_at"):
+            self.assertEqual(old[key], "UNKNOWN")
+            self.assertEqual(old["items"][0][key], "UNKNOWN")
+        for row in self.fetch.return_value["events"]:
+            row.update(authority="multica", source_revision=None)
+        self.assertEqual(self.call()["source_revision"], "UNKNOWN")
+        for row in self.fetch.return_value["events"]:
+            row.update(authority="decision_service", logical_id="logical", source_id="source", source_revision=2)
+        current = self.call("get_authorization")
+        self.assertEqual(current["source_revision"], 2)
+        self.assertEqual(current["baseline"]["authority"], "decision_service")
+        self.assertEqual(current["applicability"]["scope"], ar.SCOPE)
+        self.assertNotEqual(current["as_of"], current["sync_at"])
+        self.fetch.return_value["events"][0]["source_id"] = {"token": "secret"}
+        self.assertIn("error", self.call())
+
     def test_filter_page(self):
         first = self.call(limit=1)
         self.assertFalse(first["complete"])
