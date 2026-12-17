@@ -218,7 +218,14 @@ async function refresh(){
    const payload=await response.json();
    if(active===controller)show(payload);
  }catch(error){
-   if(active===controller)clear([401,403].includes(error)?'访问权限不足，请核对 Multica 登录身份和项目权限。':'加载失败，无法确认当前记录。请稍后刷新。');
+   if(active!==controller)return;
+   const denied=[401,403].includes(error);
+   clear(denied?'访问权限不足，请核对 Multica 登录身份和项目权限。':'加载失败，无法确认当前记录。请稍后刷新。');
+   if(denied){
+     const login=node('a','打开 Multica 登录后返回刷新');
+     login.href='http://10.207.56.3:3000/';login.target='_blank';login.rel='noopener noreferrer';
+     $('empty').append(' ',login);
+   }
  }finally{
    clearTimeout(timer);
    if(controller===active){$('refresh').disabled=false;timeoutId=setTimeout(refresh,60000)}

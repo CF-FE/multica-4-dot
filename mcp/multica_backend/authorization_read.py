@@ -22,7 +22,7 @@ DESCRIPTIONS = {
 
 def fetch(instance):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.load_verify_locations("/etc/multica-backend/guard.pem")
+    context.load_verify_locations("/opt/multica-backend/guard.pem")
     with closing(HTTPSConnection("10.207.56.3", 18443, timeout=10, context=context)) as conn:
         conn.request("POST", "/v1/authorization/read", json.dumps({"viewer": VIEWER, "scopes": [SCOPE]}),
                      {"Authorization": "Bearer " + instance.token, "Content-Type": "application/json"})

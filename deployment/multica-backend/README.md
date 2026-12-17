@@ -385,7 +385,7 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 
 ### Authorization Guard 只读接入
 
-腾讯先部署授权服务，代码目录含 `read_api.py` 和 `board.sql`。执行 `board_access.sql` 后执行 `read_api.sql`。将腾讯 `/etc/multica-guard/cert.pem` 的**公开证书**经已验证 SSH 通道安装到 Vultr `/etc/multica-backend/guard.pem`，属主 root、模式 0644，核两端 SHA-256 一致。切勿复制私钥。私网 10.207.56.3:18443 必须可达。换证时重新核对，证书不符时暂停查询。
+腾讯先部署授权服务，代码目录含 `read_api.py` 和 `board.sql`。执行 `board_access.sql` 后执行 `read_api.sql`。将腾讯 `/etc/multica-guard/cert.pem` 的**公开证书**经已验证 SSH 通道安装到 Vultr `/opt/multica-backend/guard.pem`，属主 root、模式 0644，核两端 SHA-256 一致。切勿复制私钥。私网 10.207.56.3:18443 必须可达。换证时重新核对，证书不符时暂停查询。
 
 按原发行流程部署，原 OAuth 单主体、实例 PAT 和 enabled_writes 不变。六项只读工具均需 instance_id=tencent、workspace_id 和 project_id。仅启用凡人 CLOU-121，网关每次重读原生卡和身份，腾讯再次验证连接身份及原生可见性后以只读角色取同一看板投影。禁用时撤下 Vultr 证书并回退网关，撤销读取角色成员资格，保留审计与执行数据。
 

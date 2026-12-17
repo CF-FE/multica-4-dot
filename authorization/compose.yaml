@@ -22,6 +22,29 @@ services:
       - /etc/multica-guard:/run/guard:ro
     ports: ["10.207.56.3:18443:8443"]
     networks: [native]
+  board:
+    image: multica-run-reader:pg17
+    entrypoint: ["/usr/bin/python3", "-IB", "/code/cloud_board.py"]
+    command: []
+    init: true
+    restart: unless-stopped
+    user: "65531:65531"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 20
+    mem_limit: 80m
+    environment:
+      PGHOST: postgres
+      PGDATABASE: multica
+      PGUSER: release_guard_web
+      PGPASSFILE: /run/board/pgpass
+      PGCONNECT_TIMEOUT: "3"
+    volumes:
+      - ./board-code:/code:ro
+      - /etc/multica-board:/run/board:ro
+    ports: ["10.207.56.3:18741:18741"]
+    networks: [native]
 networks:
   native:
     external: true

@@ -35,7 +35,7 @@ if [[ $(shadow -c "select to_regnamespace('release_guard') is not null") == f ]]
 else
   # The original dump has role grants. Replay with roles and ACLs in a second shadow DB.
   docker exec "$db" createdb -U multica verified
-  docker exec "$db" psql -Xq -v ON_ERROR_STOP=1 -U multica -c 'CREATE ROLE release_guard_owner NOLOGIN NOINHERIT; CREATE ROLE release_guard_reader NOLOGIN NOINHERIT; CREATE ROLE release_guard_board NOLOGIN; CREATE ROLE multica_report_reader NOLOGIN; CREATE ROLE multica_report_view_owner NOLOGIN;'
+  docker exec "$db" psql -Xq -v ON_ERROR_STOP=1 -U multica -c 'CREATE ROLE release_guard_owner NOLOGIN NOINHERIT; CREATE ROLE release_guard_reader NOLOGIN NOINHERIT; CREATE ROLE release_guard_board NOLOGIN; CREATE ROLE release_guard_web NOLOGIN; CREATE ROLE multica_report_reader NOLOGIN; CREATE ROLE multica_report_view_owner NOLOGIN;'
   docker exec -i "$db" pg_restore --exit-on-error -U multica -d verified < "$stage/source.dump"
   docker exec "$db" psql -U multica -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE multica RENAME TO shadow_original'
   docker exec "$db" psql -U multica -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE verified RENAME TO multica'

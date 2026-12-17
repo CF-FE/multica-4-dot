@@ -128,7 +128,7 @@ bash -n provision.sh
 
 - 部署根目录为 `/opt/multica-guard`，容器将发布目录的 `./code` 挂载到 `/code`。先按挂载布局准备代码、绑定与策略，不能直接把源码目录当成已装配发布包。
 - 核对镜像摘要、网络、证书、访问范围及数据库备份。私钥和数据库凭据保留在受控宿主的 `/etc/multica-guard`。客户端只分发经核对的公开证书。
-- 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /etc/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板以登录用户运行 python3 -IB install_board.py，先核脚本支持的宿主和现有安装。
+- 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board/README.md)。
 - 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。仅管理员可根据独审档案录入当前版本的证明。不得根据 challenge 自动生成。数据库信任受控运维岗，没有独立验证档案内容。暂停或恢复后重新核验。
 - 安装后核对实际生效的绑定、触发器、数据库权限及授权服务可达性。用获准身份只读验证。隔离试验与真实业务放行分别留证。
 
@@ -150,7 +150,7 @@ python3 -IB compatibility.py --live /opt/multica --installed
 
 ## 只读看板
 
-在已配置的 mac-work 使用 [本机看板](http://127.0.0.1:18741/)。由本机登录用户运行 [board_server.py](board_server.py)，依赖 Multica CLI 当前获准账号与腾讯 SSH 通道。每次加载核对登录主体、项目和原卡，按 [只读投影](board.sql) 查询，不能代替云端身份。以页面最近刷新时间为准，权限变化或加载失败时停止使用旧数据。
+腾讯只读看板 https://10.207.56.3:18741/ 仅在 EasyTier 内网使用，核对证书后在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。[登录与部署说明](board/README.md)。页面和云端共用 board.sql，分别核身份与可见范围。以页面最近刷新时间为准，权限变化或加载失败时停止使用旧数据。
 
 默认按工作区与项目 ID 分组，组间和组内最新优先。组合筛选项目、任务、等级、动作、状态、日期和执行号，重置后恢复已取数据。最多显示最近 500 条，发生截断时筛选与计数仅覆盖本次取回部分。涵盖基线、票据状态和登记回执。基线 active 仅表示覆盖状态。未持久化的临时拒绝、原生 L0/L1 及未接入动作不能由空结果推定结论。看板不提供批准、签发、消费、撤销或重试。
 

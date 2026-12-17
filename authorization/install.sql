@@ -209,6 +209,12 @@ BEGIN
     OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
  SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
  decision:=cfg->>'decision_id';
+ -- Serialize an operations correction against this exact proof. A conflicting writer wins.
+ IF (cfg->'references') ? 'clearance' THEN
+   PERFORM FROM release_guard.attestation t JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
+     WHERE t.scope=binding AND t.refs=ids FOR SHARE OF t NOWAIT;
+   IF NOT FOUND THEN RETURN NULL; END IF;
+ END IF;
  -- Lock native identity and evidence rows, then recompute against the latest committed state.
  PERFORM FROM public.task_token t JOIN public.agent_task_queue q ON q.id=t.task_id
  JOIN public.agent a ON a.id=q.agent_id JOIN public.issue i ON i.id=q.issue_id
@@ -257,7 +263,7 @@ BEGIN
    INSERT INTO release_guard.execution(execution,scope,decision_id,action,purpose,candidate,actor,evidence,version,committed_at)
    VALUES (execution_id,binding,decision,cfg->>'action',cfg->>'purpose',cfg->>'candidate',fresh->'actor',
     jsonb_build_object('references',ids,'policy',cfg->>'policy','epoch',generation,'snapshot',stamp,
-       'changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
+       'attestation',fresh->'attestation','changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
        'notes',(SELECT jsonb_agg(jsonb_build_array(n->'id',n->'revision',n->'source_task_id',
          encode(sha256(convert_to(n->>'content','UTF8')),'hex')) ORDER BY n->>'id')
         FROM jsonb_array_elements(fresh->'notes') n)),version_sha,clock_timestamp());

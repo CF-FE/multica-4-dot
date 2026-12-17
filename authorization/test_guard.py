@@ -355,6 +355,17 @@ class Integration(unittest.TestCase):
             execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
             self.assertFalse(client.verify(expired, a.authorize(expired, TOKEN)))
             old = prepare(req, TOKEN)
+            # Hold a concurrent uncommitted proof withdrawal. No consumption under stale evidence.
+            with subprocess.Popen(["docker","exec","-i","clou170-pgcheck-61217","psql","-XqAtw","-U","multica","-d","synthetic","-v","ON_ERROR_STOP=1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
+                writer.stdin.write(b"BEGIN; DELETE FROM release_guard.attestation; SELECT 1;\n")
+                writer.stdin.flush()
+                self.assertEqual(writer.stdout.readline(), b"1\n")
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    a.authorize(old, TOKEN)
+                self.assertIn(b"could not obtain lock", error.exception.stderr)
+                writer.communicate(b"ROLLBACK;\n",timeout=10)
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "0")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.attestation"), "1")
             execute(
                 "UPDATE comment SET content='new' WHERE content='ordinary'; UPDATE comment SET content='ordinary' WHERE content='new';"
             )
