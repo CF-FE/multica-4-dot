@@ -120,4 +120,12 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 | 自部署 cloud-work | 按原 ID 及基准修订更新。workspace-coordination 1.28.8 r77、multica-backend 0.16.15 r54、authorization-guard 1.0.8 r9。正文与仓库一致，15 个附件不变。逐个核对 19 个智能体，三项启用挂载分别为 16、9、3，前后一致 |
 | [Multica Backend Cloud 1.0.15](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) | 原私有插件发行 `splugrel_6b23ae4718e4819184a8f162ab9fae71`。读回两份清单、原 App 绑定、主 Skill 及两份参考共六个文件，与预期一致 |
 
-**Todo**　云端 Dot 下次新会话实读随包主文件及 `references/reconciliation.md`，核对“缺回程只补回程”、登记与实际交付的区别，再用原连接沿已有任务只读核验。安装发行号仍为 UNKNOWN。项目负责人在下一次自然 Run 核实原岗加载与原号接续，不为验收重复派工。
+#### 1.0.15 验收跟踪
+
+2026-12-17 17:48（北京时间），维护端复查发行 ID 未变。两个清单和原 App 绑定符合发布预期，三个随包文件与 `2819a17` 逐字一致。[CLOU-121 维护端补验](../authorization/docs/acceptance.md#长期治理原则只读补验)只证明该连接当时的诊断结果。尚未收到 1.0.15 目标会话原始回执，前一版回执不跨版计入。
+
+| 验收项 | 结论与补证方式 |
+| --- | --- |
+| 云端 Dot 新会话加载 | **Todo** · 实读随包 `SKILL.md` 和 `references/reconciliation.md`，核对“缺回程只补回程”、登记与业务交付的区别。实装发行号 **UNKNOWN**，另核安装元数据 |
+| 原连接与业务判断 | **Todo** · 云端 Dot 用原连接核原卡、完整线程、Run、Wakeup 和 Guard 回执。区分见证、受托审批与执行，确认缺证交经办补、独审交负责人协调、已有承接不重派 |
+| 自然执行 | **Todo** · 云端 Dot 分别核[工作和休息巡查](../docs/g8-project-patrol-prompt.md)的实际正文及自然轮次。项目负责人沿下一次自然 Run 查岗位加载与原号接续。不为验收另派工 |
