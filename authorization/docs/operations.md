@@ -84,3 +84,5 @@ fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备
 - Win 原生任务最初在生产目录遇到读取拒绝。将固定摘要的 check_win_identity.py、guard_writer.py、cert.pem 和 endpoint.json 安装在 D:/fanren-workspace/native-check-172。仅给实际宿主身份该独立目录的读取和执行权限。无生产密钥、任务身份文件或实时桥配置。原生 Run 内执行 `python -IB D:/fanren-workspace/native-check-172/check_win_identity.py --identity-only`。不把令牌传给其他宿主，不从 SSH 代验原生 Run。业务桥的版本、历史写者和许可仍需原岗位单独验证。
 - 初测 TCP 超时。切换后 Win 原生地址完成 TLS 1.3 及端点证书校验，Win、Mac、Vultr 使用无效身份均返回 403。以闭环结果核服务与原工作区任务，不从网络通畅推定授权。
 - 回退时先核在途，逐端移除本次两项，保留后续无关变更。仅当当前配置相对备份只差这两项时可复用原备份。腾讯为 /var/backups/easytier-pre-clou172.toml，Win 为 %ProgramData%/HerdrNetwork/guard172-backup/pre-clou172.toml。重载后核两端连接、Mac 和 Vultr 既有访问及 Win 拒绝。停用诊断包不影响语音桥。
+
+2026-12-17 晚间腾讯更新 snapshot、bind 和证据规则前已核备份目录 /var/backups/guard-quality.s8QkDHqB 的数据库归档目录与服务代码。Mac 原策略位于私有配置备份 guard-review-V4qfneT8。回退先停受影响执行，保留用途次数阻断、当前用量与撤销记录，核清在途后恢复已验组件并轮换 epoch、challenge，复验连续性和旧票拒绝，禁止直接恢复旧库上线。

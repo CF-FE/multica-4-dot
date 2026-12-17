@@ -133,3 +133,9 @@ Win 旧版 db115b61 与仓库基线逐字节相符，原岗空闲时用 File.Rep
 质量队长的 [原触发](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28392-000a-7d2c-bf30-ccd1c7b51d69)首次运行时，生产根目录属管理员组，DSH 无法准备工具目录。使用已有 review-workspace.cjs（29339854），按 workspace、agent、issue、trigger_comment 和原目录精确匹配，在用户私有的 MulticaReview 下建立独立空目录。原配置保留，仅在质量队长对应的 stdio 启动条件调用同一匹配器。未变更生产根目录所有权、ACL、模型或全盘权限。
 
 原触发 fresh Run 01a28399-0d6c-76eb-a6d9-2c653f35ca65 已能查原卡和岗位，实际写入独立目录并[具名回程](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839a-a36f-7da7-9fbc-df43121dd516)。此项只验工作目录，质量队长未直接听辨。回退前先核空闲及后续版本，原启动器和配置备份在宿主 integrations/dsh/backups/clou121-lead-01a28392。若另有变更，只移除本次单条路由和启动条件。
+
+## 2026-12-17 通用切换验收
+
+脚本 deee7d52、启动器 b328e203。旧精确路由与音频专用路由已退出，宿主私有备份 native-20261217190843。运行初期 work_dir 尚未回填，核当前 daemon 所属资源、实际 cwd 与 execute.cwd。原先嵌套临时根会被 Windows 沙箱拒绝，改用各 Run 独立的同级根。生产根仍属 Administrators，未改 ACL。九组隔离用例通过，包括非项目负责人、错绑、原地制作、跨项目、并发及重启。
+
+[CLOU-173 审核中](http://10.207.56.3:3000/cloud-work/issues/CLOU-173#comment-01a283bc-9dca-7458-a8ce-9adedd16103e) Run 01a283bb-1c3b-713a-aacb-4fe91f3589a4 与[进行中](http://10.207.56.3:3000/cloud-work/issues/CLOU-173#comment-01a283be-63ef-747e-bbd7-59df92200ce4) Run 01a283bd-af69-7a6f-b7c3-e7fadd08367d 均核实不同工作根、独立 TEMP/TMP、两处随机文件写读与清理、原卡回程。后者读回原卡，向 /tmp 重定向被拒。仅测试文件已清理，不保证 DSH 的非空缓存被删除。不同项目及普通生产写入未做实机操作。

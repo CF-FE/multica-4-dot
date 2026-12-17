@@ -407,3 +407,5 @@ Vultr 从 `0.1.0-guard-fed653960bab` 切到 `0.1.0-guard-41e398570a47`。独立�
 2026-12-17 部署 138004c。腾讯先备份 code/read_api.py 至 /var/backups/guard-read.fhlvMpWj，应用 authorization/delegation_read.sql，更新读取代码后只重启 Guard。Vultr 从 0.1.0-guard-41e398570a47 切换到 0.1.0-guard-138004c22a40。备份 /var/backups/multica-backend.21rSq4OQ。174 项测试和本机、公网认证发现通过。没有增加工具或修改入参。
 
 沿原连接查询 CLOU-121 获得 delegation.state=none，错项目 scope_unavailable。必要时先回退 MCP 指针，核原服务与认证，再恢复腾讯只读模块。旧版无 delegation 时记未采集，不清空授权事实、票据或执行记录。契约见[委托读取](../../authorization/docs/delegation.md#原连接读回)。
+
+2026-12-17 晚间 e21f188。177 项测试通过。Vultr 发布 0.1.0-guard-e21f188a3199，核安装包和实际模块，内外认证发现通过。原连接读回策略。输入或范围拒绝沿工具错误，运行故障读 ok=false、read_status=unavailable、authorization=UNKNOWN 和 diagnostic 的 code、stage、trace_id、retryable，按追踪号核对超时、上游不可用、响应格式、配置及内部异常。禁止记录凭据或将未知当成空集。回退按本手册恢复 0.1.0-guard-138004c22a40，备份 /var/backups/multica-backend.X7v4R3p6。
