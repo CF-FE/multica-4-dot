@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.5"
+  version: "0.16.6"
 ---
 
 # Multica 后端接入
@@ -12,6 +12,8 @@ metadata:
 仅在任务涉及 Multica Docs 检索、建库、归档或维护时读取[知识库指南](references/knowledge-base.md)。需要 CLI 命令或处置编辑冲突时再读操作参考，盘点多来源资料时再读迁移参考。普通 Issue、Run 和运行时任务沿下文办理。
 
 ## 实例接入与任务操作
+
+win-work DSH 新会话运行标准库 Python 临时目录任务，先核[受管解释器与原岗探针](references/access.md#win-work-dsh-临时目录)。使用原脚本，保留 workspace-write、私有工作树和隔离参数。
 
 云端 `read_issue_thread` 随连接的原生读取范围生效。核实例、工作区、项目、Issue 和原评论 UUID。读取失败先核连接身份、项目可见性、卡片归属与分页，必要时用获准的 CLI 账号分开补证。不要为排查读取把项目加到 `audit_thread_projects`，该项控制普通定向回复，实例已启用写动作时加项可能放开回复。
 

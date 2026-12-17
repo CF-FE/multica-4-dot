@@ -29,6 +29,19 @@ multica --profile pilot --workspace-id "$WS_ID" runtime list --output json
 - 在 Run 内用 `"$MULTICA_CLI_PATH" ...`（POSIX / Git Bash）或 `& "$env:MULTICA_CLI_PATH" ...`（PowerShell），沿用已注入的 server、workspace 和 Run 身份，不另登 PAT profile。目标权限不足时，以实际拒绝说明交给获授权的操作者办理，保留最小回执。[Daemon 注入的运行指引](https://github.com/multica-ai/multica/blob/v0.14.0/server/internal/daemon/execenv/runtime_config_sections.go#L43-L58)
 - 经授权单独接入自托管实例时，先确认 API origin 和前端 origin。可在指定 profile 设置 `config set server_url` / `app_url`，交互执行 `multica --profile pilot login --token` 并在终端输入令牌。`setup self-host` 会配置地址、登录并启动 Daemon。其本机缺省为 API 8080、Web 3000，外部机器应使用已核准的实际地址。登录动作可启动或更新本机运行连接，先区分只读核验与新增接入。
 
+## win-work DSH 临时目录
+
+在 win-work DSH 的 PowerShell 用 `$env:MULTICA_DSH_PYTHON` 或 `$env:USERPROFILE\.multica\integrations\dsh\python-tempfile-v1\Scripts\python.exe` 定位专用解释器。先查 `sys.executable`，勿假设系统 `py` 或既有业务 venv 已适配。无特定依赖的任务直接用该入口运行原脚本。任务锁定其他解释器或依赖时保留约束，先向原维护人核兼容性。
+
+```powershell
+$root = Join-Path $env:USERPROFILE '.multica\integrations\dsh\python-tempfile-v1'
+$exe = Join-Path $root 'Scripts\python.exe'
+& $exe -IB -X utf8 (Join-Path $root 'probe.py')
+if ($LASTEXITCODE -ne 0) { throw 'DSH tempfile probe failed' }
+```
+
+探针限原岗获准私有可写工作树，核当前目录与会话临时目录的子目录、读写、清理。首次接入、升级或排障时执行，同版已验可复用。探针通过后用同一解释器直接跑原驱动，保留输入摘要、退出码、测试分组、跳过数和残留检查。`-S` 会跳过适配。遇到拒绝，区分目录创建、子目录、读写、清理和控制台报错；记录 Run、实际解释器与首个失败点，禁止关闭沙箱、扩大 ACL 或用宿主成功代替原岗回执。
+
 ## Daemon 重启与原卡验证
 
 - 重启前用 `daemon status --output json` 核对目标 profile、Daemon ID、进程版本以及 `active_task_count`、`running_task_count`、`resource_wait_task_count`。按 Daemon ID 核对服务端运行时的在途 Run，覆盖关联工作区。等待目录的 Run 仍属在途。计数字段缺失时按服务端记录或本机日志补证。把最后一次空闲检查放在获准的 `daemon restart` 前。
