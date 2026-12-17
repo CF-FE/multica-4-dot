@@ -119,7 +119,11 @@ Vultr MCP 0.1.0-guard-292e51dab622 的本机和公网挑战、发现和 PKCE 检
 
 [服务端及刷新后的工具目录](../../deployment/multica-backend/README.md#动态授权实例查询)已核实动态说明。CLOU-121 的列表与详情同号匹配，旧示例问题在新目录复验通过。历史回执保留当时原号。新会话 Skill 加载另见[插件验收](../../plugin/README.md#1016-减负与动态查询)。
 
-两条巡查的[固定版本文案已修正并读回](../../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)。本次仅验证配置，未授予 G8 新权限，未验证 1.0.16 目标会话加载或更新后的自然运行。
+**云端 Dot 新会话补证**。目录发现 Guard 六项，五项调用成功。按凡人项目、CLOU-121 和 `representative.register` 调用 `list_authorizations`，唯一匹配、`complete=true`、`after=null`，原样传入 scope 调用 `get_authorization`。其余三项为 `check_authorization`、`list_authorization_policies`、`list_authorization_events`。
+
+- [原批准评论](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a278bd-bf16-77f3-b2f0-076000bea8b6)为 Multica 原生来源 r1，支持修复件采用与装配签认。L2、独立核验、路径 enforced、上限 1 和余 1 属于配置，不能从该评论推导代表轮用途和一次额度。诊断缺独立核源，须负责人重验。事件仅一条基线，接口不覆盖完整撤销与拒绝历史。
+- G8 实测仅有 `approval_read`、`approval_attest`，未见 `decide_delegation`。本轮未试写，前后可见 Run 均为 486，余量仍为 1。原经办补授权用途、次数和来源证据，负责人协调独审，不重问原样板意见。
+- **Todo**　无该绑定的真实执行号，未调 `get_authorization_receipt`。有效许可、真实写入时的强制验权与执行结果仍为 UNKNOWN。只在合法自然执行后按原号核回执，整集验收另核。两条巡查[配置已核](../../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)，自然运行另验。
 
 ## Todo
 
