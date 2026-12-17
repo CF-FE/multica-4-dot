@@ -104,18 +104,30 @@ def bindings(path):
         policy.route(cfg["action"], cfg)
         if "formal" in cfg:
             record = cfg["formal"]
-            require(cfg["adapter"] == "signed_qualification" and cfg["anchors"] == {}
+            require(cfg["adapter"] in ("signed_qualification", "external_effect") and cfg["anchors"] == {}
                     and set(record) == {"id","revision","sha"} and uuid(record["id"])
                     and type(record["revision"]) is int and record["revision"] > 0
                     and is_hash(record["sha"]) and uuid(cfg["approver"]) and uuid(cfg["reviewer"])
                     and cfg["valid_until"] is not None and cfg["approver"] != cfg["agent"]
-                    and cfg["issue"] != "01a22d2f-8464-7f12-a083-6c92e2bb12c9", "formal source")
+                    and record["id"] not in cfg["anchors"], "formal source")
         else:
-            require(cfg["adapter"] == "p023" and len([a for a in cfg["anchors"].values()
+            require(cfg["adapter"] == "business_qualification" and len([a for a in cfg["anchors"].values()
                     if a[0] == "member"]) == 1, "missing native source")
         require(all(c["decision_id"] != cfg["decision_id"] for c in result.values()), "duplicate grant")
+        if cfg["adapter"] == "external_effect":
+            check_effect(cfg)
         result[name] = cfg
     return result
+
+
+def check_effect(cfg):
+    ids = cfg["executions"]
+    ref = cfg["review_ref"]
+    require(cfg["independent"] is True and cfg["references"] == ["review"]
+            and isinstance(ids,list) and ids == sorted(set(ids)) and all(uuid(x) for x in ids)
+            and cfg["max_uses"] <= len(ids) and digest(encode(ids)) == cfg["candidate"]
+            and set(ref) == {"id","revision","sha"} and uuid(ref["id"]) and ref["revision"] == 1
+            and is_hash(ref["sha"]) and cfg["asset"] is None, "invalid effect binding")
 
 
 RULES = bindings(Path(__file__).with_name("bindings.json"))
@@ -133,9 +145,20 @@ def parse(req):
         return cfg, []
     require(uuid(req["execution"]), "execution")
     fields.add("execution")
+    if cfg["adapter"] == "external_effect":
+        check_effect(cfg)
+        require(req["execution"] in cfg["executions"], "wrong operation")
+        if mode == "report":
+            require(set(req) == fields, "report fields")
+            return cfg, []
+        if mode in ("consume","prepare"):
+            require(req["references"] == {"review":cfg["review_ref"]}, "wrong review")
     if mode == "receipt":
         require(set(req) == fields, "receipt fields")
         return cfg, []
+    if cfg["action"] == "sample.adopt":
+        require(is_hash(req.get("nonce")), "missing writer challenge")
+        fields.add("nonce")
     require(
         mode in ("prepare", "consume") and set(req) == fields | {"references", "version", "ticket"},
         "mode",

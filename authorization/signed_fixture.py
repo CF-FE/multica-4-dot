@@ -11,11 +11,11 @@ from test_guard import synthetic_rules, synthetic_rules_confirmation
 from evidence import authority as ds
 
 
-def statement():
-    cfg = synthetic_rules()[1]
+def statement(cfg=None, confirmation=None):
+    cfg = cfg or synthetic_rules()[1]
     doc = dict(logical_id=cfg["decision_id"], source_id=cfg["formal"]["id"],
                revision=1, state="active", payload={k:cfg[k] for k in ds.FIELDS})
-    doc["confirmation"]=synthetic_rules_confirmation()
+    doc["confirmation"]=confirmation or synthetic_rules_confirmation()
     with tempfile.TemporaryDirectory() as tmp:
         def openssl(*args):
             return subprocess.check_output(["openssl",*args], cwd=tmp)

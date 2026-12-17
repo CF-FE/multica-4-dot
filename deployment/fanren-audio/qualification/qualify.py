@@ -5,7 +5,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import client
+if (Path(__file__).resolve().parents[3]/"authorization").is_dir():
+    sys.path.append(str(Path(__file__).resolve().parents[3]/"authorization"))
+import guard_writer as client
 import p023_representative_policy as p
 
 
@@ -21,14 +23,12 @@ def main():
         parser.add_argument("--" + key, nargs=3, metavar=("UUID", "REV", "BODY_SHA256"))
     args = parser.parse_args()
     try:
-        if "MULTICA_TASK_ENV_FILE" in os.environ:
-            # Reuse the existing daemon overlay resolver. Never infer identity from a Run list.
-            if not Path(__file__).with_name("warm.py").is_file():
-                sys.path.append(str(Path(__file__).resolve().parents[1] / "deployment/fanren-audio"))
-            from warm import FIELDS, overlay_env
-            active = overlay_env(os.environ)
-            os.environ.update({key: active[key] for key in FIELDS})
-        req = dict(task=os.environ["MULTICA_TASK_ID"], scope="fanren.p023", mode="inspect")
+        actor, token, grants = client.resolve("representative.register")
+        cfg, = grants
+        p.require((actor["agent"],actor["project"],actor["workspace"],actor["issue"]) ==
+                  (p.OWNER,p.PROJECT,p.WORKSPACE,p.ISSUE) and cfg["candidate"] == p.BINDING["candidate_sha256"],
+                  "incorrect business scope")
+        req = dict(task=actor["task"], scope=cfg["id"], mode="inspect")
         if not args.inspect:
             p.require(p.uuid(args.execution), "stable execution UUID required")
             req.update(execution=args.execution, mode="receipt")
@@ -39,7 +39,7 @@ def main():
                 cid, revision, sha = getattr(args, key)
                 p.require(revision.isascii() and revision.isdigit(), "bad revision")
                 req["references"][key] = dict(id=cid, revision=int(revision), sha=sha)
-            ok, prepared = client.invoke(req)
+            ok, prepared = client.invoke(req, cfg, token)
             if not ok:
                 print(
                     p.encode({k: v for k, v in prepared.items() if k != "ticket"}).decode(),
@@ -49,7 +49,7 @@ def main():
             # The fixed writer cannot run on a cached answer or a caller-supplied permit.
             p.verify_ab_bundle(args.ab.read_bytes())
             req.update(mode="consume", ticket=prepared["ticket"], version=prepared["version"])
-        ok, result = client.invoke(req)
+        ok, result = client.invoke(req, cfg, token)
         result.pop("ticket", None)
         print(p.encode(result).decode().strip(), file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 2

@@ -14,9 +14,26 @@
 
 页面与云端共用 [board.sql](../board.sql)，分别核身份与可见范围。权限变化或加载失败时停止使用旧数据。
 
+## 通用治理视图
+
+**部署验收分开记录。** 继续用原生登录、EasyTier 内网和现有项目标签。保留「执行记录」为默认视图，另设「接入范围」。复用项目、任务和等级筛选，按需增加资源、执行入口和结果筛选。页面仍只读，不新增批准、补执行、解除阻断或直接重试。
+
+| 核查问题 | 展示依据 | 缺证处理 |
+| --- | --- | --- |
+| 项目继承了什么规则 | 工作区默认策略、项目附加限制、策略版本与核验时间 | 无策略证据显示未知，不依据项目可见性推定 |
+| 操作有无有效许可 | 具体对象与用途、授权来源、版本、有效期及当前阻断原因 | 没有匹配授权与无权查看分开处理，隐藏不可见项目及计数 |
+| 最终写者是否受控 | 资源、动作、实际宿主与入口、部署版本、最近验证时间及旁路证据 | 按入口标出已验证强制、部分接入、未接入或未知。只有配置或登记记录时不标已强制 |
+| 执行实际发生了什么 | 稳定执行号关联预占、消费、写者回报、结算、业务验收及原卡 | 已登记、写者返回、业务成功分别展示。缺少费用数据时不把剩余次数换算为金额 |
+
+**证据范围。** 服务使用 [readers.json](../readers.json) 和 PostgreSQL 同一只读快照核对原生成员、工作区、项目、任务、范围 ACL。独立读取 [coverage.json](../coverage.json)，逐条核对 scope、工作区、项目和任务。原卡是查看清单的依据。同卡清单可以列出策略目录中的其他受保护动作，等级取对应动作的最低要求。这些动作显示「范围内无匹配许可」，不继承原动作的用途、授权或额度。入口待核表示已列出核查缺口，不能推定宿主或实际写者。清单不可用或绑定不一致时隐藏清单，事件仍可读。未知业务许可不表示可执行。票据准备状态不证明资金预占。消费仅按同范围、同执行号匹配凭据记录；写者返回不证明业务成功。未采集结算和业务结果均为 UNKNOWN。
+
+维护人按部署证据分别登记宿主与入口。verified 要求版本、入口、资源、证据、带时区核验时间与无已知缺口；partial、missing、unknown 分别表示部分接入、未接入、未知。同一范围同时有不同接入状态时显示部分接入。没有完整分母时仅列已核入口及缺口，不显示覆盖百分比。资源清单与执行明细独立查询，不能从最近 500 条记录反推全量项目。禁止凭浏览器参数授予可见范围。
+
+**验收用例。** 验证同一项目的 Mac 已切换、Windows 未切换时显示部分接入；已继承规则、无业务许可时不显示可执行；已扣额但结果未知时不显示成功。项目切换和权限收回后清除旧详情、缓存和计数，测试跨项目错绑、分页、空集及旧响应缺字段。记录服务端与浏览器两端证据后再更新现行说明。
+
 ## 维护
 
-与 Guard 使用同一 [compose.yaml](../compose.yaml)，独立 board 服务、身份 release_guard_web 和 /etc/multica-board 挂载。仅部署 cloud_board.py、protocol.py、policy.py、bindings.json、board.sql、board/index.html 到 board-code。仅需停用看板时执行 docker compose stop board，保持 Guard 运行。
+与 Guard 使用同一 [compose.yaml](../compose.yaml)，独立 board 服务、身份 release_guard_web 和 /etc/multica-board 挂载。仅部署 cloud_board.py、protocol.py、policy.py、bindings.json、readers.json、coverage.json、board.sql、board/index.html 到 board-code。仅需停用看板时执行 docker compose stop board，保持 Guard 运行。
 
 仓库根执行 `python3 -IB authorization/test_board_server.py` 和 `python3 -IB authorization/board/test_board.py`。后者需 Playwright Chromium。实机另核未登录拒绝、本人合法登录后原卡与时间、权限收回和看板无写入。
 

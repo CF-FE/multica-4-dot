@@ -8,7 +8,7 @@ import tempfile
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from role_package import package, sources, REMOTE, remote
+from role_package import package, sources, REMOTE, remote, verify_package
 
 
 def stage(config):
@@ -31,9 +31,9 @@ def stage(config):
             for name, content in sources().items():
                 (Path(scratch)/name).write_bytes(content)
             subprocess.run(["/usr/bin/scp", *flags, "-r", scratch, f"{host}:{tmp}"], timeout=90, check=True)
-        script = "".join(f"if ((Get-FileHash '{tmp}/{n}').Hash -ne '{d}') {{throw 'digest'}};"
-                         for n, d in checks.items())
+        script = verify_package(tmp,checks)
         run(script+f"[IO.Directory]::Move('{tmp}','{live}')")
+    run(verify_package(live,checks))
     return rev
 
 

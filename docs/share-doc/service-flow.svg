@@ -42,7 +42,7 @@
   <text class="name blue" x="480" y="355">Multica · 项目原卡</text>
   <text x="480" y="386">负责人交办与核收　／　原生身份、批准原件、工作流与 Run</text>
   <text class="note" x="480" y="412">协作入口　 本地 Codex · 云端 Dot · 岗位 Agent</text>
-  <text class="blue" x="480" y="462">↓　经办人识别动作 · 执行入口按预设策略分流 · Guard 核对受管绑定</text>
+  <text class="blue" x="480" y="462">↓　项目继承工作区规则 · 共享入口按实际影响分级 · 业务许可按项目隔离</text>
   <path d="M480 472 V482 H246 V499" fill="none" stroke="#4278bc" stroke-width="2"/>
   <path d="M480 482 H714 V499" fill="none" stroke="#b8701a" stroke-width="2"/>
   <path d="M239 496 h14 l-7 10Z" fill="#4278bc"/>
@@ -60,12 +60,12 @@
     <text class="amber" y="541">L2 / L3 · 已接入的受保护动作</text>
     <text class="name" y="575">Authorization Guard</text>
     <text y="605">有权人授权 → 唯一账本</text>
-    <text class="note" y="631">重验来源、撤销、额度及独审要求</text>
+    <text class="note" y="631">实际写者核原件、撤销、额度及独审</text>
     <text class="amber" y="678">↓ 仅允许已核准的动作</text>
   </g>
   <rect x="34" y="695" width="892" height="76" rx="13" fill="#f4f7fb" stroke="#9bafc6"/>
   <text class="name" x="480" y="727">业务执行系统</text>
-  <text x="480" y="754">按执行号防重 · 产物与实际结果留证</text>
+  <text x="480" y="754">按执行号防重与对账 · 分开核实资源消耗、产物和验收结果</text>
   <text class="blue" x="480" y="799">↓ 回原卡核对产物与验收范围</text>
   <rect class="task" x="34" y="814" width="892" height="76" rx="13"/>
   <text class="name blue" x="480" y="846">Multica · 负责人核收</text>

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from hashlib import sha256
 from unittest.mock import Mock
 from cover_cycle import Host
@@ -14,6 +15,9 @@ from test_assets import uid, image
 
 class Handoff(unittest.TestCase):
     def setUp(self):
+        guard = patch("cycle.guarded_claim", side_effect=lambda subject, effect: effect())
+        self.guard = guard.start()
+        self.addCleanup(guard.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         h = self.h = object.__new__(Host)

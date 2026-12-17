@@ -15,12 +15,34 @@ ACTIONS = {
     "candidate.test": Action(1),
     "authorization.stop": Action(1),
     "qualification.register": Action(2, "signed_qualification"),
-    "representative.register": Action(2, "p023"),
-    "recording.claim": Action(2),
-    "media.publish": Action(3),
+    "representative.register": Action(2, "business_qualification"),
+    "sample.adopt": Action(2, "external_effect"),
+    "recording.claim": Action(2, "external_effect"),
+    "recording.produce": Action(2, "external_effect"),
+    "recording.batch": Action(2, "external_effect"),
+    "recording.rework": Action(2, "external_effect"),
+    "recording.reuse": Action(2, "external_effect"),
+    "cover.claim": Action(2, "external_effect"),
+    "cover.adopt": Action(2, "external_effect"),
+    "cover.produce": Action(2, "external_effect"),
+    "episode.accept": Action(2, "external_effect"),
+    "media.publish": Action(3, "external_effect"),
     "privilege.expand": Action(3),
     "external.commit": Action(3),
+    "data.disclose": Action(3),
+    "system.change": Action(3),
+    "data.delete": Action(3),
+    "resource.spend": Action(2),
+    "artifact.freeze": Action(2, "external_effect"),
 }
+
+
+def minimum(operation, impacts=()):
+    # Additional effects are supplied by trusted deployment policy, never by tool arguments.
+    try:
+        return max(ACTIONS[key].level for key in (operation, *impacts))
+    except KeyError as exc:
+        raise ValueError("unclassified action") from exc
 
 
 def route(operation, binding=None):
@@ -33,7 +55,7 @@ def route(operation, binding=None):
         not binding
         or binding["action"] != operation
         or binding["level"] not in (2, 3)
-        or binding["level"] < spec.level
+        or binding["level"] < minimum(operation, binding.get("impacts", ()))
         or not spec.adapter
         or spec.adapter != binding["adapter"]
     ):

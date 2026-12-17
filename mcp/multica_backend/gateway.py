@@ -392,14 +392,10 @@ class Gateway:
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
         if name in guard_read.DESCRIPTIONS:
-            if (instance_id != guard_read.CARD["instance_id"]
-                    or instance.expected_user_id != guard_read.VIEWER or len(instance.principals) != 1
-                    or args.get("scope", guard_read.SCOPE) != guard_read.SCOPE
-                    or any(args.get(k, v) != v for k, v in guard_read.CARD.items())):
-                raise GatewayError("scope_unavailable")
-            self._reader(instance, workspace_id, project_id).get_issue(guard_read.CARD["issue_id"])
             try:
-                return guard_read.project(guard_read.fetch(instance), name, args)
+                cards = guard_read.routes(instance_id, instance, args)
+                return guard_read.query(instance, cards, name, args,
+                                        self._reader(instance, workspace_id, project_id))
             except PermissionError:
                 raise GatewayError("scope_unavailable") from None
             except (OSError, ValueError, TypeError, KeyError, IndexError, HTTPException):

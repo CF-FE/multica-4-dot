@@ -136,16 +136,39 @@ class AssemblyTest(TestCase):
         self.enterContext(patch.dict("os.environ",SSH_CONNECTION="lab"))
         self.enterContext(patch.object(win.secrets,"token_hex",return_value=nonce))
         self.enterContext(patch("builtins.print"))
-        with patch.object(win,"read_line",side_effect=[payload,dict(response,nonce="wrong")]):
+        from types import SimpleNamespace
+        self.enterContext(patch.object(win,"HERE",root))
+        (root/"dispatch.cer").write_bytes(b"fixture")
+        from unittest.mock import Mock
+        op = Mock(return_value="exec")
+        loader = self.enterContext(patch.object(win.runpy,"run_path",return_value={"operation":op}))
+        with patch.object(win,"read_line",side_effect=[payload,dict(response)]):
             with self.assertRaises(ValueError):
                 win.process(self.config,"i","adopt-role")
         self.assertEqual(list(folder.iterdir()),[])
-        with patch.object(win,"read_line",side_effect=[payload,dict(response),payload]):
-            result=win.process(self.config,"i","adopt-role")
+        response["dispatch_signature"]="A"*512
+        with patch.object(win,"read_line",side_effect=[payload,dict(response,nonce="wrong")]):
+            with self.assertRaises(ValueError):
+                win.process(self.config,"i","adopt-role")
+        with patch.object(win.subprocess,"run",return_value=SimpleNamespace(returncode=1,stdout=b"")):
+            with patch.object(win,"read_line",side_effect=[payload,dict(response)]):
+                with self.assertRaises(ValueError):
+                    win.process(self.config,"i","adopt-role")
+        self.assertEqual(list(folder.iterdir()),[])
+        with patch.object(win.subprocess,"run",return_value=SimpleNamespace(returncode=0,stdout=b"verified")) as verify:
+            with patch.object(win,"read_line",side_effect=[payload,dict(response)]):
+                result=win.process(self.config,"i","adopt-role")
+            self.assertEqual(verify.call_args.kwargs["timeout"],30)
+            self.assertEqual(parse(verify.call_args.kwargs["input"])["message"],
+                             b64encode(("guard.dispatch/v1\n"+nonce+"\n"+self.confirmation+"\nexec").encode()).decode())
+        with patch.object(win,"read_line",side_effect=[payload]):
             duplicate=win.process(self.config,"i","adopt-role")
         self.assertEqual(result["index_sha256"],duplicate["index_sha256"])
         self.assertEqual(duplicate["status"],"already_applied")
-        self.assertEqual(prep.call_count,2)
+        self.assertEqual(loader.call_args.args[0],str(root/"guard_writer.py"))
+        action, subject, project = op.call_args.args
+        self.assertEqual((action, project, subject["resource"]), ("sample.adopt", self.config["project_id"], "i"))
+        self.assertEqual(prep.call_count,4)
         Path(result["path"]).write_bytes(b"tampered")
         with self.assertRaises(ValueError):
             win.process(self.config,"i","assembly-check")
@@ -233,3 +256,46 @@ class AssemblyTest(TestCase):
                 adapter.main(root,root/"release","sign-role","i")
             self.assertEqual(parse(out.getvalue())["status"],"already_applied")
         self.assertEqual(calls,["signed","applied"])
+
+    def test_mac_guard_rejects_before_nonce_reply(self):
+        import audio_cycle
+        import role_adopt as adapter
+        from unittest.mock import MagicMock
+        proof=dict(owner_comment="signed",receipt_sha256="r",choice=dict(selections=["a"]))
+        challenge=dict(nonce="a"*64,proof_sha256=digest(encode(proof)))
+        result=dict(issue_id="issue",status="applied",receipt="signed",selections=["a"],index_sha256="index")
+        proc=MagicMock(returncode=0)
+        proc.__enter__.return_value=proc
+        proc.stdout.readline.return_value=encode(challenge)+b"\n"
+        proc.communicate.return_value=(encode(result),None)
+        gate=MagicMock(side_effect=PermissionError)
+        self.enterContext(patch.object(adapter,"command",return_value=["fixture"]))
+        self.enterContext(patch.object(adapter.select,"select",return_value=([True],[],[])))
+        self.enterContext(patch.object(adapter.subprocess,"Popen",return_value=proc))
+        loader = self.enterContext(patch.object(adapter.runpy,"run_path",return_value={"run_delegated":gate}))
+        args=({}, "issue", "adopt-role", {"proof":proof}, lambda:"run")
+        with self.assertRaises(PermissionError):
+            adapter.submit(*args)
+        proc.communicate.assert_not_called()
+        gate.side_effect=lambda action,subject,nonce,effect: effect("signature","stale")
+        with self.assertRaises(ValueError):
+            adapter.submit(*args)
+        proc.communicate.assert_not_called()
+        gate.side_effect=lambda action,subject,nonce,effect: effect("signature","run")
+        self.assertEqual(adapter.submit(*args),result)
+        self.assertEqual(loader.call_args.args[0],str(Path.home()/".config/authorization-guard/guard_writer.py"))
+        self.assertEqual(gate.call_args.args[0],"sample.adopt")
+        self.assertEqual(gate.call_args.args[1]["operation_id"],"signed")
+        proc.communicate.assert_called_once()
+        self.assertEqual(parse(proc.communicate.call_args.args[0])["dispatch_signature"], "signature")
+
+    def test_package_only_includes_common_writer_and_public_certificates(self):
+        import role_package
+        expected = {"guard_writer.py", "cert.pem", "endpoint.json", "dispatch.cer"}
+        with TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)):
+            root = Path(home)/".config/authorization-guard"
+            root.mkdir(parents=True)
+            for name in expected:
+                (root/name).write_bytes(name.encode())
+            files = role_package.sources()
+            self.assertEqual(set(files) - set(role_package.FILES), expected)

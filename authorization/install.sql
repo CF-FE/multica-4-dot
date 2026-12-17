@@ -193,7 +193,10 @@ BEGIN
     'decision',decision_id,'version',version,'refs',refs,'issued',issued_at,'used',used_at,
     'action',s#>>'{origin,config,action}','remaining',s->'remaining',
     'status',CASE WHEN used_at IS NOT NULL AND EXISTS (SELECT FROM release_guard.execution e
-           WHERE e.execution=execution_id AND e.scope=binding) THEN 'registered'
+           WHERE e.execution=execution_id AND e.scope=binding) THEN
+        CASE WHEN s#>>'{origin,config,adapter}' <> 'external_effect' THEN 'registered'
+          WHEN EXISTS(SELECT FROM release_guard.writer_report w WHERE w.execution=execution_id)
+          THEN 'writer_returned' ELSE 'unknown' END
        WHEN used_at IS NOT NULL THEN 'unknown'
        WHEN s->>'intact' IS DISTINCT FROM 'true' OR epoch::text IS DISTINCT FROM s#>>'{origin,epoch}' THEN 'retired'
        WHEN expires_at<=clock_timestamp() THEN 'expired' ELSE 'unconsumed' END)
@@ -210,6 +213,8 @@ BEGIN
     OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
  SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
  decision:=cfg->>'decision_id';
+ IF cfg->>'adapter'='external_effect' AND NOT coalesce((cfg->'executions') ? execution_id::text,false)
+   THEN RETURN NULL; END IF;
  IF cfg ? 'formal' THEN
    PERFORM FROM guard_evidence.grant_record WHERE logical_id=decision FOR SHARE NOWAIT;
    IF NOT FOUND THEN RETURN NULL; END IF;

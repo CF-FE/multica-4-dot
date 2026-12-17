@@ -128,13 +128,38 @@ def check(browser, width):
     assert "Guard 签名原件" in query(".event dl").first.text_content()
     assert "project0" not in query("body").text_content()
     assert query(".event a").first.get_attribute("href").endswith("/CLOU-3")
+    query("#inventory").click()
+    assert "未知" in query("#empty").inner_text()
+    entry=dict(example(3), action="media.publish", level="L3", permission="no_matching_grant", resource="样本", host="Mac", entry="登记", state="verified",
+               verified_at=now, evidence="仅隔离验证", version="test")
+    response["json"]["coverage"]=[entry,dict(entry,host="Windows",state="missing",permission="no_matching_grant",action="media.publish",level="L3")]
+    response["json"]["events"]=[]
+    refresh()
+    assert "部分接入" in query("#viewTitle").inner_text()
+    assert query(".entry").count()==2
+    assert "未接入" in query(".entry").last.inner_text()
+    assert "无匹配许可" in query(".entry").last.inner_text()
+    assert "L3" in query(".entry").last.inner_text()
+    query(".entry summary").first.click()
+    assert "业务许可" in query(".entry").first.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.screenshot(path=screen / f"coverage-{width}.png")
+    query("#resource").fill("Windows")
+    assert query(".entry").count()==1
+    query("#history").click()
+    response["json"]["events"]=[dict(example(3),kind="ticket",status="consumed",remaining=0)]
+    refresh()
+    query(".event summary").click()
+    assert "业务结果" in query(".event").inner_text()
+    assert "已消费" in query(".event").inner_text()
+    assert "成功" not in query(".event").inner_text()
     for status in (403, 503):
         response["status"] = status
         refresh()
         assert "合成样本" not in query("body").text_content()
         assert ("权限不足" if status == 403 else "加载失败") in query("#empty").inner_text()
     response["status"] = 200
-    response["json"].update(events=[], as_of="2025-01-01T00:00:00Z")
+    response["json"].update(events=[],coverage=[], as_of="2025-01-01T00:00:00Z")
     refresh()
     assert "暂无记录" in query("#empty").inner_text()
     assert "过期" in query("#notice").inner_text()

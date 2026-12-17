@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import importlib.util
+from pathlib import Path
 import sqlite3
 from uuid import UUID
 
@@ -79,6 +81,25 @@ def check_permission(policy, proposal, expected, comments, receipt):
     return "approval:" + digest(receipt)
 
 
+# Existing releases update claimant through SQL without this connection-local function.
+# This interlock blocks stale writers, not a database administrator with arbitrary SQL.
+CLAIM_TRIGGER = """CREATE TRIGGER fanren_cover_guard_v1 BEFORE UPDATE OF claimant ON slots
+WHEN NEW.claimant IS NOT OLD.claimant
+BEGIN
+ SELECT CASE WHEN fanren_cover_permit(NEW.source,NEW.dispatch,NEW.claimant) IS NOT 1
+ THEN RAISE(ABORT,'missing Guard claim') END;
+END"""
+
+
+def guarded_claim(subject, effect):
+    path = Path("/Users/ghy/.config/authorization-guard/guard_writer.py")
+    require(path.resolve(strict=True) == path, "unexpected Guard path")
+    spec = importlib.util.spec_from_file_location("guard_writer", path)
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    return guard.run_protected("cover.claim", subject, effect)
+
+
 class Slots:
     """Host-private consumption records. A missing ACK never releases a reservation."""
 
@@ -86,14 +107,18 @@ class Slots:
         self.path = path
         require(not path.is_symlink(), "invalid slot ledger")
         with self.write() as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='slots'").fetchone():
+                return
             db.execute(
-                """CREATE TABLE IF NOT EXISTS slots(
+                """CREATE TABLE slots(
                 source TEXT PRIMARY KEY, grant_key TEXT NOT NULL, round INTEGER NOT NULL,
                 image TEXT NOT NULL, data TEXT NOT NULL, state TEXT NOT NULL,
                 dispatch TEXT UNIQUE, claimant TEXT UNIQUE, delivery TEXT UNIQUE, output TEXT,
                 manifest TEXT, returned TEXT UNIQUE,
                 UNIQUE(grant_key,round), UNIQUE(grant_key,image))"""
             )
+
+            db.execute(CLAIM_TRIGGER)
 
     @contextmanager
     def write(self):
@@ -199,11 +224,36 @@ class Slots:
             require(row and row["dispatch"] == comment and comment, "foreign trigger")
             if row["state"] != "posted":
                 return False
-            db.execute(
-                "UPDATE slots SET claimant=?,state='claimed' WHERE source=?",
-                (run, source),
-            )
-            return True
+            trigger = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='fanren_cover_guard_v1'"
+            ).fetchone()
+            require(trigger and trigger[0] == CLAIM_TRIGGER, "cover guard interlock missing or changed")
+            require(run and not row["claimant"], "invalid claimant")
+            subject = {
+                "operation_id": source,
+                "resource": next_version(source),
+                "version": row["image"],
+                "round": row["round"],
+                "dispatch": comment,
+                "grant_key": row["grant_key"],
+                "plan_digest": digest(row["data"]),
+            }
+
+            def commit_claim():
+                db.create_function(
+                    "fanren_cover_permit", 3,
+                    lambda src, parent, who: int((src, parent, who) == (source, comment, run)),
+                )
+                cursor = db.execute(
+                    "UPDATE slots SET claimant=?,state='claimed' "
+                    "WHERE source=? AND state='posted' AND claimant IS NULL AND dispatch=?",
+                    (run, source, comment),
+                )
+                require(cursor.rowcount == 1, "claim conflict")
+                db.commit()
+                return True
+
+            return guarded_claim(subject, commit_claim)
 
     def finish(self, source, run, delivery, files):
         image = files["original"]["sha256"]

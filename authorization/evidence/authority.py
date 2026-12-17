@@ -39,7 +39,6 @@ def verify(raw, registry):
                                              "confirmation", "signature"})
     key = doc["logical_id"]
     check(re.fullmatch("[a-zA-Z0-9._:-]{1,128}", key))
-    check(key not in ("fanren.p023", "clou121-assembly-01a278bd-bf16-77f3-b2f0-076000bea8b6"))
     check(type(doc["revision"]) is int and 1 <= doc["revision"] < 2**63)
     check(doc["state"] in ("active", "paused", "revoked"))
     p = doc["payload"]
@@ -47,9 +46,7 @@ def verify(raw, registry):
     for uid in [doc["source_id"], *(p[k] for k in ("workspace", "project", "issue", "agent", "approver"))]:
         parsed = UUID(uid)
         check(parsed.int and str(parsed) == uid)
-    check(doc["source_id"] != "01a278bd-bf16-77f3-b2f0-076000bea8b6")
     check(p["approver"] != p["agent"])
-    check(p["issue"] != "01a22d2f-8464-7f12-a083-6c92e2bb12c9")
     for name in ("action", "purpose"):
         check(re.fullmatch("[a-zA-Z0-9._:-]{1,128}", p[name]))
     for name in ("candidate", "policy"):

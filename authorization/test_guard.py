@@ -11,8 +11,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[1]/"deployment/fanren-audio/qualification"))
 import authority as a
-import client
+import guard_writer as client
 import protocol
 from uuid import uuid4
 import p023_representative_policy as p
@@ -22,6 +23,10 @@ REVIEW = "33333333-3333-4333-8333-333333333333"
 ADOPT = "44444444-4444-4444-8444-444444444444"
 TOKEN = "synthetic-task-token"
 DIGEST = p.digest(TOKEN.encode())
+
+
+def verify(req, result):
+    return client.verify(req, result, protocol.RULES[req["scope"]])
 
 
 def example():
@@ -178,6 +183,9 @@ class Decisions(unittest.TestCase):
         for override in (dict(level=1), dict(adapter="other"), dict(level=3, independent=False)):
             with self.assertRaises(ValueError):
                 policy.route(cfg["action"], dict(cfg, **override))
+        self.assertEqual(policy.minimum("candidate.test", ["media.publish"]), 3)
+        with self.assertRaises(ValueError):
+            policy.route(cfg["action"], dict(cfg, impacts=["privilege.expand"]))
         strict = dict(cfg, level=3)
         self.assertEqual(policy.route(cfg["action"], strict), "guard")
         note = example()[0]["notes"][0]
@@ -224,10 +232,10 @@ class Decisions(unittest.TestCase):
             q.assert_not_called()
 
     def test_controlled_cli(self):
-        import guard, contextlib, io
+        import qualify as guard, contextlib, io
 
         _, req = example()
-        args = ["guard.py", "--register", "--execution", req["execution"], "--ab", __file__]
+        args = ["qualify.py", "--register", "--execution", req["execution"], "--ab", __file__]
         for name, ref in req["references"].items():
             args.extend(["--" + name, ref["id"], str(ref["revision"]), ref["sha"]])
         prepared = {"ticket": REVIEW, "version": "a" * 64}
@@ -241,6 +249,8 @@ class Decisions(unittest.TestCase):
             with patch.object(sys, "argv", args), patch.dict(
                 os.environ, MULTICA_TASK_ID=TASK
             ), patch.object(p, "verify_ab_bundle"), patch.object(
+                client, "resolve", return_value=(example()[0]["actor"],TOKEN,[protocol.RULES["fanren.p023"]])
+            ), patch.object(
                 client, "invoke", side_effect=calls
             ) as check, contextlib.redirect_stderr(
                 out
@@ -359,8 +369,10 @@ class Integration(unittest.TestCase):
 
             def prepare(base, token):
                 r = dict(base, execution=str(uuid4()))
+                ctx = a.resolve(dict(mode="resolve", task=r["task"], action=protocol.RULES[r["scope"]]["action"]), token)
+                cfg, = [c for c in ctx["bindings"] if c["id"] == r["scope"]]
                 response = a.authorize(r, token)
-                self.assertTrue(client.verify(r, response), response)
+                self.assertTrue(client.verify(r, response, cfg), response)
                 return dict(r, mode="consume", version=response["version"], ticket=response["ticket"])
 
             with self.assertRaises(subprocess.CalledProcessError):
@@ -375,7 +387,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(reference()["executions"], [])
             expired = prepare(req, TOKEN)
             execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
-            self.assertFalse(client.verify(expired, a.authorize(expired, TOKEN)))
+            self.assertFalse(verify(expired, a.authorize(expired, TOKEN)))
             old = prepare(req, TOKEN)
             # Hold a concurrent uncommitted proof withdrawal. No consumption under stale evidence.
             with subprocess.Popen(["docker","exec","-i","clou170-pgcheck-61217","psql","-XqAtw","-U","multica","-d","synthetic","-v","ON_ERROR_STOP=1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
@@ -431,7 +443,7 @@ class Integration(unittest.TestCase):
 
             def consume(_):
                 try:
-                    return client.verify(first, a.authorize(first, TOKEN))
+                    return verify(first, a.authorize(first, TOKEN))
                 except subprocess.CalledProcessError as error:
                     if b"could not obtain lock" not in error.stderr:
                         raise
@@ -464,7 +476,7 @@ class Integration(unittest.TestCase):
             self.assertIsNone(a.authorize(next_use, token2))
             second.update(task=newtask, execution=next_use["execution"])
             after = a.authorize(second, token2)
-            self.assertTrue(client.verify(second, after))
+            self.assertTrue(verify(second, after))
             self.assertNotEqual(after["ticket"], next_use["ticket"])
             next_use = dict(second, mode="consume", ticket=after["ticket"], version=after["version"])
             self.assertEqual(a.authorize(next_use, token2)["remaining"], 0)

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import select
 import subprocess
 import sys
@@ -150,9 +151,27 @@ def submit(bridge, issue, mode, payload, recheck):
             if "nonce" in response:
                 require(mode == "adopt-role" and re.fullmatch("[0-9a-f]{64}",response["nonce"])
                         and digest(encode(payload["proof"])) == response["proof_sha256"], "challenge rejected")
-                run = recheck()
-                data,_ = proc.communicate(json.dumps(dict(response, run_id=run)).encode()+b"\n",timeout=150)
-                response = parse(data)
+                proof = payload["proof"]
+                subject = dict(resource=issue, version=response["proof_sha256"],
+                               operation_id=proof["owner_comment"], issue_id=issue,
+                               receipt_sha256=proof["receipt_sha256"])
+                def commit(dispatch_signature, task_id):
+                    run = recheck()
+                    require(run == task_id, "delegated Run changed")
+                    data,_ = proc.communicate(json.dumps(dict(response, run_id=run, dispatch_signature=dispatch_signature)).encode()+b"\n",timeout=150)
+                    result = parse(data)
+                    require(proc.returncode == 0 and result["issue_id"] == issue
+                            and result["status"] == "applied" and result["receipt"] == proof["owner_comment"]
+                            and result["selections"] == proof["choice"]["selections"] and result["index_sha256"],
+                            "unconfirmed assembly write")
+                    return result
+                recheck()
+                client = Path.home()/".config/authorization-guard/guard_writer.py"
+                try:
+                    guard = runpy.run_path(str(client))["run_delegated"]
+                except (OSError, KeyError, ImportError) as exc:
+                    raise PermissionError("Guard unavailable for internal adoption") from exc
+                return guard("sample.adopt", subject, response["nonce"], commit)
             else:
                 require(not proc.communicate(timeout=90)[0], "multiple responses")
             require(proc.returncode == 0 and response["issue_id"] == issue, "unconfirmed assembly write")

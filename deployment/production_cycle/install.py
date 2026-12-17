@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"3260be43a377e08aa6646720bd073f5812cb84f96835f8d823687d15decf3c0a\n"
+PREVIOUS = b"844d83908c2bdc2bf321e90460c6133740c5b7991a20429a6827f37d555451de\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 FILES = (
     "production_cycle/engine.py",
@@ -62,7 +62,7 @@ DEPS = {
     "cover/cycle.py": "57da25cafbdfc74217920e19c682b2c940111876375a307a94cd3a6675ed0ee3",
     "cover/assets.py": "d674268cab49a6269d339759961132d92025cb8bea41997cbfaa263973069c4d",
     "releases/audio-independent-fa0a158/scripts/cover_outcome.py":
-        "22b3b6c5b3286fd61dbad7bd5b727066e47b4c746f00ca919fbb9c16d45dcc1a",
+        "5a22fa698b08cfdf4b778d58061a5fc0c0c8b0428f23889ff316c45af88dae47",
     "releases/audio-independent-fa0a158/scripts/outcome_report_provenance.py":
         "7847b564594f12b688dea2906775f3bf63da2c61aabf1b36ed90b557778177bf",
 }
@@ -146,6 +146,8 @@ def audit(root, entry):
 
 
 def deploy(root, action):
+    if root == ROOT and action in ("rollback", "restore-previous"):
+        raise RuntimeError("previous Mac writer lacks Guard enforcement; stop new work and deploy a guarded fix")
     base = root/"production"
     check(base.resolve() == base and root.resolve() == root, "linked release root")
     stage = action == "stage"
@@ -159,7 +161,7 @@ def deploy(root, action):
             check(sha256(read(root/name)).hexdigest() == digest, "dependency changed: "+name)
         if root == ROOT and action in ("enable", "verify"):
             check(sha256(read(root/"audio-speed-bridge/audio_speed_slots.py")).hexdigest()
-                  == "1950f10306433f8843daefc6e6dd080f390fc9570c743a2e7641caa60992ecc9",
+                  == "f6bd98f6a134e502410eca177ac858d8cb325fb2b0015adab2829da54ebe1156",
                   "verify the installed Mac managed dispatch callback before activation")
         files = {n: read(HERE.parent/n) for n in FILES}
         for n in PACE_FILES:

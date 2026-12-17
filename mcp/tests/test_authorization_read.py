@@ -14,8 +14,16 @@ class ReadTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        instance = Instance("http://10.207.56.3:3000", ar.VIEWER, "secret", True, frozenset({"owner"}),
-                            {ar.CARD["workspace_id"]: Workspace("test", None, None)}, frozenset())
+        self.viewer, self.scope = str(uuid4()), "sample.binding"
+        self.card = dict(instance_id="tencent", workspace_id=str(uuid4()), project_id=str(uuid4()), issue_id=str(uuid4()))
+        self.grant = dict(self.card, scope=self.scope, connector=[self.viewer])
+        self.config = Path(temp.name) / "readers.json"
+        self.config.write_text(json.dumps([self.grant]))
+        config = patch.object(ar, "READERS", self.config)
+        config.start()
+        self.addCleanup(config.stop)
+        instance = Instance("http://10.207.56.3:3000", self.viewer, "secret", True, frozenset({"owner"}),
+                            {self.card["workspace_id"]: Workspace("test", None, None)}, frozenset())
         self.g = Gateway({"tencent": instance, "alias": instance}, Path(temp.name))
         reader = patch.object(self.g, "_reader")
         self.native = reader.start().return_value
@@ -24,7 +32,7 @@ class ReadTests(unittest.TestCase):
         self.fetch = fetch.start()
         self.addCleanup(fetch.stop)
         self.eid = str(uuid4())
-        base = dict(ar.CARD, scope=ar.SCOPE, action="representative.register", level="L2",
+        base = dict(self.card, scope=self.scope, action="representative.register", level="L2",
                     purpose="x", status="active", at="2026-01-01T00:00:00Z", execution_id=None,
                     event_id="a", reason=None, remaining=0, kind="baseline", ticket="secret")
         self.fetch.return_value = dict(flags=dict(attestation_present=False, signal_present=True), events=[base, dict(base, kind="execution", execution_id=self.eid,
@@ -34,9 +42,9 @@ class ReadTests(unittest.TestCase):
                                       independent=True, max_uses=1, token="secret"))
 
     def call(self, name="list_authorization_events", **kw):
-        args = dict(ar.CARD, **kw)
+        args = dict(self.card, **kw)
         if not name.startswith("list_"):
-            args["scope"] = ar.SCOPE
+            args["scope"] = self.scope
         return self.g.call("owner", name, args)
 
     def test_read_only(self):
@@ -75,10 +83,29 @@ class ReadTests(unittest.TestCase):
         for row in self.fetch.return_value["events"]:
             row["authority"]="decision_service"
         self.assertIn("error", self.call())
-        self.assertEqual(current["applicability"]["scope"], ar.SCOPE)
+        self.assertEqual(current["applicability"]["scope"], self.scope)
         self.assertNotEqual(current["as_of"], current["sync_at"])
         self.fetch.return_value["events"][0]["source_id"] = {"token": "secret"}
         self.assertIn("error", self.call())
+
+    def test_no_implicit_inheritance(self):
+        self.config.write_text(json.dumps([dict(self.grant, connector=[])]))
+        self.assertIn("error", self.call())
+        self.config.write_text("[]")
+        self.assertIn("error", self.call())
+        self.fetch.assert_not_called()
+
+    def test_multiple_scopes(self):
+        self.config.write_text(json.dumps([self.grant,dict(self.grant,scope="second")]))
+        original = self.fetch.return_value
+        def fetch(instance, scope):
+            return dict(original, events=[dict(row,scope=scope,event_id=scope+row["event_id"])
+                                         for row in original["events"]])
+        self.fetch.side_effect = fetch
+        result = self.call("list_authorizations")
+        self.assertEqual({e["scope"] for e in result["items"]}, {self.scope, "second"})
+        self.assertEqual(len(result["scopes"]),2)
+        self.assertEqual(self.call("get_authorization")["baseline"]["scope"], self.scope)
 
     def test_filter_page(self):
         first = self.call(limit=1)
@@ -91,7 +118,7 @@ class ReadTests(unittest.TestCase):
     def test_scope_and_outage(self):
         self.assertIn("error", self.call(project_id=str(uuid4())))
         self.assertIn("error", self.call(issue_id=str(uuid4())))
-        self.assertIn("error", self.g.call("other", "list_authorizations", ar.CARD))
+        self.assertIn("error", self.g.call("other", "list_authorizations", self.card))
         self.assertIn("error", self.call(instance_id="alias"))
         self.fetch.assert_not_called()
         self.assertIn("items", self.call())

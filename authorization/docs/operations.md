@@ -19,11 +19,11 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
 
 - 部署根目录为 `/opt/multica-guard`，容器将发布目录的 `./code` 挂载到 `/code`。先按挂载布局准备代码、绑定与策略，不能直接把源码目录当成已装配发布包。
 - 核对镜像摘要、网络、证书、访问范围及数据库备份。私钥和数据库凭据保留在受控宿主的 `/etc/multica-guard`。客户端只分发经核对的公开证书。
-- 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、reference.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。
+- 将首接模块 business_qualification.py 与同版 p023_representative_policy.py 放在部署根目录。在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 按本次发布清单装配服务端代码、策略、读取配置和 SQL，逐项核对引用及摘要，移除旧版专属模块。看板 board-code/ 还需 coverage.json、readers.json 与页面。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。
 - 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。仅管理员可根据独审档案录入当前版本的证明。不得根据 challenge 自动生成。数据库信任受控运维岗，没有独立验证档案内容。暂停或恢复后重新核验。
 - 安装后核对实际生效的绑定、触发器、数据库权限及授权服务可达性。用获准身份只读验证。隔离试验与真实业务放行分别留证。
 
-受管客户端安装 guard.py、client.py、protocol.py、policy.py、bindings.json、p023_representative_policy.py、cert.pem 及同版 deployment/fanren-audio/warm.py。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
+通用客户端安装 guard_writer.py、受管实例定位 endpoint.json 和固定服务公有证书 cert.pem。凡人资格登记业务入口另从 deployment/fanren-audio/qualification 安装 qualify.py 和 p023_representative_policy.py，服务端首接模块 business_qualification.py 与同版业务核验文件一并部署。跨端采用还需 dispatch.cer。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
 
 ## 一次性隔离验证
 
@@ -38,11 +38,15 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
  for i in {1..45}; do docker exec "$id" pg_isready -h 127.0.0.1 -U multica && break; sleep 1; done
  docker exec "$id" createdb -U multica synthetic
  bindings=$(python3 -B -c 'import test_guard,json; print(json.dumps(test_guard.synthetic_rules()))')
- (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql; python3 -IB signed_fixture.py) |
-    docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -v bindings="$bindings" -d synthetic
+ (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql; python3 -IB signed_fixture.py) |
+    docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -v readers='[]' -v bindings="$bindings" -d synthetic
  GUARD_SYNTHETIC=1 python3 -IB test_guard.py -v
 )
 ```
+
+运行 `PG_IMAGE=本地已核镜像 bash check-effects.sh` 另验十一类动作。该脚本独占同一隔离容器名，应与上面的测试串行。它在临时库导入独立测试签名，用本地文件模拟效果，不调用生产模型或发布渠道。检查受管入口无绑定、改版、重复执行及写后断连。验收报告分别记录实际被替换的宿主写者和仅参加隔离测试的动作。
+
+按[一次切换与退出条件](architecture.md#一次切换与退出条件)核清存量，以下只用于旧部署一次性迁移。存量版本升级执行 `sudo bash upgrade-effects.sh`。脚本只接受原 P023 单绑定，先校验并备份主库及原部署目录，再停 Guard、核在途票、升级函数和看板。失败时不启动旧写者。同步独立公钥 dispatch.cer 与 Win 包，私钥留在腾讯。全新安装使用 provision.sh 和 provision-board.sh，不重复执行增量升级。
 
 ## 升级与恢复
 

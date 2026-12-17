@@ -45,6 +45,13 @@ BEGIN
        OR doc#>>'{confirmation,meaning}' IS DISTINCT FROM 'explicit_grant'
        OR doc#>>'{confirmation,respondent}' IS DISTINCT FROM doc#>>'{payload,approver}'
     THEN RAISE EXCEPTION 'missing signed confirmation'; END IF;
+    IF to_regclass('release_guard.sources') IS NOT NULL AND EXISTS(
+       SELECT FROM release_guard.sources a JOIN release_guard.origin o USING(scope)
+        WHERE a.authority='multica' AND (a.logical_id=k OR a.source_id::text=s OR
+          (o.config->>'issue'=doc#>>'{payload,issue}' AND o.config->>'action'=doc#>>'{payload,action}'
+           AND o.config->>'candidate'=doc#>>'{payload,candidate}'))) THEN
+        RAISE EXCEPTION 'existing native grant';
+    END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended(k, 78211));
     SELECT * INTO g FROM grant_record WHERE logical_id=k FOR UPDATE;
     IF NOT FOUND THEN

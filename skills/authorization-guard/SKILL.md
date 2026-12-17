@@ -2,7 +2,7 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.5"
+  version: "1.0.6"
 ---
 
 # Authorization Guard
@@ -18,6 +18,8 @@ CLOU-121 的授权依据是 Multica 原生决定。Decision Service 仅按原评
 
 一笔授权只认一个原件。P023 沿用 Multica 原批准。Guard 统一核验原生批准及已接入的独立签名原件，签发权属于有权人。Decision Service 按项目、场景和约束召回经验，沿原决定记录采用、实际效果和反例。复用 Hindsight 原来源，不重复入库，不以旧经验代替授权。核逻辑授权号、来源与版本、原问题和答复范围。短答不重复询问。模型转述、经办核收和镜像不授予执行权。原件失效或无法核实则停，不可换来源。
 
+凡人生产逐动作核权。样板意见、代表轮登记、槽位领用、录音、返工、封面领用、整集验收及发布分别核原件。受管写者缺有效身份或绑定即停该步。committed 只证已提交尝试，writer_returned 只证程序已返回。结果不明先核原执行号、Job、产物和原卡，禁改号重做或切旧脚本。
+
 ## 读者和协调员
 
 腾讯只读看板 http://10.207.56.3:18741/ 仅在 EasyTier 内网使用，在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
@@ -32,7 +34,7 @@ CLOU-121 的授权依据是 Multica 原生决定。Decision Service 仅按原评
 限原卡当前获准负责人在有效 Run 使用 mac-work 受管入口。核实际部署与原卡归属。独听、采用及异议核查按 qwen-tts-skill 查原件，执行者不能自行消除异议，须独立复核。
 
 ```bash
-guard="$HOME/.config/decision-service/fanren-cover/p023-guard/guard.py"
+guard="$HOME/.config/authorization-guard/qualify.py"
 python3 -IB "$guard" --inspect
 # 仅在已有执行号时对账
 python3 -IB "$guard" --receipt --execution "$EXECUTION_ID"
@@ -47,7 +49,7 @@ python3 -IB "$guard" --register --execution "$EXECUTION_ID" --ab "$AB_PATH" \
   --clearance "$CLEARANCE_ID" "$CLEARANCE_REV" "$CLEARANCE_SHA"
 ```
 
-客户端内部通过 HTTPS POST /v1/authorization 执行 prepare 和 consume，120 秒一次性短票只在进程内传递。服务端重验后原子消费、扣额、登记并留回执。仅接受同一范围、决定、执行号的 registered 结果。外部动作另需幂等和对账。
+客户端内部通过 HTTPS POST /v2/authorization 先按原生活动 Run 解析身份与项目，再执行 prepare 和 consume，120 秒一次性短票只在进程内传递。服务端重验后原子消费、扣额、登记并留回执。仅接受同一范围、决定、执行号的 registered 结果。外部动作另需幂等和对账。
 
 超时或换班先查原号。registered 沿用，unknown 继续对账，unconsumed、expired 或 retired 查明在途和原授权有效性后才考虑同号重验。避免换号重试或重复扣额。只回报必要范围、原件编号、执行号、时间、状态和缺口。禁止向评论、提示、日志、记忆或看板输出任务令牌、短票、凭据摘要、核查挑战或敏感正文。
 

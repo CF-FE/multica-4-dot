@@ -91,10 +91,18 @@ dl{padding:12px;grid-template-columns:76px minmax(0,1fr);font-size:13px}
 .title .push{width:100%}
 input,select{font-size:13px;padding:6px 4px}
 }
+#views{display:flex;gap:6px;margin-top:18px}
+#views button[aria-pressed=true]{background:#13283e;color:white;border-color:#13283e}
+.entry{padding:16px 20px;overflow-wrap:anywhere}
+.entry+.entry{border-top:1px solid #dae4eb}
+.entry .line{flex-wrap:wrap}
+.entry dl{margin-top:10px;padding:12px}
+.entry summary{padding:8px 0}
 </style>
 <header><div class="wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z M8 12l3 3 5-6"/></svg>Authorization Guard <span class="push">只读</span></div></header>
 <main class="wrap">
 <div class="line"><div><h1>授权记录</h1><p id="updated">北京时间 · UTC+8</p></div><button type="button" class="primary push" id="refresh">刷新</button></div>
+<div id="views"><button id="history" aria-pressed="true">执行记录</button><button id="inventory" aria-pressed="false">接入范围</button></div>
 <form class="box" autocomplete="off">
 <label>项目<select id="project"><option value="">全部项目</option></select></label>
 <label id="query">任务<input id="issue" type="search" placeholder="输入任务编号或标题"></label>
@@ -104,10 +112,12 @@ input,select{font-size:13px;padding:6px 4px}
 <label>执行号<input id="execution" type="search" placeholder="完整 ID 或片段"></label>
 <label>开始日期<input type="date" id="start"></label>
 <label>结束日期<input type="date" id="end"></label>
+<label hidden>资源或入口<input type="search" id="resource" placeholder="资源、宿主、入口"></label>
+<label hidden>接入状态<select id="state"><option value="">全部状态</option><option value="verified">已验证强制</option><option value="partial">部分接入</option><option value="missing">未接入</option><option value="unknown">未知</option></select></label>
 <button type="reset" id="reset">重置筛选</button>
 </form>
 <div id="notice" role="status"></div>
-<div class="title"><strong>项目记录</strong><b id="total" aria-live="polite"></b><span class="muted push">按最新事件排序 · 点击记录查看详情</span></div>
+<div class="title"><strong id="viewTitle">项目记录</strong><b id="total" aria-live="polite"></b><span class="muted push" id="hint">按最新事件排序 · 点击记录查看详情</span></div>
 <div id="rail" hidden>
 <button id="left" aria-label="向左滚动项目">‹</button>
 <div role="tablist" aria-label="项目" id="tabs"></div>
@@ -121,10 +131,10 @@ input,select{font-size:13px;padding:6px 4px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id),form=document.querySelector('form'),nav=document.querySelector('nav');
-const labels=new Map(Object.entries({active:'已启用',blocked:'已拒绝',prepared:'已准备',expired:'已过期',registered:'已登记',unknown:'结果未知',suspended:'已暂停',retired:'已失效',consumed:'已消费',unconsumed:'未消费'}));
+const labels=new Map(Object.entries({active:'已启用',blocked:'已拒绝',prepared:'已准备',expired:'已过期',registered:'已登记',writer_returned:'写者已返回',unknown:'结果未知',suspended:'已暂停',retired:'已失效',consumed:'已消费',unconsumed:'未消费'}));
 const kinds=new Map(Object.entries({baseline:'启用基线',decision:'授权判定',ticket:'执行凭据',execution:'执行回执'}));
 const actionName=a=>a==='representative.register'?'代表轮资格登记':a;
-const purpose=p=>p==='c053_representative_only'?'仅作 C053 代表轮':p||'未采集';
+const purpose=p=>p||'未采集';
 const zone='北京时间 · UTC+8',size=20;
 const local=s=>new Date(Date.parse(s)+28800000).toISOString().slice(0,19).replace('T',' ');
 const subms=s=>(s.match(/[.](\d+)/)?.[1]||'').padEnd(9,'0').slice(3,9);
@@ -132,7 +142,7 @@ const cmp=(a,b)=>a===b?0:a<b?-1:1;
 const project=e=>e.workspace_id+'/'+e.project_id;
 const event=e=>project(e)+'/'+e.event_id;
 const short=id=>id.length>12?id.slice(0,6)+'…'+id.slice(-5):id;
-const link=/^http:\/\/10\.207\.56\.3:3000\/cloud-work\/issues\/(?:CLOU-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
+const link=/^http:\/\/10\.207\.56\.3:3000\/[A-Za-z0-9_-]+\/issues\/(?:[A-Za-z0-9]+-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
 const node=(tag,txt='',cls='')=>{const n=document.createElement(tag);n.textContent=txt;n.className=cls;return n};
 const span=(txt,cls)=>node('span',txt,cls);
 const opened=new Set();
@@ -142,6 +152,23 @@ function options(id,items){
  el.length=1;
  for(const [value,label] of items)el.add(new Option(label,value));
  el.value=old; if(el.selectedIndex<0)el.selectedIndex=0;
+}
+let inventory=false;
+const states=new Map(Object.entries({verified:'已验证强制',partial:'部分接入',missing:'未接入',unknown:'未知'}));
+function entry(e){
+ const root=node('article','','entry'),head=node('div','','line'),details=node('details'),body=node('dl');
+ head.append(node('strong',e.resource||'未知资源'),span(e.level,'chip'),span(e.issue_key,'key'),
+   span(states.get(e.state)||'未知','chip '+(e.state==='verified'?'good':'warn')));
+ if(e.permission==='no_matching_grant')head.append(span('范围内无匹配许可','chip warn'));
+ const add=(k,v)=>body.append(node('dt',k),node('dd',v||'UNKNOWN'));
+ add('可见性依据',e.issue_key+' · '+e.issue_title+' · '+e.scope);
+ if(e.permission!=='no_matching_grant')add('限定用途',e.purpose);
+ add('工作区策略',e.workspace_policy);add('项目限制',e.project_policy);add('策略版本',e.policy_version);
+ add('部署版本',e.version);add('核验证据',e.evidence);add('业务许可',e.permission==='no_matching_grant'?'当前范围无匹配许可，不继承其他动作授权':'UNKNOWN · 执行前另行核验');
+ details.append(node('summary','策略与核验证据'),body);
+ root.append(head,node('div',[e.project_name,e.host,e.entry,actionName(e.action)].join(' · ')),
+   node('p','核验时间 '+(Number.isFinite(Date.parse(e.verified_at))?local(e.verified_at):'UNKNOWN')+' · 旁路与缺口 '+(e.gap||'UNKNOWN')),details);
+ return root;
 }
 function item(e){
  const root=node('details','','event'),head=node('summary'),body=node('dl'),issue=span('','issue');
@@ -160,6 +187,14 @@ function item(e){
    body.lastChild.append('　',a);
  }
  add('工作区 ID',e.workspace_id);add('项目 ID',e.project_id);add('授权范围',e.scope);add('动作',e.action);add('限定用途',purpose(e.purpose));add('当前余量',e.remaining);
+ add('授权时段',(e.valid_from?local(e.valid_from):'UNKNOWN')+' 至 '+(e.valid_until?local(e.valid_until):'UNKNOWN'));
+ add('次数上限',e.max_uses??'UNKNOWN');add('费用结算','UNKNOWN');
+ const related=e.execution_id?data.events.filter(x=>x.scope===e.scope&&project(x)===project(e)&&x.execution_id===e.execution_id):[];
+ const ticket=related.find(x=>x.kind==='ticket'),writer=related.find(x=>x.kind==='execution');
+ add('预占',ticket?.status==='prepared'?'票据已准备 · 未证明资金预占':'UNKNOWN');
+ add('凭据消费',ticket?.status==='consumed'?'已消费':ticket?.status==='prepared'?'未消费':'UNKNOWN');
+ add('写者回报',writer?.status==='writer_returned'?'写者已返回':'UNKNOWN');
+ add('业务结果','UNKNOWN · 请核原业务回执');
  add('执行号',e.execution_id||'未分配');add('原因',e.reason||'未提供');add('事件时间',local(e.at)+' · 北京时间');
  add('数据来源',e.source||data.source);add('事件 ID',e.event_id);
  root.open=opened.has(event(e));root.ontoggle=()=>{if(root.isConnected)root.open?opened.add(event(e)):opened.delete(event(e))};
@@ -191,7 +226,7 @@ function drawTabs(matches){
  const selected=$('project').value,focus=tabs.contains(document.activeElement);
  const counts=new Map(),names=new Map(),duplicates=new Set();
  for(const e of matches)counts.set(project(e),(counts.get(project(e))||0)+1);
- for(const e of data.events){
+ for(const e of [...data.events,...(data.coverage||[])]){
    if(names.has(project(e)))continue;
    names.set(project(e),e.project_name);
    counts.set(project(e),counts.get(project(e))||0);
@@ -207,7 +242,7 @@ function drawTabs(matches){
    tab.title=key?name+' · '+key:'全部项目';
    const text=key?(duplicates.has(name)?name+' · '+key.split('/').map(short).join('/'):name):'全部项目';
    tab.append(span(text),span(count,'count'));
-   tab.onclick=()=>{tab.focus({preventScroll:true});$('project').value=key;page=1;render()};
+   tab.onclick=()=>{opened.clear();tab.focus({preventScroll:true});$('project').value=key;page=1;render()};
    tabs.append(tab);
    if(active)$('groups').setAttribute('aria-labelledby',tab.id);
  }
@@ -221,7 +256,9 @@ function render(){
  if(!data)return;
  const value=id=>$(id).value.trim().toLowerCase();
  const q=value('issue'),x=value('execution'),start=value('start'),end=value('end');
- const matches=data.events.filter(e=>{
+ const matches=(inventory?data.coverage||[]:data.events).filter(e=>{
+   if(inventory)return ['level','action','state'].every(k=>!$(k).value||$(k).value===e[k])&&
+     (e.issue_key+' '+e.issue_title).toLowerCase().includes(q)&&[e.host,e.entry,e.resource].join(' ').toLowerCase().includes(value('resource'));
    const date=local(e.at).slice(0,10);
    return ['level','action','status'].every(k=>!$(k).value||$(k).value===e[k])&&
     (e.issue_key+' '+e.issue_title).toLowerCase().includes(q)&&(e.execution_id||'').toLowerCase().includes(x)&&(!start||date>=start)&&(!end||date<=end);
@@ -232,7 +269,21 @@ function render(){
  const pages=Math.max(1,Math.ceil(records.length/size));page=Math.min(page,pages);
  $('groups').replaceChildren();$('empty').hidden=!!records.length;
  $('empty').textContent=start&&end&&start>end?'开始日期不能晚于结束日期。':/^L[01]$/.test($('level').value)?'该等级通常由原生流程处理，当前范围没有采集记录。':data.events.length?'没有匹配的记录，请调整筛选条件。':'当前可见范围暂无记录。';
- if(records.length){
+ if(inventory){
+   const scopes=new Map();
+   for(const e of data.coverage||[]){
+     if($('project').value&&project(e)!==$('project').value)continue;
+     if(!scopes.has(e.scope))scopes.set(e.scope,new Set());
+     scopes.get(e.scope).add(e.state);
+   }
+   $('viewTitle').textContent=[...scopes.values()].some(v=>v.has('partial')||v.size>1)?'已列入口 · 部分接入':'已列入口';
+   $('empty').textContent=data.coverage==null?'接入清单不可用，覆盖情况未知。':'未找到匹配入口，不能推断未接入。';
+   if(records.length){
+     const list=node('div','','box');
+     list.append(...records.slice((page-1)*size,page*size).map(entry));
+     $('groups').append(list);
+   }
+ }else if(records.length){
    const cols=node('div','','cols'),group=node('div','','box');
    for(const col of ['','时间 · 北京','任务','等级','动作','类型','状态','剩余额度'])cols.append(span(col));
    const slice=records.slice((page-1)*size,page*size);
@@ -246,7 +297,7 @@ function render(){
  nav.hidden=pages===1;$('page').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;
 }
 function clear(message){
- data=null;tabs.replaceChildren();$('rail').hidden=true;opened.clear();page=1;
+ $('viewTitle').textContent=inventory?'已列入口':'项目记录';data=null;tabs.replaceChildren();$('rail').hidden=true;opened.clear();page=1;
  $('groups').replaceChildren();$('empty').hidden=false;$('empty').textContent=message;nav.hidden=true;
  for(const id of ['total','notice','source','page'])$(id).textContent='';
  for(const id of ['action','project'])options(id,[]);
@@ -258,6 +309,10 @@ function show(payload){
  for(const e of payload.events){
    if(!['workspace_id','project_id','project_name','issue_id','issue_key','issue_title','event_id','level','action','kind','status','at'].every(k=>typeof e[k]==='string')||!Number.isFinite(Date.parse(e.at))||ids.has(event(e)))throw Error();
    ids.add(event(e));names.set(project(e),e.project_name+' · '+short(e.workspace_id)+' / '+short(e.project_id));actions.set(e.action,actionName(e.action));
+ }
+ for(const e of payload.coverage||[]){
+   names.set(project(e),e.project_name+' · '+short(e.workspace_id)+' / '+short(e.project_id));
+   actions.set(e.action,actionName(e.action));
  }
  payload.events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||cmp(subms(b.at),subms(a.at))||cmp(event(a),event(b)));
  for(const key of opened)if(!ids.has(key))opened.delete(key);
@@ -296,8 +351,18 @@ async function refresh(){
 }
 function hide(){clearTimeout(timeoutId);controller?.abort();controller=null;clear('正在重新核对可见范围…')}
 for(const [value,label] of labels)$('status').add(new Option(label,value));
+function switchView(value){
+ inventory=value;opened.clear();page=1;
+ $('inventory').setAttribute('aria-pressed',String(value));$('history').setAttribute('aria-pressed',String(!value));
+ $('viewTitle').textContent=value?'已列入口':'项目记录';
+ $('hint').textContent=value?'独立部署清单 · 接入不授予业务许可 · 不代表全部入口':'按最新事件排序 · 点击记录查看详情';
+ for(const id of ['status','execution','start','end'])$(id).parentElement.hidden=value;
+ for(const id of ['resource','state'])$(id).parentElement.hidden=!value;
+ render();
+}
+$('history').onclick=()=>switchView(false);$('inventory').onclick=()=>switchView(true);
 form.onsubmit=e=>e.preventDefault();
-form.oninput=()=>{page=1;render()};
+form.oninput=e=>{if(e.target.id==='project')opened.clear();page=1;render()};
 form.onreset=()=>queueMicrotask(()=>{page=1;opened.clear();render()});
 $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
 $('refresh').onclick=refresh;

@@ -10,7 +10,7 @@ p.require(SQL.count(b"COMMIT;") == SQL.count(b"BEGIN READ ONLY;") == 1, "project
 SQL = SQL.replace(b"BEGIN READ ONLY;", b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;").replace(
     b"COMMIT;", b"SELECT release_guard.read_flags(:'scopes', :'viewer'::uuid); COMMIT;"
 )
-VIEWER = "eca63181-1450-4c18-8e4f-038d0012b973"
+
 
 
 FIELDS = set("event_id scope workspace_id project_id issue_id at level action purpose kind execution_id status reason remaining".split())
@@ -19,14 +19,24 @@ SOURCE_FIELDS = {"authority", "source_revision", "logical_id", "source_id", "syn
 
 def read(token, body_bytes):
     body = p.decode(body_bytes)
-    if not token or token.startswith("mat_") or body != {"viewer": VIEWER, "scopes": ["fanren.p023"]}:
+    if (not token or token.startswith("mat_") or not isinstance(body,dict)
+            or set(body) != {"viewer","scopes"} or not isinstance(body["scopes"],list)
+            or len(body["scopes"]) != 1 or not isinstance(body["scopes"][0],str)):
         return None
-    cfg = p.RULES["fanren.p023"]
+    viewer = body["viewer"]
+    cfg = p.RULES.get(body["scopes"][0])
+    if not cfg or not p.uuid(viewer):
+        return None
+    grants = p.decode(Path(__file__).with_name("readers.json").read_bytes())
+    matches = [g for g in grants if (g["scope"],g["workspace_id"],g["project_id"],g["issue_id"]) ==
+               (cfg["id"],cfg["workspace"],cfg["project"],cfg["issue"])]
+    if len(matches)!=1 or not isinstance(matches[0]["connector"],list) or viewer not in matches[0]["connector"]:
+        return None
     me = native.get(token, cfg, "/api/me", 1000000)
-    if not me or p.decode(me).get("id") != VIEWER or not native.allowed(token, cfg):
+    if not me or p.decode(me).get("id") != viewer or not native.allowed(token, cfg):
         return None
     result = subprocess.run(
-        ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "viewer=" + VIEWER,
+        ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "viewer=" + viewer, "-v", "channel=connector",
          "-v", "scopes=" + cfg["id"]], input=SQL, capture_output=True, timeout=7, check=True,
     )
     events = [p.decode(line) for line in result.stdout.splitlines()]

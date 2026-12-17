@@ -43,7 +43,7 @@ flowchart LR
 | `list_authorization_events` | 仅见北京时间 15:20:11.597 起的一条基线。已到末页，未证明更早的撤销与拒绝历史完整 |
 | `list_authorization_policies` | L2、强制执行、要求独审。仍须核独审原件 |
 
-余额 1 → 1，可见登记 0 → 0。原卡 Run 480 → 481，新增 `01a282f1-eda3-7ab1-9cdb-5d9d7cddae94` 与[具名交办](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f1-ed57-791c-b5ff-5948502269dc)、[负责人回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f2-de24-7573-ba5a-7fde93b8b873) 时间接近。归因 UNKNOWN，Todo 按原 Run 核触发来源、创建者或请求号。补证沿原记录读取，不为验收触发新执行。
+余额 1 → 1，可见登记 0 → 0。原卡 Run 480 → 481，新增 `01a282f1-eda3-7ab1-9cdb-5d9d7cddae94` 与[具名交办](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f1-ed57-791c-b5ff-5948502269dc)、[负责人回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f2-de24-7573-ba5a-7fde93b8b873) 已双向对上。原生 Run 的 trigger_comment_id 指向该具名交办，15:41:28（北京时间）完成。回件的 source_task_id 指回同一 Run。归因已核清，属于负责人只读诊断。
 
 ## 云端 Dot 新会话复验
 
@@ -67,11 +67,19 @@ flowchart LR
 
 **决策召回与对账。** 历史 not_met 反例和 P023 旧整轮登记均不授予当前代表轮资格。Decision Service 出现一次参数错误，另一次按 v2 引用查询返回 not_found，按 v2 登记读取成功。先核对象类型、版本与 ID，不能凭单个入口未命中认定原件不存在。[原卡负责人回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282fe-036c-7b61-83d7-ad5e48bd1f3e)、MCP 和 Skill 口径一致。云端未读到专用看板，公子先前的浏览器验收单独保留。
 
+## 2026-12-17 只读召回补验
+
+[Decision Service 1736cb7](https://github.com/CF-FE/decision-service/commit/1736cb7) 已将原有项目结果和 Guard 引用接入普通 MCP。公子刷新后，本地和云端原连接各发现 16 项。两端均以 list_v2_decision_outcomes 读完 audio.targeted-rework 四页（5 + 5 + 5 + 2）。get_v2_decision_outcome 读回 01bc7e63-9eb4-5dc1-8adf-4e68f9c74aad，登记修订 6、观察修订 1，not_met 可作为反例复用。跨项目请求返回 forbidden_scope。将登记号交给 v1 get_decision 返回 not_found，应沿 v2 登记与观察分别查证。
+
+get_v2_guard_reference 以原生批准评论 UUID 读回 observed_at=2026-12-17T08:29:36.942292Z、grants_execution=false。该值是引用观察时间。Guard 自身的 sync_at 未采集，不能用镜像时间替代。Guard 在北京时间 16:12 以 limit=1 查询列表与事件，均仅一条并到末页。决策召回的多页正例不能代替 Guard 分页。
+
+[运维核源回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28313-71de-755a-a9eb-7b941274a0b9)已由[负责人核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28314-408f-74e6-ae15-9d68ff246009)。运维参与过发布和协调，只采信文件、作者和时序核对。原有装配与 C053 声线、节奏样板采用继续有效。负责人已请 G8 原转达经办在获准会话查原答复、样片、覆盖和异议处置最小引用，沿原帖回收，不再派单或重问。四槽及 9517ceed 继续停领。
+
 ## Todo
 
-- **连接维护方** 补两项实装发行号与 Multica 具名调用主体。两条巡查正文仍标 1.0.4，列为文案待对齐，本轮未改。不得用巡查文字、发行记录或 Skill 内容推定安装版本。
+- **连接维护方** 补两项实装发行号与 Multica 具名调用主体。据前次云端回执，两条巡查正文仍标 1.0.4。本轮未能看到两条原计划，保留文案待核，未改计划。不得用巡查文字、发行记录或 Skill 内容推定安装版本。
 - **网关与平台维护方** 有自然多页样本后核续页去重；补核 sync_at 和事件覆盖范围。查询时间不代替同步时间，空历史不能证明从未撤销。
-- **Decision Service 维护方** 核普通 MCP 未暴露新版只读召回入口的原因，明确 v1/v2 的引用和登记查询边界。**云端 Dot** 仅通过获准入口补验专用看板。
+- **云端 Dot** 专用看板需 EasyTier 内网、获准个人登录态及查看人校验。当前用六项只读 MCP 核对，不代理个人身份。仅在有独立获准入口后补验页面。
 - **凡人负责人** 有合法登记样本后核执行入口强制重验、真实回执和同号回程。不得为验收触发生产。
 
 - 凡人经办与独审按原件补核同版独听、采用、异议和时序。未满足不得登记。四槽、录音、整集发布与外部动作均未接入。

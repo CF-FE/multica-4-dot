@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 from queue import Queue
+import runpy
+import subprocess
 import secrets
 import sys
 from tempfile import TemporaryDirectory
@@ -198,6 +200,31 @@ def read_line(limit):
     return parse(line)
 
 
+VERIFY = """
+$ErrorActionPreference='Stop'
+$d = [Console]::In.ReadToEnd() | ConvertFrom-Json
+$cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String($d.cert))
+$key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
+if ($key.KeySize -ne 3072 -or -not $key.VerifyData(
+ [Convert]::FromBase64String($d.message), [Convert]::FromBase64String($d.signature),
+ [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)) {exit 1}
+[Console]::Write("verified")
+"""
+
+
+def verify_dispatch(signature, nonce, run, execution):
+    require(isinstance(signature,str) and len(signature)==512 and
+            len(base64.b64decode(signature,validate=True))==384, "invalid dispatch signature")
+    message = ("guard.dispatch/v1\n"+nonce+"\n"+run+"\n"+execution).encode()
+    request = dict(signature=signature, message=base64.b64encode(message).decode(),
+                   cert=base64.b64encode((HERE/"dispatch.cer").read_bytes()).decode())
+    result = subprocess.run([r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                             "-NoProfile","-NonInteractive","-EncodedCommand",
+                             base64.b64encode(VERIFY.encode("utf-16le")).decode("ascii")],
+                            input=json.dumps(request).encode(),capture_output=True,timeout=30)
+    require(result.returncode==0 and result.stdout==b"verified", "dispatch signature rejected")
+
+
 def process(config,issue,mode):
     p = config["episodes"][issue]
     folder = ROOT/p["directory"]
@@ -232,9 +259,15 @@ def process(config,issue,mode):
         require(not dest.exists() and not any(x.name != Path(scratch).name for x in folder.glob(".role-stage-*")),
                 "competing or interrupted import")
         challenge = dict(nonce=secrets.token_hex(32),proof_sha256=digest(encode(proof)))
+        operation = runpy.run_path(str(HERE/"guard_writer.py"))["operation"]
+        execution = operation("sample.adopt", dict(resource=issue, version=challenge["proof_sha256"],
+                              operation_id=proof["owner_comment"], issue_id=issue,
+                              receipt_sha256=proof["receipt_sha256"]), config["project_id"])
+        require((HERE/"dispatch.cer").is_file(), "missing Guard verification key")
         print(json.dumps(challenge),flush=True)
         response = read_line(2048)
         run = response.pop("run_id")
+        signature = response.pop("dispatch_signature",None)
         require(response == challenge and str(UUID(run)) == run,"invalid owner response")
         meta = dict(proof=proof,run_id=run,parent_sha256=digest(encode(index)),
                     receipt_sha256=digest(document),index_sha256=digest(encode(combined)))
@@ -245,6 +278,7 @@ def process(config,issue,mode):
                 os.fsync(stream.fileno())
         latest,_ = current(folder,p,read_base(folder,p))
         require(latest == index and not dest.exists(), "assembly changed under import")
+        verify_dispatch(signature,challenge["nonce"],run,execution)
         stage.rename(dest)  # Same-volume Windows rename fails if the target already exists.
         actual,history = current(folder,p,baseline)
         require(actual == combined and history[-1] == meta, "publication uncertain; reconcile by receipt")

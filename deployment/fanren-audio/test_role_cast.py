@@ -18,6 +18,8 @@ def uid(value):
 
 class RoleCastTests(unittest.TestCase):
     def setUp(self):
+        self.guarded = self.enterContext(patch.object(Cast, "protected", autospec=True,
+                                                        side_effect=lambda obj, action, effect: effect()))
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -76,6 +78,29 @@ class RoleCastTests(unittest.TestCase):
         self.assertEqual(successor.claim, cast.claim)
         self.assertEqual(successor.submit(lambda: self.fail("must reconcile before any new ticket"))["status"], "reconcile")
 
+    def test_worker_selects_claim_by_grant_even_when_slot_is_shared(self):
+        from role_cast import worker_ticket
+        issue, slot = self.binding["issue_id"], self.binding["slot_id"]
+        self.profiles["episodes"][issue]["retake"] = dict(grant=dict(id=uid(44)), sources={slot:{}})
+        def read(grant):
+            return worker_ticket(self.root, self.profiles, issue, slot, grant)
+        for folder, grant in (("", uid(4)), ("retake-1", uid(44))):
+            path = self.folder/LEDGER/folder/"claims"/slot
+            path.mkdir(parents=True)
+            (path/"attempt.json").write_text(json.dumps(dict(ticket=dict(self.ticket,grant_id=grant),worker_grant_id=grant)))
+        self.assertEqual(read(uid(4))["grant_id"], uid(4))
+        self.assertEqual(read(uid(44))["grant_id"], uid(44))
+        with self.assertRaises(ValueError):
+            read(uid(88))
+        (path/"attempt.json").write_text(json.dumps(dict(ticket=self.ticket,worker_grant_id=uid(44))))
+        with self.assertRaises(ValueError):
+            read(uid(44))
+        cast = self.cast()
+        ctx = SimpleNamespace(runtime=SimpleNamespace(PYTHON="python"),core=SimpleNamespace(RUNTIME=self.root))
+        command = cast.command(ctx, str(self.entry))
+        self.assertEqual(command[-1], uid(4))
+        self.assertEqual(command[:-1], cast.command(ctx, str(self.entry), historical=True))
+
     def test_retake_preserves_original_and_reconciles_lost_ack(self):
         from role_first import binding
         profile = self.profiles["episodes"][uid(1)]
@@ -90,6 +115,8 @@ class RoleCastTests(unittest.TestCase):
         profile["retake"] = dict(grant=dict(id=uid(44)), sources={slot:dict(registration_id=first["registration_id"])})
         second = binding(self.profiles, uid(1), slot)
         cast = self.cast(**second)
+        self.assertEqual(cast.recording_action, "recording.rework")
+        self.assertEqual(self.cast(**first).recording_action, "recording.produce")
         self.assertNotEqual(cast.output, original.output)
         self.assertNotEqual(cast.action_key(), original.action_key())
         with self.assertRaises(ValueError):
@@ -164,7 +191,8 @@ class RoleCastTests(unittest.TestCase):
     def test_real_worker_call_binds_both_identity_sets(self):
         cast = self.cast()
         cast.claim.mkdir(parents=True)
-        claim = dict(ticket=self.ticket, worker_entry=str(cast.entry), job_id=cast.action_key())
+        claim = dict(ticket=self.ticket, worker_entry=str(cast.entry), job_id=cast.action_key(),
+                     worker_grant_id=cast.binding["grant_id"])
         (cast.claim/"attempt.json").write_text(json.dumps(claim))
         called = []
         serial = SimpleNamespace(worker=called.append, generate_once=lambda: None)
@@ -172,6 +200,11 @@ class RoleCastTests(unittest.TestCase):
                 patch.object(cast, "native_profile", return_value=None), \
                 patch.object(cast, "native_job", return_value=(None, serial)):
             cast.worker()
+            serial.generate_once()
+            self.assertEqual(self.guarded.call_args.args[1], "recording.produce")
+            self.guarded.side_effect = PermissionError("no active Run")
+            with self.assertRaises(PermissionError):
+                serial.generate_once()
             for field in ("dispatch_id","run_id","window_id","issue_id","grant_id"):
                 altered = dict(claim, ticket={**self.ticket, field:uid(36)})
                 (cast.claim/"attempt.json").write_text(json.dumps(altered))

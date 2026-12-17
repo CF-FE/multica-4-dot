@@ -9,7 +9,7 @@
     "purpose": "c053_representative_only",
     "candidate": "42b97b3341384b00d31ca4bb1971a031b721ccb198bf39c294a96c740b8796ae",
     "policy": "79233be51e827ad5616a3a4536d83c86a34aa7e5719449840836f1547be113f8",
-    "adapter": "p023",
+    "adapter": "business_qualification",
     "references": [
       "review",
       "adoption",
@@ -56,6 +56,7 @@
       "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
       "57fee1c5-429c-4f28-86a6-1194def8b3bd",
       "e4bbeb4b-52ec-44bd-94c1-0795c376ed05"
-    ]
+    ],
+    "mirror_source": "01a278bd-bf16-77f3-b2f0-076000bea8b6"
   }
 ]

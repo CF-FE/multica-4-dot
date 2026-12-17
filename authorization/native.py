@@ -40,12 +40,16 @@ def query(params):
     # Values come from the validated binding and request, never SQL identifiers or raw bearer credentials.
     script = "".join("\\set p%d %s\n" % (i, value or "none") for i, value in enumerate(params))
     args = """:'p0',:'p1'::uuid,:'p2',string_to_array(nullif(:'p3','none'),',')::uuid[]"""
-    if len(params) == 4:
+    if len(params) == 2:
+        script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
+    elif len(params) == 4:
         script += f"""BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
         WITH s AS MATERIALIZED (SELECT release_guard.snapshot({args}) AS value)
         SELECT jsonb_build_object('data',value,'at',clock_timestamp(),
                'stamp',encode(sha256(convert_to((value-'remaining')::text,'UTF8')),'hex'))
         FROM s WHERE value IS NOT NULL; COMMIT;"""
+    elif len(params) == 6 and params[-1] == "report":
+        script += "BEGIN READ WRITE; SELECT release_guard.report(:'p0',:'p1'::uuid,:'p2',:'p4'::uuid); COMMIT;"
     elif len(params) == 5:
         script += "SELECT release_guard.receipt(:'p0',:'p1'::uuid,:'p2',:'p4'::uuid);"
     else:

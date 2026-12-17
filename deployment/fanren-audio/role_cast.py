@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import sqlite3
 import stat
 import sys
@@ -111,6 +112,7 @@ class Cast:
         self.turn = self.turn[1]
         self.folder = local(root / self.profile["directory"], root)
         ledger = self.folder / LEDGER
+        self.recording_action = "recording.produce"
         grant = self.profile["grant"]["id"]
         if self.part:
             from role_first import binding as freeze_slot
@@ -121,6 +123,7 @@ class Cast:
             from role_first import binding as freeze_slot
             require(slot in self.profile.get("retake", {}).get("sources", {})
                     and self.binding == freeze_slot(self.profiles, issue, slot), "invalid retake scope, slot or voice")
+            self.recording_action = "recording.rework"
             ledger = ledger / "retake-1"
             grant = self.profile["retake"]["grant"]["id"]
         self.claim = local(ledger / "claims" / slot, root)
@@ -172,6 +175,15 @@ class Cast:
 
     def action_key(self):
         return f'{self.binding["registration_id"]}/{self.slot}/generate_custom_voice/1'
+
+    def protected(self, action, effect):
+        adapter = ENTRY.with_name("guard_writer.py")
+        require(adapter.is_file() and adapter.resolve() == adapter, "missing or redirected role guard")
+        run_protected = runpy.run_path(str(adapter))["run_protected"]
+        version = sha256(json.dumps(self.binding, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        subject = dict(operation_id=self.action_key(), resource=self.slot, version=version,
+                       **{key:self.binding[key] for key in ("workspace_id", "project_id", "issue_id", "grant_id")})
+        return run_protected(action, subject, effect)
 
     def old_claim(self):
         # Native retries may have suffixes and split a whole turn into smaller slots.
@@ -310,9 +322,10 @@ class Cast:
         serial.GATED, serial.load = (), lambda: job_ctx
         return job_ctx, serial
 
-    def command(self, ctx, worker_entry):
+    def command(self, ctx, worker_entry, *, historical=False):
         return [str(ctx.runtime.PYTHON), "-I", "-B", "-X", f"pycache_prefix={ctx.core.RUNTIME / 'python-cache'}",
-                worker_entry, "_worker", self.binding["issue_id"], self.slot]
+                worker_entry, "_worker", self.binding["issue_id"], self.slot,
+                *([] if historical else [self.binding["grant_id"]])]
 
     def observed(self):
         result = dict(slot_id=self.slot, registration_id=self.binding["registration_id"])
@@ -335,7 +348,9 @@ class Cast:
             request, req_sha = serial.base.read_request(ctx, self.slot, self.output)
             terminal, digest = core.read_object(controls, self.output / "run.json")
             job, mutex = terminal["job"], terminal["mutex"]
-            require(job["command"] == self.command(ctx, claim["worker_entry"]) and job["label"] == "qwen"
+            require(claim.get("worker_grant_id", self.binding["grant_id"]) == self.binding["grant_id"]
+                    and job["command"] == self.command(ctx, claim["worker_entry"], historical="worker_grant_id" not in claim)
+                    and job["label"] == "qwen"
                     and job["finished_utc"] and (terminal["run_id"], terminal["api_action"], terminal["request_sha256"])
                     == (request["run_id"], result["job_id"], req_sha) and request["run_id"] == result["run_id"],
                     "terminal does not belong to the supervised original action")
@@ -414,7 +429,8 @@ class Cast:
                     require(previous["run_id"] != binding["run_id"] and previous["window_id"] != binding["window_id"]
                             and not self.resume.exists(), "original launch not closed")
                     self.select_resume()
-                claim = dict(ticket=ticket, job_id=self.action_key(), worker_entry=str(self.entry))
+                claim = dict(ticket=ticket, job_id=self.action_key(), worker_entry=str(self.entry),
+                             worker_grant_id=self.binding["grant_id"])
                 ctx, serial = self.native_job(profile, claim, plan_new=True)
                 nvml = controls.NVML(core.NVML)
                 try:
@@ -423,8 +439,11 @@ class Cast:
                     self.claim.parent.mkdir(parents=True, exist_ok=True)
                     controls.plain(self.claim.parent)
                     require(not self.output.exists(), "original output slot is already occupied")
-                    self.claim.mkdir()  # Directory presence spends the only attempt, including interrupted receipt writes.
-                    core.write_new(self.claim / "attempt.json", claim)
+                    def reserve():
+                        check_window(ticket, self.clock(), core.WALL_SECONDS+5)
+                        self.claim.mkdir()  # The directory spends the attempt even after an interrupted write.
+                        core.write_new(self.claim / "attempt.json", claim)
+                    self.protected("recording.claim", reserve)
                     self.output.parent.mkdir(parents=True, exist_ok=True)
                     original = controls.supervise
 
@@ -446,6 +465,7 @@ class Cast:
         require(os.environ.get(NONCE), "worker requires the original supervised parent")
         claim = json.loads(local(self.claim / "attempt.json", self.root).read_bytes())
         require(claim["worker_entry"] == str(self.entry) and claim["job_id"] == self.action_key()
+                and claim.get("worker_grant_id") == self.binding["grant_id"]
                 and self.execution and all(claim["ticket"][field] == value for field, value in
                                            {**self.binding, **self.execution}.items()),
                 "native worker differs from the original claim")
@@ -454,7 +474,10 @@ class Cast:
 
         def generate_once(*args):
             check_window(claim["ticket"], self.clock())
-            return original(*args)
+            def produce():
+                check_window(claim["ticket"], self.clock())
+                return original(*args)
+            return self.protected(self.recording_action, produce)
 
         serial.generate_once = generate_once
         check_window(claim["ticket"], self.clock())
@@ -469,22 +492,30 @@ def submit(binding, read_live_ticket):
     return Cast(binding).submit(read_live_ticket)
 
 
+def worker_ticket(root, profiles, issue, slot, grant_id):
+    require(uuid(grant_id) and re.fullmatch(r"T[0-9]{3,}_[0-9]{3,}_[0-9]{3,}", slot), "invalid worker coordinates")
+    profile = profiles["episodes"][issue]
+    ledger = root / profile["directory"] / LEDGER
+    if slot in profile.get("segments", {}).get("parts", {}):
+        require(grant_id == profile["segments"]["grant"]["id"], "wrong segment grant")
+        ledger /= "segments-1"
+    elif grant_id != profile["grant"]["id"]:
+        require(slot in profile.get("retake", {}).get("sources", {})
+                and grant_id == profile["retake"]["grant"]["id"], "wrong retake grant")
+        ledger /= "retake-1"
+    claim_path = local(ledger / "claims" / slot, root)
+    if grant_id == profile["grant"]["id"] and (claim_path/"resume").exists():
+        claim_path = local(claim_path/"resume", root)
+    claim = json.loads(local(claim_path/"attempt.json", root).read_bytes())
+    ticket = claim["ticket"]
+    require(ticket["slot_id"] == slot and ticket["issue_id"] == issue
+            and ticket["grant_id"] == claim.get("worker_grant_id") == grant_id, "native worker claim coordinates changed")
+    return ticket
+
+
 if __name__ == "__main__":
-    mode, issue, slot = sys.argv[1:]
+    mode, issue, slot, grant_id = sys.argv[1:]
     require(mode == "_worker" and os.environ.get(NONCE), "worker requires the original supervised parent")
-    require(re.fullmatch(r"T[0-9]{3,}_[0-9]{3,}_[0-9]{3,}", slot), "invalid worker slot")
     profiles = json.loads(local(ENTRY.with_name("role_scopes.json"), ROOT).read_bytes())
-    folder = ROOT / profiles["episodes"][issue]["directory"]
     sys.path.insert(0, str(ENTRY.parent))
-    ledger = folder / LEDGER
-    retake = slot in profiles["episodes"][issue].get("retake", {}).get("sources", {})
-    if slot in profiles["episodes"][issue].get("segments", {}).get("parts", {}):
-        ledger = ledger / "segments-1"
-    elif retake:
-        ledger = ledger / "retake-1"
-    claim_path = local(ledger / "claims" / slot, ROOT)
-    if not retake and (claim_path/"resume").exists():
-        claim_path = local(claim_path/"resume", ROOT)
-    ticket = json.loads(local(claim_path/"attempt.json", ROOT).read_bytes())["ticket"]
-    require(ticket["slot_id"] == slot and ticket["issue_id"] == issue, "native worker claim coordinates changed")
-    Cast(ticket, profiles=profiles).worker()
+    Cast(worker_ticket(ROOT, profiles, issue, slot, grant_id), profiles=profiles).worker()

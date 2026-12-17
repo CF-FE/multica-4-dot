@@ -56,5 +56,5 @@ CREATE VIEW release_guard.formal_receipts AS
  SELECT e.decision_id AS logical_id,(e.evidence#>>'{proof,source_id}')::uuid AS source_id,
    (e.evidence#>>'{proof,source_revision}')::bigint AS revision,e.execution,
    'registered'::text AS status,e.committed_at
- FROM release_guard.execution e WHERE e.evidence#>>'{proof,authority}'='guard_signed';
+ FROM release_guard.execution e WHERE e.evidence#>>'{proof,authority}'='guard_signed' AND e.action='qualification.register';
 COMMIT;

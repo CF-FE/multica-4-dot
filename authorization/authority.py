@@ -3,6 +3,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import re
 import ssl
+import subprocess
+import base64
 import sys
 from datetime import datetime
 
@@ -10,13 +12,15 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import protocol as p
 import native
-import fanren
+# The deployed domain module is supplied by the business release. No caller-selected module.
+if any(rule["adapter"] == "business_qualification" for rule in p.RULES.values()):
+    import business_qualification
 
 def signed_qualification(cfg, notes, actor, when, asset):
     """A signed grant still requires an independent, completed native review."""
     p.require("formal" in cfg and cfg["references"] == ["review"] and cfg["independent"]
               and cfg["reviewer"] != cfg["agent"] and cfg["reviewer"] in cfg["authorizers"]
-              and cfg["reviewer"] != cfg["approver"] and cfg["action"] == "qualification.register",
+              and cfg["reviewer"] != cfg["approver"] and (cfg["action"] == "qualification.register" or cfg["adapter"] == "external_effect"),
               "bad formal qualification")
     if notes:
         note = notes["review"]
@@ -31,7 +35,9 @@ def signed_qualification(cfg, notes, actor, when, asset):
                   "missing independent signoff")
 
 
-ADAPTERS = {"p023": fanren.validate, "signed_qualification": signed_qualification}
+ADAPTERS = {"signed_qualification": signed_qualification, "external_effect": signed_qualification}
+if "business_qualification" in sys.modules:
+    ADAPTERS["business_qualification"] = business_qualification.validate
 
 
 def decide(record, req, asset):
@@ -128,6 +134,7 @@ def decide(record, req, asset):
                 {k: v for k, v in data.items() if k != "remaining"},
                 req.get("references"),
                 req.get("execution"),
+                req.get("nonce"),
             ]
         )
     )
@@ -163,11 +170,32 @@ def decide(record, req, asset):
     )
 
 
+def resolve(req, token):
+    p.require(set(req) == {"mode","task","action"} and p.uuid(req["task"]), "invalid context")
+    action = req["action"]
+    spec = p.policy.ACTIONS[action]
+    actor = native.query([p.digest(token.encode("ascii")),req["task"]])
+    if not actor or actor["task"] != req["task"] or not native.allowed(token,actor):
+        return None
+    matching = [c for c in p.RULES.values() if c["action"] == action
+                and all(c[k] == actor[k] for k in ("workspace","project","agent","issue"))]
+    # Only return operation coordinates to the verified task. The ledger remains authoritative.
+    keys = ("id","action","level","executions","review_ref","adapter","candidate","policy",
+            "decision_id","agent","workspace","project","issue","purpose","max_uses")
+    return dict(actor=actor, action=action, minimum=spec.level,
+                path="native" if spec.level < 2 else "enforced",
+                bindings=[{k:c[k] for k in keys if k in c} for c in matching])
+
+
 def authorize(req, token):
+    if req.get("mode") == "resolve":
+        return resolve(req,token)
     cfg, ids = p.parse(req)
     if not native.allowed(token, cfg):
         return None
     args = [p.digest(token.encode("ascii")), req["task"], cfg["id"], ",".join(ids)]
+    if req["mode"] == "report":
+        return native.query(args + [req["execution"], "report"])
     if req["mode"] == "receipt":
         receipt = native.query(args + [req["execution"]])
         if receipt and receipt["action"] == cfg["action"] and receipt["decision"] == cfg["decision_id"]:
@@ -190,7 +218,14 @@ def authorize(req, token):
             answer.update(result="prepared", ticket=bound["secret"], remaining=bound["remaining"])
         else:
             p.require(bound["secret"] is None, "unconfirmed")
-            answer.update(result="registered", remaining=bound["remaining"])
+            status = "committed" if cfg["adapter"] == "external_effect" else "registered"
+            answer.update(result=status, remaining=bound["remaining"])
+            if cfg["action"] == "sample.adopt":
+                # Only attest an already committed intent. The Windows process owns the nonce.
+                message = "\n".join(("guard.dispatch/v1",req["nonce"],req["task"],req["execution"]))
+                signed = subprocess.run(["/usr/bin/openssl","dgst","-sha256","-sign","/run/guard/dispatch.key"],
+                                        input=message.encode(),capture_output=True,check=True,timeout=3)
+                answer["dispatch_signature"] = base64.b64encode(signed.stdout).decode("ascii")
     return answer
 
 
@@ -220,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if self.path not in ("/v1/authorization", "/v1/authorization/read", "/v1/authorization/reference") or "Transfer-Encoding" in self.headers:
+            if self.path not in ("/v2/authorization", "/v1/authorization/read", "/v1/authorization/reference") or "Transfer-Encoding" in self.headers:
                 return self.reply(400)
             (length,) = self.headers.get_all("Content-Length", [])
             (auth,) = self.headers.get_all("Authorization", [])
@@ -243,7 +278,13 @@ class Handler(BaseHTTPRequestHandler):
             if not 1 <= int(length) <= 2048:
                 return self.reply(400)
             req = p.decode(self.rfile.read(int(length)))
-            p.parse(req)
+            if not isinstance(req,dict):
+                return self.reply(400)
+            if req.get("mode") == "resolve":
+                if not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:
+                    return self.reply(400)
+            else:
+                p.parse(req)
         except (ValueError, TypeError, KeyError, RecursionError):
             return self.reply(400)
         try:
@@ -268,7 +309,7 @@ class Server(HTTPServer):
 
 
 if __name__ == "__main__":
-    if not p.RULES or any(v["adapter"] not in ADAPTERS for v in p.RULES.values()):
+    if any(v["adapter"] not in ADAPTERS for v in p.RULES.values()):
         raise RuntimeError("policy changed")
     server = Server(("0.0.0.0", 8443), Handler)
     server.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

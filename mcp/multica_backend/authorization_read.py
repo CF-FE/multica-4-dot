@@ -6,13 +6,30 @@ import json
 import ssl
 from uuid import UUID
 
-SCOPE = "fanren.p023"
-VIEWER = "eca63181-1450-4c18-8e4f-038d0012b973"
-CARD = dict(instance_id="tencent", workspace_id="e25be43b-82b6-419d-9085-bb5c5700b1af",
-            project_id="be3d81b3-9bbd-4b58-98f6-6180911cea96", issue_id="01a22d2f-8464-7f12-a083-6c92e2bb12c9")
+from pathlib import Path
+
+READERS = Path("/opt/multica-backend/readers.json")
+
+
+def routes(instance_id, instance, args):
+    if len(instance.principals) != 1:
+        raise PermissionError()
+    selected = []
+    for row in json.loads(READERS.read_bytes()):
+        if (row["instance_id"] != instance_id or not isinstance(row["connector"], list)
+                or instance.expected_user_id not in row["connector"]
+                or any(row[k] != args[k] for k in ("workspace_id", "project_id"))
+                or any(k in args and args[k] != row[k] for k in ("issue_id", "scope"))):
+            continue
+        selected.append(row)
+    if not selected or len({r["scope"] for r in selected}) != len(selected):
+        raise PermissionError()
+    return selected
+
+
 DESCRIPTIONS = {
     "list_authorizations": "List visible Guard bindings, latest activity first. Not a grant.",
-    "get_authorization": "Read a binding by scope (fanren.p023), not an execution receipt.",
+    "get_authorization": "Read a binding by scope, not an execution receipt.",
     "check_authorization": "Read diagnostic blockers only. Never issues a ticket or authorizes execution.",
     "get_authorization_receipt": "Reconcile one execution ID without retrying it. Missing means unknown.",
     "list_authorization_events": "Page through recorded baseline, ticket states and registrations. No comment text.",
@@ -20,11 +37,11 @@ DESCRIPTIONS = {
 }
 
 
-def fetch(instance):
+def fetch(instance, scope):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations("/opt/multica-backend/guard.pem")
     with closing(HTTPSConnection("10.207.56.3", 18443, timeout=10, context=context)) as conn:
-        conn.request("POST", "/v1/authorization/read", json.dumps({"viewer": VIEWER, "scopes": [SCOPE]}),
+        conn.request("POST", "/v1/authorization/read", json.dumps({"viewer": instance.expected_user_id, "scopes": [scope]}),
                      {"Authorization": "Bearer " + instance.token, "Content-Type": "application/json"})
         with conn.getresponse() as r:
             if r.status in (401, 403, 404):
@@ -44,10 +61,10 @@ def instant(value):
     return t.astimezone(timezone.utc)
 
 
-def project(data, name, args):
+def project(data, name, args, card):
     events = []
     for row in data["events"]:
-        if row["scope"] != SCOPE or any(row[k] != CARD[k] for k in ("workspace_id", "project_id", "issue_id")):
+        if row["scope"] != card["scope"] or any(row[k] != card[k] for k in ("workspace_id", "project_id", "issue_id")):
             raise PermissionError()
         event = {k: row[k] for k in ("event_id", "scope", "workspace_id", "project_id", "issue_id",
                                     "at", "level", "action", "purpose", "kind", "execution_id",
@@ -110,6 +127,27 @@ def project(data, name, args):
     rows = [e for e in events if all(args.get(k, e[k]) == e[k] for k in ("status", "level", "action"))
             and ("since" not in args or instant(e["at"]) >= instant(args["since"]))
             and ("until" not in args or instant(e["at"]) < instant(args["until"]))]
+    return dict(result, items=rows)
+
+
+def query(instance, cards, name, args, reader):
+    # Never combine authority, coverage or quota across scopes.
+    for card in cards:
+        reader.get_issue(card["issue_id"])
+    results = [project(fetch(instance, card["scope"]), name, args, card) for card in cards]
+    if not name.startswith("list_"):
+        result, = results
+        return result
+    if len(results) == 1:
+        result = results[0]
+        rows = result.pop("items")
+    else:
+        rows = [item for response in results for item in response.pop("items")]
+        rows.sort(key=lambda e: (instant(e["at"]), e["event_id"]), reverse=True)
+        if len({e["event_id"] for e in rows}) != len(rows):
+            raise ValueError()
+        result = dict(authorization="UNKNOWN", as_of=datetime.now(timezone.utc).isoformat(),
+                      scopes=results)
     start = 0
     if "after" in args:
         indices = [i for i, e in enumerate(rows) if e["event_id"] == args["after"]]

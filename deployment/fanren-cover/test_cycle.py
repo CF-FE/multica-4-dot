@@ -1,5 +1,7 @@
+import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
@@ -12,6 +14,9 @@ def uid(n):
 
 class Contract(unittest.TestCase):
     def setUp(self):
+        guard = patch("cycle.guarded_claim", side_effect=lambda subject, effect: effect())
+        self.guard = guard.start()
+        self.addCleanup(guard.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name) / "ledger"
@@ -75,6 +80,50 @@ class Contract(unittest.TestCase):
                 ),
                 1,
             )
+
+    def test_upgrade_existing_ledger_once(self):
+        from install_claim_guard import install
+
+        with self.slots.write() as db:
+            db.execute("DROP TRIGGER fanren_cover_guard_v1")
+        source = uid(56)
+        self.slots.reserve(source, "grant", 1, "abc", None, {})
+        self.slots.sending(source, {})
+        self.slots.posted(source, uid(57))
+        with self.assertRaisesRegex(ValueError, "interlock"):
+            Slots(self.db).claim(source, uid(57), uid(58))
+        self.guard.assert_not_called()
+        path = self.db.resolve()
+        backup, rows = install(path)
+        self.assertTrue(Path(backup).is_file())
+        self.assertEqual(install(path), ("present", rows))
+        with self.slots.write() as db, self.assertRaises(sqlite3.OperationalError):
+            db.execute("UPDATE slots SET claimant='legacy'")
+
+    def test_guard_interlock_rejection_and_lost_ack(self):
+        source, dispatch, claimant = uid(40), uid(41), uid(42)
+        self.slots.reserve(source, "grant", 1, "abc", None, {"version": next_version(source)})
+        self.slots.sending(source, {"version": next_version(source)})
+        self.slots.posted(source, dispatch)
+        with self.slots.write() as db, self.assertRaises(sqlite3.OperationalError):
+            db.execute("UPDATE slots SET claimant=?,state='claimed' WHERE source=?", (claimant, source))
+        self.guard.side_effect = PermissionError("blocked")
+        with self.assertRaises(PermissionError):
+            self.slots.claim(source, dispatch, claimant)
+        self.assertEqual(self.slots.get(source)["state"], "posted")
+
+        def timeout(subject, effect):
+            self.assertEqual(subject["operation_id"], source)
+            self.assertEqual(subject["version"], "abc")
+            effect()
+            raise TimeoutError("receipt lost")
+
+        self.guard.side_effect = timeout
+        with self.assertRaises(TimeoutError):
+            self.slots.claim(source, dispatch, claimant)
+        self.assertFalse(Slots(self.db).claim(source, dispatch, uid(43)))
+        self.assertEqual(self.guard.call_count, 2)
+        self.assertEqual(self.slots.get(source)["claimant"], claimant)
 
     def test_permission_requires_original_author_or_exact_attestation(self):
         proposal = dict(id=uid(22), created_at="2026-12-01T08:30:00Z")

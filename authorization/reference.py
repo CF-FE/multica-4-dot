@@ -4,21 +4,21 @@ from pathlib import Path
 import subprocess
 import protocol as p
 
-SCOPE = "fanren.p023"
-ANCHOR = "01a278bd-bf16-77f3-b2f0-076000bea8b6"
-
-
 def snapshot(key, body):
     if not key.isascii() or len(key) != 64 or not hmac.compare_digest(
         Path("/run/guard/reference.key").read_text().strip(), key
     ):
         return None
-    cfg = p.RULES[SCOPE]
-    if body != {"scope": SCOPE, "decision_id": ANCHOR} or cfg["anchors"][ANCHOR][0] != "member":
+    if not isinstance(body,dict) or set(body) != {"scope","decision_id"}:
+        return None
+    scope, anchor = body["scope"],body["decision_id"]
+    cfg = p.RULES.get(scope)
+    if (not cfg or not p.uuid(anchor) or cfg.get("mirror_source") != anchor
+            or cfg["anchors"].get(anchor,[None])[0] != "member"):
         return None
     sql = "BEGIN READ ONLY; SELECT release_guard.reference(:'scope',:'anchor'::uuid); COMMIT;"
     raw = subprocess.run(
-        ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "scope="+SCOPE, "-v", "anchor="+ANCHOR],
+        ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "scope="+scope, "-v", "anchor="+anchor],
         input=sql.encode(), capture_output=True, timeout=6, check=True,
     ).stdout.strip()
     if not raw:

@@ -47,7 +47,7 @@ def repair_admission(expected, ticket):
 
 
 def patched(original):
-    check(sha256(original).hexdigest() == BASE, "Mac speed slot baseline changed")
+    check(sha256(original).hexdigest() in (BASE, "bd0c423b629127187d5588c9f982062ef3290f0d37f261118b0f4d862f69c78c"), "Mac speed slot baseline changed")
     check(original.count(ANCHOR) == 1 and original.count(b"def answer_ticket(") == 1,
           "Mac callback anchor changed")
     output = original.replace(ANCHOR, b"    verify_ticket_reply(query, reply)\n"
@@ -81,6 +81,9 @@ def deploy(root, action):
         check(re.fullmatch(r"[0-9a-f]{64}", active), "invalid production selector")
         now = read(path)
         original = read(backup) if backup.exists() else now
+        if sha256(now).hexdigest() == "f6bd98f6a134e502410eca177ac858d8cb325fb2b0015adab2829da54ebe1156":
+            check(action == "verify" and sha256(original).hexdigest() == BASE, "do not replace protected writer")
+            return dict(active=active, callback=sha256(now).hexdigest(), guarded=True)
         new = patched(original)
         check(now in (original, new) and stat.S_IMODE(path.stat().st_mode) == 0o600,
               "unrecognized Mac callback or file mode")

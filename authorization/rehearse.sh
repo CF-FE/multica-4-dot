@@ -46,10 +46,12 @@ else
   docker exec -i "$db" pg_restore --exit-on-error -U multica -d multica --no-owner --no-privileges < "$stage/source.dump"
   shadow -v bindings="$(cat code/bindings.json)" <install.sql
   shadow <board_access.sql
-  shadow <read_api.sql
+  shadow -v readers="$(cat code/readers.json)" <read_api.sql
   shadow <reference.sql
   shadow </opt/multica-guard/evidence/schema.sql
   shadow <sources.sql
+  shadow <effect.sql
+  shadow <context.sql
 fi
 test "$(shadow -c "SELECT NOT has_table_privilege('release_guard_reader','release_guard.attestation','INSERT') AND NOT has_table_privilege('release_guard_board','release_guard.ticket','SELECT') AND has_function_privilege('release_guard_reader','release_guard.bind(text,uuid,text,uuid[],text,uuid,text,uuid)','EXECUTE')")" = t
 # For the current image only, recreate the exact state before the last reversible index migration.
@@ -63,7 +65,8 @@ shadow <<'SQL'
 DO $$
 DECLARE src public.comment; cfg jsonb;
 BEGIN
- SELECT config INTO STRICT cfg FROM release_guard.origin WHERE scope='fanren.p023';
+ SELECT config INTO cfg FROM release_guard.origin WHERE config->>'adapter'='business_qualification' LIMIT 1;
+ IF cfg IS NULL THEN RETURN; END IF;
  SELECT * INTO STRICT src FROM public.comment WHERE id=(SELECT jsonb_object_keys(cfg->'anchors') LIMIT 1)::uuid;
  src.content:='我撤回对 P023 代表轮的采用';
  IF release_guard.image(src,cfg)->>'signals' IS DISTINCT FROM '["all"]' THEN RAISE EXCEPTION 'baseline withdrawal'; END IF;

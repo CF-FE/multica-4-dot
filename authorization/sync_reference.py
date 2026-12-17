@@ -6,7 +6,7 @@ import os
 import ssl
 import subprocess
 
-REQUEST = {"scope":"fanren.p023","decision_id":"01a278bd-bf16-77f3-b2f0-076000bea8b6"}
+REQUEST = json.loads(Path(__file__).with_name("reference.json").read_bytes())
 
 
 def fetch():

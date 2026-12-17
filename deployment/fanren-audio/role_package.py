@@ -19,7 +19,11 @@ def sources():
         pace = HERE.parents[2]/"fanren-work/scripts/audio_pace.py"
     paths = {"audio_pace.py":pace,"audio_pace_policy.py":pace.with_name("audio_pace_policy.py"),
              "audio_integrity.py":HERE.parent/"production_cycle/audio_integrity.py"}
-    return {name: paths.get(name, HERE/name).read_bytes() for name in FILES}
+    guard = Path.home()/".config/authorization-guard"
+    files = {name: paths.get(name, HERE/name).read_bytes() for name in FILES}
+    for name in ("guard_writer.py", "cert.pem", "endpoint.json", "dispatch.cer"):
+        files[name] = (guard/name).read_bytes()
+    return files
 
 
 def package():
@@ -27,6 +31,14 @@ def package():
     digests = {name: sha256(data).hexdigest() for name, data in files.items()}
     revision = sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()
     return revision, digests
+
+
+def verify_package(folder, digests):
+    # Keep the encoded command below Windows' command length limit. Names are fixed release inputs.
+    records = ";".join(f"'{name}'='{value}'" for name,value in digests.items())
+    return (f"$p='{folder}';$h=@{{{records}}};"
+            "foreach ($n in $h.Keys) {if ((Get-FileHash -LiteralPath (Join-Path $p $n)).Hash "
+            "-ne $h[$n]) {throw 'reader drift'}};")
 
 
 def command(config, issue, write=False, *, assembly=None):
@@ -38,10 +50,7 @@ def command(config, issue, write=False, *, assembly=None):
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._@:-]*", host) or "'" in py or "\n" in py:
         raise ValueError("invalid host binding")
     lines = ["$ErrorActionPreference='Stop'", "$ProgressPreference='SilentlyContinue'"]
-    lines.append(f"$p='{folder}'")
-    for name, digest in digests.items():
-        lines.append(f"if ((Get-FileHash -LiteralPath (Join-Path $p '{name}')).Hash -ne '{digest}')"
-                     " {throw 'reader drift'}")
+    lines.append(verify_package(folder,digests))
     script = "win_role.py" if write else "role_reader.py"
     if assembly is not None:
         if assembly not in ("assembly-check","assembly-plan","adopt-preview","adopt-role") or write:

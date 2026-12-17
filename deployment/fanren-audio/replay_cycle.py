@@ -29,7 +29,9 @@ else:
         if file.name=="cover_outcome.py" and actual!=digest:
             cover=json.loads((here.parent/"fanren-cover/registrar/manifest.json").read_bytes())[file.name]
             if cover["before"]==digest and actual in (cover["after"],
-                    "22b3b6c5b3286fd61dbad7bd5b727066e47b4c746f00ca919fbb9c16d45dcc1a"):
+                    "22b3b6c5b3286fd61dbad7bd5b727066e47b4c746f00ca919fbb9c16d45dcc1a",
+                    # CLOU-121 P023 R5 host projection, reviewed 3170c650.
+                    "5a22fa698b08cfdf4b778d58061a5fc0c0c8b0428f23889ff316c45af88dae47"):
                 continue
         if file.name == "audio_speed_slots.py" and actual != digest:
             sys.path.insert(0,str(here))
@@ -122,7 +124,8 @@ def replay():
             reply = json.loads(json.dumps(dict(ticket=ticket,window=window,request=request)))
             verified = verify_ticket_reply(request,reply)
             slots = SpeedSlots(ledger, lambda _:verified)
-            claim = slots.claim(uid,fixture.SLOT,execution=execution)
+            with patch('audio_speed_slots.protected', create=True, side_effect=lambda a,t,r,effect: effect()):
+                claim = slots.claim(uid,fixture.SLOT,execution=execution)
             assert claim["status"]=="claimed"
             # Simulate a process dying before acknowledging the first claim.
             recovered = SpeedSlots(ledger).lookup_execution(site)
