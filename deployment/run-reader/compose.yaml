@@ -1,6 +1,6 @@
 services:
   reader:
-    image: multica-run-reader:pg17
+    image: multica-runtime:pg17
     build:
       context: .
       args:

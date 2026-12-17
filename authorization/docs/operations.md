@@ -15,6 +15,8 @@ bash -n provision.sh
 
 [Compose](../compose.yaml) 运行独立的只读文件系统容器，通过 Multica 网络访问后端与主库。[首次安装脚本](../provision.sh) 面向腾讯自部署宿主，会创建凭据、备份数据库、安装角色及触发器并启动服务。它不是日常重启或升级命令。
 
+Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-run-reporter.md#共用运行镜像)。首次安装前确认本机标签与运行中的 Reader 镜像 ID 一致。日常仅切换目标服务，在部署根目录运行 `sudo docker compose -p multica-guard up -d --no-deps --no-build --pull never guard`。切换看板时把末尾的 `guard` 换为 `board`。分别核对服务入口、只读挂载、原端口和未授权拒绝。不要重跑首次安装脚本。
+
 - 部署根目录为 `/opt/multica-guard`，容器将发布目录的 `./code` 挂载到 `/code`。先按挂载布局准备代码、绑定与策略，不能直接把源码目录当成已装配发布包。
 - 核对镜像摘要、网络、证书、访问范围及数据库备份。私钥和数据库凭据保留在受控宿主的 `/etc/multica-guard`。客户端只分发经核对的公开证书。
 - 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、reference.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。

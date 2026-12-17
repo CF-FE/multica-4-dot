@@ -11,7 +11,7 @@ if [ ! -e /etc/multica-guard-evidence/issuers.json ]; then
 fi
 chmod 700 evidence evidence/psql
 pg=multica-postgres-1
-test "$(docker inspect multica-run-reader-reader-1 -f '{{.Image}}')" = "$(docker image inspect multica-run-reader:pg17 -f '{{.Id}}')"
+test "$(docker inspect multica-run-reader-reader-1 -f '{{.Image}}')" = "$(docker image inspect multica-runtime:pg17 -f '{{.Id}}')"
 docker compose config -q
 test -s /opt/multica-guard/evidence/schema.sql
 mkdir -m 700 /etc/multica-guard

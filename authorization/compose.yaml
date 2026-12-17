@@ -1,6 +1,6 @@
 services:
   guard:
-    image: multica-run-reader:pg17
+    image: multica-runtime:pg17
     entrypoint: ["/usr/bin/python3", "-IB", "/code/authority.py"]
     command: []
     init: true
@@ -23,7 +23,7 @@ services:
     ports: ["10.207.56.3:18443:8443"]
     networks: [native]
   board:
-    image: multica-run-reader:pg17
+    image: multica-runtime:pg17
     entrypoint: ["/usr/bin/python3", "-IB", "/code/cloud_board.py"]
     command: []
     init: true

@@ -55,7 +55,7 @@ Multica v0.11.0 的普通账号 PAT 继承账号权限，workspace member 仍能
 
 首次部署由数据库所有者通过 `psql` 执行 `projection.sql`，传入 `workspace_id`、`project_id` 和专用数据库密码的 `reader_verifier`。用受控 stdin 提供 SCRAM verifier。数据库凭据放入 `/etc/multica-run-reader/pgpass`。读取容器仅接收本机 HTTP bearer 的摘要 `http.sha256`，摘要按完整 `Authorization` 值（含 `Bearer ` 前缀）计算。两个文件均置于宿主机 root 独占的目录，由 Compose 单文件只读挂载，容器 UID 65532 可读。HTTP bearer 原文只交给 systemd 补报服务。 [PostgreSQL 17 psql](https://www.postgresql.org/docs/17/app-psql.html)
 
-把 `deployment/run-reader` 的四个文件安装到宿主机私有部署目录，从该目录执行 `sudo docker compose -p multica-run-reader up -d --build`。使用已核准的 PG17 基础镜像，可通过 `POSTGRES_IMAGE` 固定本机镜像版本。签名 Debian 包构建可经 `DEBIAN_MIRROR` 使用云主机镜像源。首次启动成功后把补报器 `multica_origin` 指向该回环端口。优先启动 timer 并观察其首次自然调度。
+把 `deployment/run-reader` 的四个文件安装到宿主机私有部署目录，首次构建时从该目录执行 `sudo docker compose -p multica-run-reader up -d --build reader`。使用已核准的 PG17 基础镜像，可通过 `POSTGRES_IMAGE` 固定本机镜像版本。签名 Debian 包构建可经 `DEBIAN_MIRROR` 使用云主机镜像源。首次启动成功后把补报器 `multica_origin` 指向该回环端口。优先启动 timer 并观察其首次自然调度。
 
 ### 登记、撤销与升级
 
@@ -85,3 +85,11 @@ PY
 ```
 
 暂停用 `sudo systemctl disable --now multica-run-reporter.timer`，再用 `sudo systemctl stop multica-run-reporter.service` 停止在途扫描。保留数据库，恢复后能沿原 ID 对账。开发验证运行 `python3 -B -m unittest discover -s tests -v`，测试使用系统 OpenSSL 创建一次性回环证书。
+
+## 共用运行镜像
+
+`multica-runtime:pg17` 由 [Reader 构建配置](../deployment/run-reader/compose.yaml) 生成。Reader 使用默认入口，[Guard 与看板](../authorization/docs/operations.md) 分别指定独立入口、账号、挂载和端口。镜像标签共用，Compose 项目名仍为 `multica-run-reader` 和 `multica-guard`。更换标签不会改变运行中的容器。
+
+仅改名时，先核对三个运行实例的镜像 ID 一致，备份两份 Compose 配置及 Guard 安装脚本。确认新标签未被其他镜像占用，再用 `sudo docker image tag <核准的镜像ID> multica-runtime:pg17` 创建标签。保留旧标签用于回退。配置更新后在各自部署目录核验 `docker compose config -q`，确认目标服务空闲，再逐个切换。
+
+Reader 在 `/opt/multica-run-reader` 执行 `sudo docker compose -p multica-run-reader up -d --no-deps --no-build --pull never reader`。逐项检查容器镜像 ID、原端口、回环未认证查询返回 401，再按 Guard 手册独立切换其他服务。需要回退时恢复备份和旧标签，按同一方式仅重建受影响的容器。后续若重新构建共享镜像，需单独核验三个服务的兼容性和实际镜像 ID。
