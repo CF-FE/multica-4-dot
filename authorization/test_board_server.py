@@ -70,7 +70,7 @@ class Visibility(unittest.TestCase):
                 for n in allowed])
 
     def wrap(self, rows):
-        return rows, [[n,"w",n,"i"+n,"act","2"] for n in set(r["scope"] for r in rows)]
+        return rows, [[n,"w",n,"i"+n,"act","2",[]] for n in set(r["scope"] for r in rows)]
 
     def test_coverage(self):
         grants = {"a":("Project","A","Test","example")}
@@ -137,6 +137,16 @@ class Visibility(unittest.TestCase):
             events(self.rules, read=self.read, fetch=Mock(side_effect=RuntimeError()))
         with self.assertRaises(PermissionError):
             events(self.rules, read=self.read, fetch=lambda *_: ([],[]))
+
+    def test_delegation_visibility(self):
+        rows, visible = self.rows(["a"])
+        visible[0][-1].append(dict(scope="a",status="pending"))
+        read = lambda: events(self.rules,read=self.read,fetch=lambda *_: (rows,visible))
+        self.assertEqual(read()["delegations"][0]["project_id"],"a")
+        for extra in [dict(scope="b"),dict(reason="private")]:
+            visible[0][-1]=[dict({"scope":"a"},**extra)]
+            with self.assertRaises(ValueError):
+                read()
 
     def test_truncated(self):
         result = events(self.rules, read=self.read, fetch=lambda *_: self.rows(["a"] * 501))

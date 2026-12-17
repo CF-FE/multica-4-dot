@@ -361,7 +361,7 @@ class NativeOperations:
             self._issue(workspace_id, project_id, issue_id)
             return {"workspace_id": workspace_id, "project_id": project_id, "issue_id": issue_id,
                     "thread_id": args["thread_id"], "complete": True,
-                    "comments": self._read_thread(workspace_id, issue_id, args["thread_id"])}
+                    "comments": self._read_thread(workspace_id, issue_id, args["thread_id"], repair=True)}
         limit, offset = args.get("limit", 50), args.get("offset", 0)
         if action == "list_issues":
             return self._list_issues(workspace_id, args["project_id"], limit, offset, args.get("status"))
@@ -584,7 +584,7 @@ class NativeOperations:
             return report({"status": "unknown", "reason": "receipt_not_persisted"})
         return report(result)
 
-    def _read_thread(self, workspace_id, issue_id, thread_id):
+    def _read_thread(self, workspace_id, issue_id, thread_id, *, repair=False):
         # The native tail endpoint repeats the root on every page and uses a composite cursor.
         path = f"/api/issues/{issue_id}/comments"
         query = {"thread": thread_id, "tail": 50}
@@ -636,6 +636,22 @@ class NativeOperations:
         comments[root["id"]] = root
         if thread_id not in comments or comments[thread_id]["deleted_at"] is not None:
             raise NativeOperationError("thread_anchor_unconfirmed")
+        # Multica filters recovery comments after pagination using only children
+        # on that page. A parent split from its child can disappear. Read-only
+        # callers may retry the same thread once without tail, never the issue.
+        if repair and "before" in query and any(
+            r["parent_id"] and r["parent_id"] not in comments for r in comments.values()
+        ):
+            full = _array(self._http.request(
+                "GET", f"{path}?{urlencode({'thread': thread_id})}", workspace_id=workspace_id,
+                incomplete_headers=("X-Comments-Truncated", "X-Multica-Next-Before", "X-Multica-Next-Before-Id"),
+            ))
+            rows = [_thread_comment(row, issue_id) for row in full]
+            snapshot = {r["id"]: r for r in rows}
+            if (len(snapshot) != len(rows) or len(rows) > 2001
+                    or any(snapshot.get(k) != v for k, v in comments.items())):
+                raise NativeOperationError("incomplete_thread")
+            comments = snapshot
         verified = {root["id"]}
         for comment_id in comments:
             lineage = set()

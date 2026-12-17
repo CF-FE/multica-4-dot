@@ -126,6 +126,7 @@ input,select{font-size:13px;padding:6px 4px}
 <div id="empty" class="box" role="status">正在核对可见范围…</div>
 <div id="groups" role="tabpanel" tabindex="0"></div>
 <nav hidden><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></nav>
+<section id="delegations" hidden aria-label="委托详情"></section>
 <footer><p id="source"></p><p>每 60 秒自动刷新。仅展示当前身份可读取的已采集记录。L0、L1 通常由 Multica 原生权限处理，不计入本看板。剩余额度按当前状态计算。准备票据或登记资格不代表已执行录音、发布等外部动作。</p></footer>
 </main>
 <script>
@@ -226,7 +227,7 @@ function drawTabs(matches){
  const selected=$('project').value,focus=tabs.contains(document.activeElement);
  const counts=new Map(),names=new Map(),duplicates=new Set();
  for(const e of matches)counts.set(project(e),(counts.get(project(e))||0)+1);
- for(const e of [...data.events,...(data.coverage||[])]){
+ for(const e of [...data.events,...(data.coverage||[]),...(data.delegations||[])]){
    if(names.has(project(e)))continue;
    names.set(project(e),e.project_name);
    counts.set(project(e),counts.get(project(e))||0);
@@ -252,6 +253,43 @@ function drawTabs(matches){
  const delta=active.getBoundingClientRect().left-tabs.getBoundingClientRect().left;
  if(delta<0||delta+active.offsetWidth>tabs.clientWidth)tabs.scrollLeft+=delta-(tabs.clientWidth-active.offsetWidth)/2;
 }
+const delegationScopes=new Map([['workspace','工作区'],['project','项目'],['issue','任务']]);
+const delegationReasons=new Set(['approve','reject','return','escalate']);
+function showDelegations(q){
+ const area=$('delegations');
+ area.replaceChildren();area.hidden=!inventory;
+ if(!inventory)return;
+ const rows=(data.delegations||[]).filter(e=>
+   (!$('project').value||project(e)===$('project').value)&&
+   ['level','action'].every(k=>!$(k).value||$(k).value===e[k])&&
+   (e.issue_key+' '+e.issue_title).toLowerCase().includes(q));
+ area.append(node('h3','委托详情'+(data.delegations==null?'':' · '+rows.length)));
+ if(!rows.length){
+   area.append(node('p',data.delegations==null?'未采集委托数据，状态未知。':'当前可见范围与筛选条件下暂无委托。'));
+   return;
+ }
+ area.append(node('p','按项目、任务、等级和动作筛选。委托记录不代替执行前验权。','muted'));
+ const list=node('div','','box');
+ for(const e of rows){
+   const d=node('details','','entry'),body=node('dl');
+   const val=v=>v==null||v===''?'UNKNOWN':typeof v==='object'?JSON.stringify(v):String(v);
+   const add=(k,v)=>body.append(node('dt',k),node('dd',val(v)));
+   const head=node('summary',[e.project_name,e.issue_key,e.level,actionName(e.action),labels.get(e.status)||val(e.status)].join(' · '));
+   add('任务',e.issue_title);add('父委托号',e.parent_id);add('授权实例',e.scope);add('委托人',e.principal);add('受托人',e.delegate);
+   add('委托范围',delegationScopes.get(e.scope_kind));add('执行人',e.executor);add('实际审批人',e.approver);
+   add('原因代码',delegationReasons.has(e.reason_code)?e.reason_code:null);add('修订',e.revision);
+   add('到期时间',e.expires_at==null&&e.until_revoked===true?'直至撤销':
+     Number.isFinite(Date.parse(e.expires_at))?local(e.expires_at):null);
+   add('影响',e.impact);
+   if(e.use_limit!=null){
+     add('使用上限',e.use_limit);add('占用',e.reserved);add('已用',e.consumed);add('剩余',e.remaining);
+   }else add('计次方式',e.unmetered===true?'不计次':null);
+   add('依据',e.evidence);add('请求号',e.request_id);
+   add('逻辑授权号',e.decision_id);add('最近执行号',e.execution_id);
+   d.append(head,body);list.append(d);
+ }
+ area.append(list);
+}
 function render(){
  if(!data)return;
  const value=id=>$(id).value.trim().toLowerCase();
@@ -263,7 +301,7 @@ function render(){
    return ['level','action','status'].every(k=>!$(k).value||$(k).value===e[k])&&
     (e.issue_key+' '+e.issue_title).toLowerCase().includes(q)&&(e.execution_id||'').toLowerCase().includes(x)&&(!start||date>=start)&&(!end||date<=end);
  });
- drawTabs(matches);
+ drawTabs(matches);showDelegations(q);
  const records=$('project').value?matches.filter(e=>project(e)===$('project').value):matches;
  $('total').textContent=new Set(records.map(project)).size+' 个项目 · '+records.length+' 条';
  const pages=Math.max(1,Math.ceil(records.length/size));page=Math.min(page,pages);
@@ -297,6 +335,7 @@ function render(){
  nav.hidden=pages===1;$('page').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;
 }
 function clear(message){
+ $('delegations').replaceChildren();$('delegations').hidden=true;
  $('viewTitle').textContent=inventory?'已列入口':'项目记录';data=null;tabs.replaceChildren();$('rail').hidden=true;opened.clear();page=1;
  $('groups').replaceChildren();$('empty').hidden=false;$('empty').textContent=message;nav.hidden=true;
  for(const id of ['total','notice','source','page'])$(id).textContent='';
@@ -310,7 +349,7 @@ function show(payload){
    if(!['workspace_id','project_id','project_name','issue_id','issue_key','issue_title','event_id','level','action','kind','status','at'].every(k=>typeof e[k]==='string')||!Number.isFinite(Date.parse(e.at))||ids.has(event(e)))throw Error();
    ids.add(event(e));names.set(project(e),e.project_name+' · '+short(e.workspace_id)+' / '+short(e.project_id));actions.set(e.action,actionName(e.action));
  }
- for(const e of payload.coverage||[]){
+ for(const e of [...(payload.coverage||[]),...(payload.delegations||[])]){
    names.set(project(e),e.project_name+' · '+short(e.workspace_id)+' / '+short(e.project_id));
    actions.set(e.action,actionName(e.action));
  }

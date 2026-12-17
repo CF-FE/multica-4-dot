@@ -46,7 +46,7 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
 
 运行 `PG_IMAGE=本地已核镜像 bash check-effects.sh` 另验十一类动作。该脚本独占同一隔离容器名，应与上面的测试串行。它在临时库导入独立测试签名，用本地文件模拟效果，不调用生产模型或发布渠道。检查受管入口无绑定、改版、重复执行及写后断连。验收报告分别记录实际被替换的宿主写者和仅参加隔离测试的动作。
 
-按[一次切换与退出条件](architecture.md#一次切换与退出条件)核清存量，以下只用于旧部署一次性迁移。存量版本升级执行 `sudo bash upgrade-effects.sh`。脚本只接受原 P023 单绑定，先校验并备份主库及原部署目录，再停 Guard、核在途票、升级函数和看板。失败时不启动旧写者。同步独立公钥 dispatch.cer 与 Win 包，私钥留在腾讯。全新安装使用 provision.sh 和 provision-board.sh，不重复执行增量升级。
+全新安装使用 provision.sh 与 provision-board.sh，code/ 含 delegated.py。已完成实例迁移的服务按[委托升级与恢复](delegation.md#停用与恢复)执行。旧版一次性迁移只保留在历史提交，不回切旧写者。
 
 ## 升级与恢复
 

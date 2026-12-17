@@ -28,6 +28,25 @@ def row(id, parent_id, *, author_type="member", author_id=USER, content="origina
 
 
 class AuditThreadTests(unittest.TestCase):
+    def test_only_reads_recover_a_cross_page_missing_parent_from_same_thread(self):
+        root, parent, child, old = row(ROOT,None), row(REPLY,ROOT), row(ACCEPTED,REPLY), row(OTHER,ROOT)
+        headers = {"X-Multica-Next-Before": CURSOR, "X-Multica-Next-Before-Id": ACCEPTED}
+        older = ROOT_PATH + "&" + urlencode({"before": CURSOR, "before_id": ACCEPTED})
+        full = NOTE_PATH + "?" + urlencode({"thread": ROOT})
+        pages = {("GET", ROOT_PATH): (200,[root,child],headers), ("GET",older): [root,old]}
+        with fixture({**pages, ("GET",full): [root,old,parent,child]}) as (adapter,calls,_):
+            result = adapter().call("dot","read_issue_thread",READ)
+            self.assertEqual(len(result["comments"]),4)
+            with self.assertRaises(NativeOperationError):
+                adapter().call("dot","reply_issue_thread",WRITE)
+            self.assertFalse(writes(calls))
+        for bad in ([root,old,child], [root,old,parent,dict(child, revision=2)],
+                    [root,old,parent,parent,child], [root,old,dict(parent,parent_id=ACCEPTED),child]):
+            with fixture({**pages, ("GET",full): bad}) as (adapter,calls,_):
+                with self.assertRaises(NativeOperationError):
+                    adapter().call("dot","read_issue_thread",READ)
+                self.assertFalse(writes(calls))
+
     def test_reads_complete_pages_and_keeps_the_acknowledgement_actor_and_parent(self):
         root, reply = row(ROOT, None), row(REPLY, ROOT)
         ack = row(ACCEPTED, REPLY, author_type="agent", author_id=AGENT, content="accepted")

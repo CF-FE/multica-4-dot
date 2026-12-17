@@ -102,6 +102,9 @@ def bindings(path):
             "revokers",
         )
         policy.route(cfg["action"], cfg)
+        if "delegation_id" in cfg:
+            require(cfg.get("instance_id") and uuid(cfg["delegation_id"]) and cfg["level"] == 2 and cfg["adapter"] == "external_effect"
+                    and cfg.get("formal") and cfg["independent"] is True, "delegation boundary")
         if "formal" in cfg:
             record = cfg["formal"]
             require(cfg["adapter"] in ("signed_qualification", "external_effect") and cfg["anchors"] == {}

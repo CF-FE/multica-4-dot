@@ -213,6 +213,14 @@ BEGIN
     OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
  SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
  decision:=cfg->>'decision_id';
+ IF cfg ? 'delegation_id' THEN
+   -- Keep the relation stable until the same transaction issues or consumes the ticket.
+   LOCK TABLE release_guard.ticket IN ROW EXCLUSIVE MODE NOWAIT;
+   IF NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='release_guard.ticket'::regclass
+      AND tgname='guard_delegated_ticket' AND tgenabled IN ('O','A') AND tgtype=23
+      AND tgqual IS NULL AND tgfoid=to_regprocedure('release_guard.guard_delegated_ticket()')
+      AND tgattr::text='') THEN RETURN NULL; END IF;
+ END IF;
  IF cfg->>'adapter'='external_effect' AND NOT coalesce((cfg->'executions') ? execution_id::text,false)
    THEN RETURN NULL; END IF;
  IF cfg ? 'formal' THEN

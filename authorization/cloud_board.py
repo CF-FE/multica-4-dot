@@ -66,7 +66,7 @@ def project(scopes, viewer):
     require(separator and sql.count(b"COMMIT;") == 1, "projection contract")
     catalog = cte[cte.index(b"WITH scopes AS"):]+b""")
 SELECT json_build_object('visible',coalesce(json_agg(json_build_array(
- scope,workspace,project,issue_id,action,level)), '[]'::json)) FROM scopes;
+ scope,workspace,project,issue_id,action,level,release_guard.delegation_status(scope,:'viewer'::uuid))), '[]'::json)) FROM scopes;
 COMMIT;"""
     sql = sql.replace(b"BEGIN READ ONLY;", b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;")
     result = subprocess.run(
@@ -151,7 +151,9 @@ def events(rules=RULES, *, read, fetch=project):
         raise PermissionError("no visible scopes")
     rows, visible = fetch(allowed,viewer)
     grants = {}
-    for scope, ws, project_id, issue, action, level in visible:
+    delegations = []
+    public = set("scope parent_id principal delegate approver status revision expires_at use_limit scope_kind until_revoked unmetered executor reason_code reserved consumed remaining evidence execution_id impact request_id decision_id".split())
+    for scope, ws, project_id, issue, action, level, children in visible:
         if scope not in allowed:
             raise PermissionError("scope mismatch")
         cfg = rules[scope]
@@ -159,6 +161,13 @@ def events(rules=RULES, *, read, fetch=project):
                 (cfg["workspace"],cfg["project"],cfg["issue"],cfg["action"],str(cfg["level"])),
                 "binding mismatch")
         grants[scope] = allowed[scope]
+        name, key, title, _ = grants[scope]
+        require(isinstance(children, list), "delegation list")
+        for child in children:
+            require(set(child) <= public and child["scope"] == scope
+                    and all(type(v) in (str,int,type(None),bool) for v in child.values()), "delegation scope")
+            delegations.append(dict(child, workspace_id=ws, project_id=project_id, issue_id=issue,
+                                    project_name=name, issue_key=key, issue_title=title, action=action, level="L"+level))
     if not grants:
         raise PermissionError("no visible scopes")
     try:
@@ -200,7 +209,7 @@ def events(rules=RULES, *, read, fetch=project):
         as_of=datetime.now(timezone.utc).isoformat(),
         source="Multica · 腾讯自部署 · 已登记范围",
         truncated=len(rows) > 500,
-        events=output, coverage=inventory,
+        events=output, coverage=inventory, delegations=delegations,
     )
 
 

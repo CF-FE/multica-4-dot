@@ -130,6 +130,43 @@ def check(browser, width):
     assert query(".event a").first.get_attribute("href").endswith("/CLOU-3")
     query("#inventory").click()
     assert "未知" in query("#empty").inner_text()
+    assert "未采集" in query("#delegations").inner_text()
+    response["json"]["delegations"]=[]
+    refresh()
+    assert "暂无委托" in query("#delegations").inner_text()
+    response["json"]["delegations"]=[
+        dict(example(3),delegate="委托甲",remaining=0,use_limit=1,reserved=1,consumed=0,evidence="x"*128,
+             scope_kind="issue",executor="执行甲",reason_code="approve",parent_id="父委托甲",decision_id="逻辑甲"),
+        dict(example(2),delegate="委托乙")]
+    refresh()
+    query("#tabs button").nth(1).click()
+    assert query("#delegations details").count()==1
+    query("#delegations summary").click()
+    assert "委托甲" in query("#delegations").inner_text()
+    assert "委托乙" not in query("#delegations").text_content()
+    def delegation_fields():
+        return dict(zip(query("#delegations dt").all_text_contents(),query("#delegations dd").all_text_contents()))
+
+    fields=delegation_fields()
+    assert [fields[k] for k in ("使用上限","占用","已用","剩余")]==["1","1","0","0"]
+    assert [fields[k] for k in ("委托范围","执行人","原因代码","父委托号","逻辑授权号")]==[
+        "任务","执行甲","approve","父委托甲","逻辑甲"]
+    assert "单位" not in fields and "预算" not in fields
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.screenshot(path=screen / f"delegations-{width}.png")
+    row=response["json"]["delegations"][0]
+    row.update(use_limit=None,reason_code="不得展示的正文")
+    for flag,kind,label in [(None,"project","项目"),(True,"workspace","工作区")]:
+        row.update(unmetered=flag,until_revoked=flag,scope_kind=kind)
+        refresh()
+        fields=delegation_fields()
+        assert fields["委托范围"]==label
+        assert fields["计次方式"]==("不计次" if flag else "UNKNOWN")
+        assert fields["到期时间"]==("直至撤销" if flag else "UNKNOWN")
+        assert fields["原因代码"]=="UNKNOWN"
+        assert not set(fields).intersection({"使用上限","占用","已用","剩余","单位","预算"})
+    query("#tabs button").first.click()
+    response["json"]["delegations"]=[]
     entry=dict(example(3), action="media.publish", level="L3", permission="no_matching_grant", resource="样本", host="Mac", entry="登记", state="verified",
                verified_at=now, evidence="仅隔离验证", version="test")
     response["json"]["coverage"]=[entry,dict(entry,host="Windows",state="missing",permission="no_matching_grant",action="media.publish",level="L3")]

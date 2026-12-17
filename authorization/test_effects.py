@@ -11,6 +11,7 @@ from uuid import uuid5, NAMESPACE_URL
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import guard_writer as writer
+import delegated
 from test_guard import synthetic_rules, synthetic_rules_confirmation, p, protocol, a
 from signed_fixture import ds, statement
 
@@ -74,7 +75,9 @@ class Effects(unittest.TestCase):
         self.assertEqual(sql(b"SELECT current_database()").stdout.strip(),b"effects")
         for cfg,confirmation,_ in fixtures():
             sql(statement(cfg,confirmation).encode())
-        rules=[cfg for cfg,_,_ in fixtures()]
+        # The SQL-only suite also injects an illegal L3 binding to check denial.
+        sql(Path(__file__).with_name("delegation_fixture.sql").read_bytes().replace(b",'test.media.publish'", b""))
+        rules=json.loads(sql(b"SELECT json_agg(config) FROM release_guard.origin").stdout)
         def transport(token,req):
             return a.authorize(req,token)
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,6 +97,25 @@ class Effects(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     writer.run_protected("cover.claim",SUBJECT,lambda:self.fail("inherited permission"))
                 sql(f"UPDATE issue SET project_id='{p.PROJECT}' WHERE id='{rules[0]['issue']}'".encode())
+                service_key="b"*64
+                registry=root/"delegates.json"
+                registry.write_bytes(protocol.encode({protocol.digest(service_key.encode()):"cloud-dot"}))
+                sql(b"ALTER TABLE release_guard.ticket DISABLE TRIGGER guard_delegated_ticket")
+                with self.assertRaises(PermissionError):
+                    writer.run_protected("cover.claim",SUBJECT,lambda:self.fail("missing trigger"))
+                sql(b"ALTER TABLE release_guard.ticket ENABLE TRIGGER guard_delegated_ticket")
+                with self.assertRaisesRegex(PermissionError, "CalledProcessError"):
+                    writer.run_protected("cover.claim",SUBJECT,lambda:self.fail("no approval"))
+                with patch.object(delegated,"DIRECTORY",registry):
+                    for scope in ("cover.claim","recording.claim"):
+                        rid=sql(("SELECT request_id FROM release_guard.delegation_request WHERE scope='test."+scope+"'").encode()).stdout.decode().strip()
+                        args=dict(request_id=rid,revision=1,choice="approve",reason="fixture")
+                        body=protocol.encode(args)
+                        self.assertIsNone(delegated.decide("c"*64,body))
+                        with self.assertRaises(ValueError):
+                            delegated.decide(service_key, protocol.encode(dict(args,actor="spoof")))
+                        for _ in range(2):
+                            self.assertEqual(delegated.decide(service_key,body)["status"],"approve")
                 for action in ACTIONS:
                     dest=root/action
                     effect=lambda:dest.write_text(action)
@@ -123,6 +145,9 @@ class Effects(unittest.TestCase):
 if __name__ == "__main__":
     if sys.argv[1:] == ["seed"]:
         seed()
+    elif sys.argv[1:] == ["evidence"]:
+        for cfg,confirmation,_ in fixtures():
+            print(statement(cfg,confirmation))
     elif sys.argv[1:] == ["bindings"]:
         print(json.dumps([cfg for cfg,_,_ in fixtures()]))
     else:

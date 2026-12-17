@@ -255,11 +255,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if self.path not in ("/v2/authorization", "/v1/authorization/read", "/v1/authorization/reference") or "Transfer-Encoding" in self.headers:
+            if self.path not in ("/v2/authorization", "/v2/authorization/delegation", "/v1/authorization/read", "/v1/authorization/reference") or "Transfer-Encoding" in self.headers:
                 return self.reply(400)
             (length,) = self.headers.get_all("Content-Length", [])
             (auth,) = self.headers.get_all("Authorization", [])
             token = auth.removeprefix("Bearer ")
+            if self.path.endswith("/delegation"):
+                if not auth.startswith("Bearer ") or not 1 <= int(length) <= 8192:
+                    return self.reply(403)
+                import delegated
+                try:
+                    result = delegated.decide(token, self.rfile.read(int(length)))
+                except subprocess.CalledProcessError as exc:
+                    return self.reply(409 if exc.returncode == 3 else 503)
+                except (OSError, subprocess.TimeoutExpired):
+                    return self.reply(503)
+                return self.reply(200, result) if result else self.reply(403)
             if self.path.endswith(("/read", "/reference")):
                 if not auth.startswith("Bearer ") or not 1 <= int(length) <= 2048:
                     return self.reply(403)

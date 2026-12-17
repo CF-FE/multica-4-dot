@@ -59,7 +59,7 @@
     <rect class="guard" x="-212" y="512" width="424" height="136" rx="14"/>
     <text class="amber" y="541">L2 / L3 · 已接入的受保护动作</text>
     <text class="name" y="575">Authorization Guard</text>
-    <text y="605">有权人授权 → 唯一账本</text>
+    <text y="605">执行许可与受托审批分开核验</text>
     <text class="note" y="631">实际写者核原件、撤销、额度及独审</text>
     <text class="amber" y="678">↓ 仅允许已核准的动作</text>
   </g>
