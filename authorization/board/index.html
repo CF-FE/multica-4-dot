@@ -213,7 +213,7 @@ async function refresh(){
  const active=controller=new AbortController(),timer=setTimeout(()=>active.abort(),40000);
  $('refresh').disabled=true;
  try{
-   const response=await fetch('/api/events',{signal:active.signal,cache:'no-store',redirect:'error',credentials:'same-origin'});
+   const response=await fetch('/api/events',{headers:{'X-Guard-View':'1'},signal:active.signal,cache:'no-store',redirect:'error',credentials:'same-origin'});
    if(!response.ok)throw response.status;
    const payload=await response.json();
    if(active===controller)show(payload);

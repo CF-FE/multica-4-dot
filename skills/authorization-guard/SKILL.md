@@ -2,7 +2,7 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Authorization Guard
@@ -16,7 +16,7 @@ metadata:
 
 ## 读者和协调员
 
-腾讯只读看板 https://10.207.56.3:18741/ 仅在 EasyTier 内网使用，核对证书后在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
+腾讯只读看板 http://10.207.56.3:18741/ 仅在 EasyTier 内网使用，在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
 
 通过原 Multica Backend 连接查询授权范围内的对象，沿原卡和原执行号核实。工具缺失、未采集、超出可见范围或服务异常时保留 UNKNOWN。不要借用执行身份。查到策略、活动基线或剩余额度都不代表持有许可。
 

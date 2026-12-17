@@ -42,7 +42,7 @@ services:
       PGCONNECT_TIMEOUT: "3"
     volumes:
       - ./board-code:/code:ro
-      - /etc/multica-board:/run/board:ro
+      - /etc/multica-board/pgpass:/run/board/pgpass:ro
     ports: ["10.207.56.3:18741:18741"]
     networks: [native]
 networks:

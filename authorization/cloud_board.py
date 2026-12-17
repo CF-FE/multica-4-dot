@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import http.client
-import ssl
 import re
 from functools import partial
 from pathlib import Path
@@ -149,8 +148,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path != "/api/events":
                 return self.reply(404)
             if (
-                self.headers.get("Sec-Fetch-Site") != "same-origin"
-                or self.headers.get("Origin", "https://" + ORIGIN) != "https://" + ORIGIN
+                self.headers.get_all("X-Guard-View") != ["1"]
+                or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                or self.headers.get("Origin", "http://" + ORIGIN) != "http://" + ORIGIN
             ):
                 return self.reply(403)
             self.reply(200, json.dumps(events(read=partial(native, session(self.headers))), ensure_ascii=False).encode())
@@ -162,8 +162,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain("/run/board/cert.pem", "/run/board/key.pem")
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    server.socket = ctx.wrap_socket(server.socket, server_side=True)
-    server.serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
