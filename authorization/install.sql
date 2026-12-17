@@ -1,0 +1,306 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout='1500ms';
+SET LOCAL statement_timeout='12s';
+CREATE ROLE release_guard_owner NOLOGIN NOINHERIT;
+CREATE ROLE release_guard_reader LOGIN NOINHERIT CONNECTION LIMIT 3 PASSWORD NULL;
+ALTER ROLE release_guard_reader SET default_transaction_read_only=on;
+ALTER ROLE release_guard_reader SET statement_timeout='5s';
+ALTER ROLE release_guard_reader SET timezone='UTC';
+CREATE SCHEMA release_guard AUTHORIZATION release_guard_owner;
+GRANT USAGE ON SCHEMA public TO release_guard_owner;
+GRANT SELECT (id,workspace_id,project_id,status,assignee_type,assignee_id,revision) ON public.issue TO release_guard_owner;
+GRANT SELECT (id,workspace_id,lead_type,lead_id,visibility,archived_at) ON public.project TO release_guard_owner;
+GRANT SELECT (id,issue_id,workspace_id,parent_id,author_type,author_id,source_task_id,type,created_at,updated_at,revision,deleted_at,content) ON public.comment TO release_guard_owner;
+GRANT SELECT (id,issue_id,agent_id,status,started_at,completed_at) ON public.agent_task_queue TO release_guard_owner;
+GRANT SELECT (token_hash,task_id,workspace_id,user_id,agent_id,expires_at) ON public.task_token TO release_guard_owner;
+GRANT SELECT (id,issue_id,workspace_id,comment_id,url,size_bytes) ON public.attachment TO release_guard_owner;
+GRANT SELECT (id,workspace_id,owner_id,archived_at) ON public.agent TO release_guard_owner;
+GRANT SELECT (workspace_id,user_id) ON public.member TO release_guard_owner;
+-- Row locks require an UPDATE privilege. Only the non-login definer has it.
+GRANT UPDATE(id) ON public.issue,public.project,public.agent_task_queue,public.task_token,public.attachment,public.agent,public.member TO release_guard_owner;
+SET LOCAL ROLE release_guard_owner;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+CREATE TABLE release_guard.origin (
+ scope text PRIMARY KEY, config jsonb NOT NULL, issue_id uuid NOT NULL,
+ started timestamptz NOT NULL,
+ baseline_sha256 text NOT NULL, epoch uuid NOT NULL DEFAULT gen_random_uuid(),
+ challenge uuid NOT NULL DEFAULT gen_random_uuid(),
+ boot timestamptz NOT NULL DEFAULT pg_postmaster_start_time(),
+ trigger_identity text NOT NULL, changes bigint NOT NULL DEFAULT 0, roots bigint NOT NULL, rows bigint NOT NULL,
+ suspended boolean NOT NULL DEFAULT false, intact boolean NOT NULL DEFAULT true
+);
+-- No raw bodies in history. Even edits followed by reversions advance the journal.
+CREATE TABLE release_guard.journal (
+ scope text NOT NULL, seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, comment_id uuid NOT NULL,
+ event text NOT NULL, prior jsonb, after_image jsonb
+);
+CREATE INDEX ON release_guard.journal(scope,comment_id,seq DESC);
+CREATE INDEX release_guard_signals ON release_guard.journal(scope,seq) WHERE after_image->>'signals' IS NOT NULL;
+CREATE TABLE release_guard.fault(issue_id uuid PRIMARY KEY, failed_at timestamptz DEFAULT clock_timestamp());
+-- Independent operations review. Neither the service login nor task identities can attest.
+CREATE TABLE release_guard.attestation (
+ scope text NOT NULL, epoch uuid NOT NULL, challenge uuid NOT NULL, changes bigint NOT NULL,
+ refs uuid[] NOT NULL CHECK(cardinality(refs)>0), evidence_id uuid NOT NULL UNIQUE,
+ recorded_by name NOT NULL DEFAULT session_user, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(scope,epoch,challenge,changes,refs)
+);
+CREATE TABLE release_guard.ticket (
+ execution uuid PRIMARY KEY, secret_sha bytea NOT NULL, task_id uuid NOT NULL,
+ decision_id text NOT NULL, refs uuid[] NOT NULL, version text NOT NULL, epoch uuid NOT NULL,
+ expires_at timestamptz NOT NULL,
+ scope text NOT NULL, snapshot_sha text NOT NULL, issued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ previous jsonb NOT NULL DEFAULT '[]', used_at timestamptz
+);
+-- This is the protected effect, not permission for an external side effect.
+CREATE TABLE release_guard.execution (
+ execution uuid PRIMARY KEY REFERENCES release_guard.ticket(execution), scope text NOT NULL,
+ decision_id text NOT NULL, action text NOT NULL, purpose text NOT NULL, candidate text NOT NULL,
+ actor jsonb NOT NULL, evidence jsonb NOT NULL, version text NOT NULL, committed_at timestamptz NOT NULL
+);
+CREATE INDEX ON release_guard.ticket(scope,decision_id,used_at,expires_at);
+CREATE FUNCTION release_guard.image(c public.comment, cfg jsonb) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog SET timezone='UTC' AS $$
+ SELECT jsonb_build_object(
+  'id',c.id,'workspace',c.workspace_id,'parent',c.parent_id,'revision',c.revision,
+  'deleted',c.deleted_at,'source',c.source_task_id,'author',c.author_id,'kind',c.author_type,
+  'type',c.type,'created',c.created_at,'updated',c.updated_at,
+  'sha',encode(sha256(convert_to(c.content,'UTF8')),'hex'),
+  'signals',CASE WHEN (cfg->'revokers') ? (c.author_type||':'||c.author_id::text)
+    THEN CASE WHEN c.content ~* (cfg->>'withdrawal') THEN '["all"]'::jsonb
+    ELSE (SELECT jsonb_agg(CASE
+      WHEN (cfg->'stop') ? marker THEN 'all'
+      WHEN starts_with(line,marker||' ') THEN btrim(substr(line,length(marker)+1))
+      ELSE 'unknown' END ORDER BY n)
+      FROM regexp_split_to_table(c.content,E'[\n\r\x0B\f\x1C-\x1E\u0085\u2028\u2029]') WITH ORDINALITY t(line,n)
+      CROSS JOIN jsonb_array_elements_text((cfg->'stop') || (cfg->'targeted')) m(marker)
+      WHERE starts_with(ltrim(line,E' \t'),marker))
+  END END)
+$$;
+CREATE FUNCTION release_guard.capture() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog SET lock_timeout='350ms' AS $$
+DECLARE target uuid; r record;
+ before_row jsonb;
+ after_row jsonb;
+ cid uuid;
+BEGIN
+ FOR r IN SELECT scope,config,issue_id FROM release_guard.origin
+    WHERE issue_id IN (OLD.issue_id,NEW.issue_id) ORDER BY scope LOOP
+ target := r.issue_id;
+ before_row := NULL;
+ after_row := NULL;
+ IF OLD.issue_id=target THEN before_row := release_guard.image(OLD,r.config); END IF;
+ IF NEW.issue_id=target THEN after_row := release_guard.image(NEW,r.config); END IF;
+ cid := coalesce(NEW.id, OLD.id);
+ UPDATE release_guard.origin SET changes=changes+1,
+    challenge=CASE WHEN TG_OP='INSERT' AND NEW.author_type='agent'
+       AND NEW.author_id=(r.config->>'agent')::uuid AND NEW.revision=1
+       AND NEW.content=('/note'||chr(10)||chr(10)||'AUTHZ-NO-OBJECTION/1 '||r.scope||' '||challenge::text)
+       THEN challenge ELSE gen_random_uuid() END,
+    rows=rows+(after_row IS NOT NULL)::int-(before_row IS NOT NULL)::int,
+    roots=roots+(after_row IS NOT NULL AND NEW.parent_id IS NULL)::int
+               -(before_row IS NOT NULL AND OLD.parent_id IS NULL)::int,
+    intact=intact AND (before_row IS NOT DISTINCT FROM
+        (SELECT after_image FROM release_guard.journal WHERE scope=r.scope AND comment_id=cid ORDER BY seq DESC LIMIT 1))
+        AND (OLD.id IS NULL OR NEW.id IS NULL OR OLD.id=NEW.id)
+        AND (after_row IS NULL OR NEW.workspace_id=(r.config->>'workspace')::uuid)
+        AND (after_row IS NULL OR NEW.parent_id IS NULL OR EXISTS
+          (SELECT FROM public.comment WHERE id=NEW.parent_id AND issue_id=target))
+        AND (before_row IS NULL OR after_row IS NULL OR OLD.parent_id IS NOT DISTINCT FROM NEW.parent_id)
+        AND (TG_OP <> 'UPDATE' OR (before_row IS NOT NULL AND after_row IS NOT NULL)) WHERE scope=r.scope;
+ IF NOT FOUND THEN RAISE EXCEPTION 'release_guard journal missing'; END IF;
+ INSERT INTO release_guard.journal(scope,comment_id,event,prior,after_image) VALUES (r.scope,cid,TG_OP,before_row,after_row);
+ END LOOP;
+ RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+ -- Roll back this capture, preserve the native mutation and durably fail closed.
+ INSERT INTO release_guard.fault(issue_id) SELECT DISTINCT issue_id FROM release_guard.origin
+ WHERE issue_id IN (OLD.issue_id,NEW.issue_id) ON CONFLICT DO NOTHING;
+ IF NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id IN (OLD.issue_id,NEW.issue_id))
+ THEN RAISE; END IF;
+ RETURN NULL;
+END $$;
+CREATE FUNCTION release_guard.trigger_identity() RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT string_agg(format('%s:%s:%s',tgname,oid,xmin),',' ORDER BY tgname)
+ FROM pg_trigger WHERE tgrelid='public.comment'::regclass AND tgname IN
+ ('release_guard_add','release_guard_edit','release_guard_drop','release_guard_reset')
+$$;
+-- A table reset invalidates the baseline. Normal writes remain card-scoped.
+CREATE FUNCTION release_guard.invalidate() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog AS $$
+BEGIN UPDATE release_guard.origin SET intact=false; RETURN NULL; END $$;
+CREATE FUNCTION release_guard.snapshot(token_digest text, task uuid, binding text, ids uuid[])
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog SET timezone='UTC' AS $$
+DECLARE
+ target uuid; ws uuid; proj uuid; holder uuid; cfg jsonb; actor jsonb;
+BEGIN
+ IF pg_is_in_recovery() THEN RETURN NULL; END IF;
+ SELECT config,issue_id INTO STRICT cfg,target FROM release_guard.origin WHERE scope=binding;
+ ws := (cfg->>'workspace')::uuid;
+ proj := (cfg->>'project')::uuid;
+ holder := (cfg->>'agent')::uuid;
+ SELECT jsonb_build_object('user',t.user_id,'agent',t.agent_id,'task',task,'workspace',ws,
+    'issue',target,'project',proj,'revision',i.revision,'visibility',p.visibility,'started_at',q.started_at)
+ INTO STRICT actor FROM public.task_token t JOIN public.agent_task_queue q ON q.id=t.task_id
+ JOIN public.issue i ON i.id=q.issue_id JOIN public.project p ON p.id=i.project_id
+ JOIN public.agent a ON a.id=q.agent_id AND a.workspace_id=ws AND a.archived_at IS NULL
+ JOIN public.member m ON m.user_id=t.user_id AND m.workspace_id=ws
+ WHERE t.token_hash=token_digest AND t.task_id=task AND t.workspace_id=ws AND t.agent_id=holder
+   AND t.expires_at>clock_timestamp() AND q.agent_id=holder AND q.status='running'
+   AND q.started_at<=clock_timestamp() AND q.completed_at IS NULL AND i.id=target AND i.workspace_id=ws
+   AND i.assignee_id=holder AND i.assignee_type='agent' AND i.status='in_progress'
+   AND p.id=proj AND p.workspace_id=ws AND (cfg->>'require_lead'='false' OR (p.lead_id=holder AND p.lead_type='agent'))
+   AND p.visibility='workspace' AND p.archived_at IS NULL;
+ RETURN (
+ WITH notes AS (
+  SELECT c.id,c.issue_id,c.author_id,c.author_type,c.source_task_id,c.revision,c.created_at,
+    c.updated_at,c.content,c.deleted_at,
+    jsonb_build_object('id',q.id,'issue_id',q.issue_id,'workspace_id',ws,'agent_id',q.agent_id,
+      'status',q.status,'started_at',q.started_at,'completed_at',q.completed_at) AS run
+  FROM public.comment c JOIN public.agent_task_queue q ON q.id=c.source_task_id AND q.issue_id=target
+  WHERE c.issue_id=target AND c.workspace_id=ws AND c.id=ANY(ids) AND c.type='comment'
+ )
+ SELECT jsonb_build_object(
+   'remaining',(cfg->>'max_uses')::integer-(SELECT count(*) FROM release_guard.ticket WHERE scope=binding AND decision_id=cfg->>'decision_id' AND used_at IS NOT NULL),
+   'attestation',(SELECT t.evidence_id FROM release_guard.attestation t
+       JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
+       WHERE t.scope=binding AND t.refs=ids),
+   'actor',actor, 'origin',(SELECT to_jsonb(o) FROM release_guard.origin o WHERE scope=binding),
+   'asset',(SELECT encode(sha256(convert_to(jsonb_build_array(id,comment_id,url,size_bytes)::text,'UTF8')),'hex')
+      FROM public.attachment WHERE issue_id=target AND workspace_id=ws AND id=(cfg->>'asset')::uuid),
+   'intact',NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=target)
+     AND (SELECT NOT suspended AND boot=pg_postmaster_start_time() AND trigger_identity=release_guard.trigger_identity() FROM release_guard.origin WHERE scope=binding) AND (SELECT count(*)=4 FROM pg_trigger WHERE tgrelid='public.comment'::regclass
+     AND tgenabled='A' AND ((tgfoid='release_guard.capture()'::regprocedure AND tgname IN ('release_guard_add','release_guard_edit','release_guard_drop'))
+        OR (tgfoid='release_guard.invalidate()'::regprocedure AND tgname='release_guard_reset'))),
+   'anchors',coalesce((SELECT jsonb_agg(jsonb_build_array(id,author_type,author_id,revision,deleted_at,
+               encode(sha256(convert_to(content,'UTF8')),'hex')) ORDER BY id)
+      FROM public.comment WHERE issue_id=target AND workspace_id=ws AND id IN (SELECT jsonb_object_keys(cfg->'anchors')::uuid)),'[]'::jsonb),
+   'signals',coalesce((SELECT jsonb_agg(jsonb_build_array(seq,comment_id,after_image->'signals') ORDER BY seq)
+                  FROM release_guard.journal WHERE scope=binding AND after_image->>'signals' IS NOT NULL),'[]'::jsonb),
+   'notes',coalesce((SELECT jsonb_agg(to_jsonb(n) ORDER BY id) FROM notes n),'[]'::jsonb)
+ ));
+EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN NULL;
+END $$;
+-- Re-read after acquiring the same row lock used by change capture. No lock across HTTP.
+CREATE FUNCTION release_guard.receipt(token_digest text, task uuid, binding text, execution_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE s jsonb;
+BEGIN
+ s:=release_guard.snapshot(token_digest,task,binding,'{}');
+ IF s IS NULL THEN RETURN NULL; END IF;
+ RETURN (SELECT jsonb_build_object('execution',execution,'scope',scope,'task',task_id,
+    'decision',decision_id,'version',version,'refs',refs,'issued',issued_at,'used',used_at,
+    'action',s#>>'{origin,config,action}','remaining',s->'remaining',
+    'status',CASE WHEN used_at IS NOT NULL AND EXISTS (SELECT FROM release_guard.execution e
+           WHERE e.execution=execution_id AND e.scope=binding) THEN 'registered'
+       WHEN used_at IS NOT NULL THEN 'unknown'
+       WHEN s->>'intact' IS DISTINCT FROM 'true' OR epoch::text IS DISTINCT FROM s#>>'{origin,epoch}' THEN 'retired'
+       WHEN expires_at<=clock_timestamp() THEN 'expired' ELSE 'unconsumed' END)
+    FROM release_guard.ticket WHERE scope=binding AND execution=execution_id);
+END $$;
+
+CREATE FUNCTION release_guard.bind(token_digest text, task uuid, binding text, ids uuid[], stamp text,
+   execution_id uuid, version_sha text, expected uuid)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog SET timezone='UTC'
+ SET lock_timeout='500ms' AS $$
+DECLARE fresh jsonb; cfg jsonb; secret uuid; available int; decision text; generation uuid;
+BEGIN
+ IF current_setting('transaction_isolation') <> 'read committed' OR coalesce(cardinality(ids),0)=0
+    OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
+ SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
+ decision:=cfg->>'decision_id';
+ -- Lock native identity and evidence rows, then recompute against the latest committed state.
+ PERFORM FROM public.task_token t JOIN public.agent_task_queue q ON q.id=t.task_id
+ JOIN public.agent a ON a.id=q.agent_id JOIN public.issue i ON i.id=q.issue_id
+ JOIN public.project p ON p.id=i.project_id JOIN public.member m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
+ WHERE t.task_id=task AND t.token_hash=token_digest FOR SHARE OF t,q,a,i,p,m NOWAIT;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ PERFORM FROM public.attachment WHERE id=(cfg->>'asset')::uuid FOR SHARE NOWAIT;
+ PERFORM FROM public.agent_task_queue WHERE id IN
+  (SELECT source_task_id FROM public.comment WHERE id=ANY(ids)) FOR SHARE NOWAIT;
+ fresh := release_guard.snapshot(token_digest,task,binding,ids);
+ IF fresh IS NULL OR stamp IS DISTINCT FROM encode(sha256(convert_to((fresh-'remaining')::text,'UTF8')),'hex')
+    OR fresh->>'intact' IS DISTINCT FROM 'true' OR fresh#>>'{origin,intact}' IS DISTINCT FROM 'true'
+    OR ((cfg->'references') ? 'clearance' AND fresh->>'attestation' IS NULL)
+    OR cfg->>'level' IS NULL OR cfg->>'level' NOT IN ('2','3') OR cfg->>'independent' IS DISTINCT FROM 'true'
+    OR (cfg->>'valid_from')::timestamptz>clock_timestamp()
+    OR (cfg->>'valid_until')::timestamptz<=clock_timestamp()
+    THEN RETURN NULL; END IF;
+ SELECT (cfg->>'max_uses')::int-count(*) INTO available FROM release_guard.ticket
+   WHERE scope=binding AND decision_id=decision AND used_at IS NOT NULL;
+ IF available IS NULL OR available<=0 THEN RETURN NULL; END IF;
+ IF expected IS NULL THEN
+   IF (SELECT count(*) FROM release_guard.ticket WHERE scope=binding AND decision_id=decision
+              AND epoch=generation AND used_at IS NULL AND expires_at>clock_timestamp()) >= available
+     THEN RETURN NULL; END IF;
+   secret:=gen_random_uuid();
+   INSERT INTO release_guard.ticket(execution,secret_sha,task_id,scope,snapshot_sha,decision_id,
+       refs,version,epoch,expires_at)
+     VALUES (execution_id,sha256(convert_to(secret::text,'UTF8')),task,binding,stamp,decision,
+           ids,version_sha,generation,clock_timestamp()+make_interval(secs=>(cfg->>'ttl')::int))
+     ON CONFLICT (execution) DO UPDATE SET
+       previous=release_guard.ticket.previous || jsonb_build_object('task',release_guard.ticket.task_id,
+       'version',release_guard.ticket.version,'expired',release_guard.ticket.expires_at),
+       secret_sha=excluded.secret_sha,task_id=excluded.task_id,snapshot_sha=excluded.snapshot_sha,
+       version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at
+     WHERE release_guard.ticket.scope=excluded.scope AND release_guard.ticket.decision_id=excluded.decision_id
+       AND release_guard.ticket.refs=excluded.refs AND release_guard.ticket.epoch=excluded.epoch
+       AND release_guard.ticket.used_at IS NULL AND release_guard.ticket.expires_at<=clock_timestamp();
+   IF NOT FOUND THEN RETURN NULL; END IF;
+ ELSE
+   UPDATE release_guard.ticket SET used_at=clock_timestamp() WHERE scope=binding AND execution=execution_id
+     AND task_id=task AND secret_sha=sha256(convert_to(expected::text,'UTF8'))
+     AND epoch=generation AND snapshot_sha=stamp AND version=version_sha AND refs=ids
+     AND decision_id=decision AND used_at IS NULL AND issued_at<=clock_timestamp()
+     AND expires_at>clock_timestamp();
+   IF NOT FOUND THEN RETURN NULL; END IF;
+   INSERT INTO release_guard.execution(execution,scope,decision_id,action,purpose,candidate,actor,evidence,version,committed_at)
+   VALUES (execution_id,binding,decision,cfg->>'action',cfg->>'purpose',cfg->>'candidate',fresh->'actor',
+    jsonb_build_object('references',ids,'policy',cfg->>'policy','epoch',generation,'snapshot',stamp,
+       'changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
+       'notes',(SELECT jsonb_agg(jsonb_build_array(n->'id',n->'revision',n->'source_task_id',
+         encode(sha256(convert_to(n->>'content','UTF8')),'hex')) ORDER BY n->>'id')
+        FROM jsonb_array_elements(fresh->'notes') n)),version_sha,clock_timestamp());
+   available:=available-1;
+ END IF;
+ RETURN jsonb_build_object('secret',secret,'remaining',available,'execution',execution_id);
+END $$;
+GRANT USAGE ON SCHEMA release_guard TO release_guard_reader;
+GRANT EXECUTE ON FUNCTION release_guard.bind(text,uuid,text,uuid[],text,uuid,text,uuid) TO release_guard_reader;
+GRANT EXECUTE ON FUNCTION release_guard.snapshot(text,uuid,text,uuid[]) TO release_guard_reader;
+GRANT EXECUTE ON FUNCTION release_guard.receipt(text,uuid,text,uuid) TO release_guard_reader;
+RESET ROLE;
+-- Same transaction as trigger installation, no bootstrap/activation gap.
+LOCK TABLE public.comment IN SHARE ROW EXCLUSIVE MODE;
+-- Only the installer supplies bindings. Compile a single native WHEN filter per event.
+CREATE TEMP TABLE enrollment ON COMMIT DROP AS
+ SELECT value AS cfg,(value->>'issue')::uuid AS issue_id FROM jsonb_array_elements(:'bindings'::jsonb);
+DO $block$
+DECLARE ids text;
+BEGIN
+ SELECT string_agg(DISTINCT quote_literal(issue_id::text)||'::uuid',',') INTO STRICT ids FROM enrollment;
+ IF ids IS NULL OR EXISTS(SELECT FROM enrollment e LEFT JOIN public.issue i ON i.id=e.issue_id
+   WHERE i.id IS NULL OR i.workspace_id IS DISTINCT FROM (cfg->>'workspace')::uuid
+    OR i.project_id IS DISTINCT FROM (cfg->>'project')::uuid)
+ THEN RAISE EXCEPTION 'missing or mismatched deployment scope'; END IF;
+ EXECUTE format('CREATE TRIGGER release_guard_add AFTER INSERT ON public.comment FOR EACH ROW WHEN (NEW.issue_id IN (%s)) EXECUTE FUNCTION release_guard.capture()',ids);
+ EXECUTE format('CREATE TRIGGER release_guard_edit AFTER UPDATE ON public.comment FOR EACH ROW WHEN (NEW.issue_id IN (%1$s) OR OLD.issue_id IN (%1$s)) EXECUTE FUNCTION release_guard.capture()',ids);
+ EXECUTE format('CREATE TRIGGER release_guard_drop AFTER DELETE ON public.comment FOR EACH ROW WHEN (OLD.issue_id IN (%s)) EXECUTE FUNCTION release_guard.capture()',ids);
+END $block$;
+CREATE TRIGGER release_guard_reset AFTER TRUNCATE ON public.comment FOR EACH STATEMENT EXECUTE FUNCTION release_guard.invalidate();
+ALTER TABLE public.comment ENABLE ALWAYS TRIGGER release_guard_reset;
+ALTER TABLE public.comment ENABLE ALWAYS TRIGGER release_guard_add;
+ALTER TABLE public.comment ENABLE ALWAYS TRIGGER release_guard_edit;
+ALTER TABLE public.comment ENABLE ALWAYS TRIGGER release_guard_drop;
+INSERT INTO release_guard.journal(scope,comment_id,event,after_image)
+ SELECT cfg->>'id',c.id,'baseline',release_guard.image(c,cfg)
+ FROM enrollment e JOIN public.comment c ON c.issue_id=e.issue_id ORDER BY c.id;
+INSERT INTO release_guard.origin(scope,config,issue_id,started,baseline_sha256,trigger_identity,roots,rows,intact)
+ SELECT cfg->>'id',cfg,e.issue_id,clock_timestamp(),encode(sha256(convert_to(
+ coalesce(jsonb_agg(after_image ORDER BY comment_id) FILTER(WHERE seq IS NOT NULL)::text,'[]'),'UTF8')),'hex'),
+ release_guard.trigger_identity(),count(seq) FILTER(WHERE after_image->>'parent' IS NULL),count(seq),
+ NOT EXISTS (SELECT FROM public.comment c WHERE c.issue_id=e.issue_id
+   AND (c.workspace_id IS DISTINCT FROM (cfg->>'workspace')::uuid OR (c.parent_id IS NOT NULL AND NOT EXISTS
+    (SELECT FROM public.comment r WHERE r.id=c.parent_id AND r.issue_id=c.issue_id))))
+ FROM enrollment e LEFT JOIN release_guard.journal j ON j.scope=cfg->>'id' GROUP BY cfg,e.issue_id;
+COMMIT;

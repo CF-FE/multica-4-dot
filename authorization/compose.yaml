@@ -1,0 +1,28 @@
+services:
+  guard:
+    image: multica-run-reader:pg17
+    entrypoint: ["/usr/bin/python3", "-IB", "/code/authority.py"]
+    command: []
+    init: true
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 12
+    mem_limit: 80m
+    environment:
+      PGHOST: postgres
+      PGDATABASE: multica
+      PGUSER: release_guard_reader
+      PGPASSFILE: /run/guard/pgpass
+      PGCONNECT_TIMEOUT: "3"
+    volumes:
+      - ./code:/code:ro
+      - /etc/multica-guard:/run/guard:ro
+    ports: ["10.207.56.3:18443:8443"]
+    networks: [native]
+networks:
+  native:
+    external: true
+    name: multica_default

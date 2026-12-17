@@ -1,0 +1,39 @@
+"""Private projection for the existing Multica connector. Never accept a task token."""
+from pathlib import Path
+import subprocess
+
+import native
+import protocol as p
+
+SQL = Path(__file__).with_name("board.sql").read_bytes()
+p.require(SQL.count(b"COMMIT;") == SQL.count(b"BEGIN READ ONLY;") == 1, "projection contract")
+SQL = SQL.replace(b"BEGIN READ ONLY;", b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;").replace(
+    b"COMMIT;", b"SELECT release_guard.read_flags(:'scopes', :'viewer'::uuid); COMMIT;"
+)
+VIEWER = "eca63181-1450-4c18-8e4f-038d0012b973"
+
+
+def read(token, body_bytes):
+    body = p.decode(body_bytes)
+    if not token or token.startswith("mat_") or body != {"viewer": VIEWER, "scopes": ["fanren.p023"]}:
+        return None
+    cfg = p.RULES["fanren.p023"]
+    me = native.get(token, cfg, "/api/me", 1000000)
+    if not me or p.decode(me).get("id") != VIEWER or not native.allowed(token, cfg):
+        return None
+    result = subprocess.run(
+        ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "viewer=" + VIEWER,
+         "-v", "scopes=" + cfg["id"]], input=SQL, capture_output=True, timeout=7, check=True,
+    )
+    events = [p.decode(line) for line in result.stdout.splitlines()]
+    flags = events.pop() if events else None
+    if not events or not flags:
+        return None
+    for row in events:
+        p.require((row["workspace_id"], row["project_id"], row["issue_id"], row["scope"],
+                   row["action"], row["level"], row["purpose"]) ==
+                  (cfg["workspace"], cfg["project"], cfg["issue"], cfg["id"],
+                   cfg["action"], "L" + str(cfg["level"]), cfg["purpose"]), "binding mismatch")
+    return {"flags": flags, "events": events, "binding": {key: cfg[key] for key in (
+        "agent", "decision_id", "independent", "valid_from", "valid_until", "max_uses", "candidate"
+    )}, "sources": list(cfg["anchors"])}

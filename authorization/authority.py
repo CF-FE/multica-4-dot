@@ -1,0 +1,245 @@
+"""Single service, explicit bindings, domain policy plug-ins, no caller-controlled imports."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import re
+import ssl
+import sys
+from datetime import datetime
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import protocol as p
+import native
+import fanren
+
+ADAPTERS = {"p023": fanren.validate}
+
+
+def decide(record, req, asset):
+    cfg, ids = p.parse(req)
+    data = record["data"]
+    actor = data["actor"]
+    origin = data["origin"]
+    p.require(
+        origin["config"] == cfg
+        and origin["scope"] == cfg["id"]
+        and all(actor[k] == cfg[k] for k in ("workspace", "project", "issue", "agent"))
+        and actor["task"] == req["task"]
+        and actor["visibility"] == "workspace"
+        and p.uuid(actor["user"]),
+        "scope",
+    )
+    p.require(
+        p.uuid(origin["epoch"])
+        and p.is_hash(origin["baseline_sha256"])
+        and 0 < origin["roots"] <= origin["rows"]
+        and origin["changes"] >= 0,
+        "bad baseline",
+    )
+    reasons = set()
+    now = datetime.fromisoformat(record["at"])
+    if now < datetime.fromisoformat(cfg["valid_from"]) or (
+        cfg["valid_until"] and now >= datetime.fromisoformat(cfg["valid_until"])
+    ):
+        reasons.add("outside_period")
+    if data["remaining"] <= 0:
+        reasons.add("quota_exhausted")
+    if data["intact"] is not True or origin["intact"] is not True:
+        reasons.add("continuity_gap")
+    expected = sorted(
+        [cid, kind, author, 1, None, sha] for cid, (kind, author, sha) in cfg["anchors"].items()
+    )
+    if data["anchors"] != expected:
+        reasons.add("anchor_changed")
+    targets = set(cfg["anchors"]) | set(ids)
+    blocked = []
+    for seq, cid, signals in data["signals"]:
+        if any(not p.uuid(s) or s in targets for s in signals):
+            reasons.add("revoked_or_ambiguous")
+            if len(blocked) < 4:
+                blocked.append(dict(event=seq, comment=cid))
+    if cfg.get("asset") and (not data["asset"] or not asset or p.digest(asset) != cfg["asset_sha256"]):
+        reasons.add("asset_unverified")
+    if "clearance" in cfg["references"] and not p.uuid(data.get("attestation")):
+        reasons.add("independent_source_check_missing")
+    if not ids:
+        reasons.add("diagnostic_only")
+    try:
+        selected = {}
+        native_rows = {n["id"]: n for n in data["notes"]}
+        for key, cid in zip(cfg["references"], ids):
+            n = native_rows[cid]
+            ref = req["references"][key]
+            p.require(
+                n["deleted_at"] is None
+                and p.digest(n["content"].encode()) == ref["sha"]
+                and n["revision"] == ref["revision"],
+                "evidence changed",
+            )
+            selected[key] = n
+        if "clearance" in selected:
+            note = selected["clearance"]
+            run = note["run"]
+            expected_text = "/note\n\nAUTHZ-NO-OBJECTION/1 " + cfg["id"] + " " + origin["challenge"]
+            p.require(
+                note["content"] == expected_text
+                and note["revision"] == 1
+                and (note["author_type"], note["author_id"], run["agent_id"], run["id"])
+                == ("agent", cfg["agent"], cfg["agent"], note["source_task_id"])
+                and (
+                    run["status"] == "completed"
+                    or (run["id"] == req["task"] and run["status"] == "running")
+                ),
+                "unconfirmed objections",
+            )
+        if ids:
+            p.policy.independent(cfg, selected)
+        if "asset_unverified" not in reasons:
+            ADAPTERS[cfg["adapter"]](cfg, selected, actor, record["at"], asset)
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        reasons.add("invalid_evidence_or_clearance")
+    version = p.digest(
+        p.encode(
+            [
+                {k: v for k, v in data.items() if k != "remaining"},
+                req.get("references"),
+                req.get("execution"),
+            ]
+        )
+    )
+    if req["mode"] == "consume" and version != req["version"]:
+        reasons.add("version_changed")
+    return dict(
+        scope=cfg["id"],
+        actor=actor,
+        mode=req["mode"],
+        version=version,
+        action=cfg["action"],
+        purpose=cfg["purpose"],
+        candidate=cfg["candidate"],
+        references=req.get("references"),
+        decision=cfg["decision_id"],
+        execution=req.get("execution"),
+        policy=cfg["policy"],
+        ticket=None,
+        baseline={
+            k: origin[k]
+            for k in ("epoch", "baseline_sha256", "started", "rows", "roots", "changes", "challenge")
+        },
+        blocking=blocked,
+        signals=len(data["signals"]),
+        reasons=sorted(reasons),
+        retryable=False,
+        level=cfg["level"],
+        remaining=data["remaining"],
+        result="blocked" if reasons else "pending",
+    )
+
+
+def authorize(req, token):
+    cfg, ids = p.parse(req)
+    if not native.allowed(token, cfg):
+        return None
+    args = [p.digest(token.encode("ascii")), req["task"], cfg["id"], ",".join(ids)]
+    if req["mode"] == "receipt":
+        receipt = native.query(args + [req["execution"]])
+        if receipt and receipt["action"] == cfg["action"] and receipt["decision"] == cfg["decision_id"]:
+            return receipt
+        return None
+    record = native.query(args)
+    if not record:
+        return None
+    material = native.asset(token, cfg) if cfg.get("asset") else None
+    answer = decide(record, req, material)
+    if answer["result"] == "pending":
+        p.require(p.is_hash(record["stamp"]), "bad server stamp")
+        bound = native.query(
+            args + [record["stamp"], req["execution"], answer["version"], req["ticket"]]
+        )
+        if not bound or bound["execution"] != req["execution"]:
+            answer.update(result="blocked", reasons=["changed_expired_used_or_no_quota"])
+        elif req["mode"] == "prepare":
+            p.require(p.uuid(bound["secret"]), "unissued")
+            answer.update(result="prepared", ticket=bound["secret"], remaining=bound["remaining"])
+        else:
+            p.require(bound["secret"] is None, "unconfirmed")
+            answer.update(result="registered", remaining=bound["remaining"])
+    return answer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, result=None):
+        body = p.encode(
+            result
+            or {
+                "result": "blocked",
+                "reasons": [
+                    {400: "invalid_request", 403: "denied_or_unknown", 503: "unavailable"}.get(
+                        status, "blocked"
+                    )
+                ],
+                "retryable": False,
+            }
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        try:
+            if self.path not in ("/v1/authorization", "/v1/authorization/read") or "Transfer-Encoding" in self.headers:
+                return self.reply(400)
+            (length,) = self.headers.get_all("Content-Length", [])
+            (auth,) = self.headers.get_all("Authorization", [])
+            token = auth.removeprefix("Bearer ")
+            if self.path.endswith("/read"):
+                if not auth.startswith("Bearer ") or not 1 <= int(length) <= 2048:
+                    return self.reply(403)
+                try:
+                    import read_api
+                    result = read_api.read(token, self.rfile.read(int(length)))
+                except Exception:
+                    return self.reply(503)
+                return self.reply(200, result) if result else self.reply(403)
+            if not auth.startswith("Bearer ") or not re.fullmatch(r"mat_[0-9a-f]{40}", token):
+                return self.reply(403)
+            if not 1 <= int(length) <= 2048:
+                return self.reply(400)
+            req = p.decode(self.rfile.read(int(length)))
+            p.parse(req)
+        except (ValueError, TypeError, KeyError, RecursionError):
+            return self.reply(400)
+        try:
+            answer = authorize(req, token)
+            if answer is None:
+                return self.reply(403)
+        except Exception as exc:
+            print("guard unavailable:", type(exc).__name__, file=sys.stderr, flush=True)
+            return self.reply(503)
+        self.reply(200, answer)
+
+
+class Server(HTTPServer):
+    def get_request(self):
+        sock, addr = super().get_request()
+        sock.settimeout(6)
+        try:
+            return self.context.wrap_socket(sock, server_side=True), addr
+        except BaseException:
+            sock.close()
+            raise
+
+
+if __name__ == "__main__":
+    if not p.RULES or any(v["adapter"] not in ADAPTERS for v in p.RULES.values()):
+        raise RuntimeError("policy changed")
+    server = Server(("0.0.0.0", 8443), Handler)
+    server.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.context.load_cert_chain("/run/guard/cert.pem", "/run/guard/key.pem")
+    server.serve_forever()

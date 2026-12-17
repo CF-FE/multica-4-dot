@@ -382,3 +382,14 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 - 备份目录 `/var/backups/multica-backend.C5QHCP6f` 保存切换前发行指针、配置及状态。两份备份 SQLite 独立解包后 `quick_check` 通过，与切换后的操作账 76 行和派发账 4 行逐项相同。回环健康、公网和回环 OAuth 元数据、未认证 401 挑战通过。原恢复 timer 维持停用。
 - 腾讯服务端切到 `v0.14.2` 后，现有云端 App 读回 3 个可见项目、CLOU-154 的 `done` 状态、指定 Run 的 `completed` 状态及 Docs 根目录。Mac CLI 实查全工作区默认 153 张卡，`--include-closed` 为 156 张，`--status cancelled` 恰好找到默认省去的 3 张。超限回执通过安装包的隔离用例验证。
 - `cloud-work` 同名 `multica-backend` Skill 沿原 ID 从 revision 23 更新至 27，正文版本 `0.14.2` 及六个参考文件逐字读回，7 个启用挂载保持一致。[v0.14.2 CLI 与服务端差异](../../skills/multica-backend/references/cli-v0.14.2.md)
+
+### Authorization Guard 只读接入
+
+腾讯先部署授权服务，代码目录含 `read_api.py` 和 `board.sql`。执行 `board_access.sql` 后执行 `read_api.sql`。将腾讯 `/etc/multica-guard/cert.pem` 的**公开证书**经已验证 SSH 通道安装到 Vultr `/etc/multica-backend/guard.pem`，属主 root、模式 0644，核两端 SHA-256 一致。切勿复制私钥。私网 10.207.56.3:18443 必须可达。换证时重新核对，证书不符时暂停查询。
+
+按原发行流程部署，原 OAuth 单主体、实例 PAT 和 enabled_writes 不变。六项只读工具均需 instance_id=tencent、workspace_id 和 project_id。仅启用凡人 CLOU-121，网关每次重读原生卡和身份，腾讯再次验证连接身份及原生可见性后以只读角色取同一看板投影。禁用时撤下 Vultr 证书并回退网关，撤销读取角色成员资格，保留审计与执行数据。
+
+- list_authorizations、list_authorization_events、list_authorization_policies 可选 issue_id、level、action、status、since、until（带时区，左闭右开）、limit、after。按最新活动排序，complete 仅表示本次投影分页已读完。换筛选或记录变化后从第一页重新核对。
+- get_authorization、check_authorization、get_authorization_receipt 另需 issue_id 与 scope=fanren.p023。check 再传 action=representative.register，仅诊断基线、期限、余额、当前独立核验是否缺失及是否存在待核范围的撤销信号。receipt 再传原 execution_id，未知先对账。
+- 新云端会话核六项可发现，按原卡逐项读回。跨项目、身份撤销、过期证书应拒绝。无真实执行时用随机 UUID 查 UNKNOWN，不制造业务样本。核前后签发、消费、登记数量不变。
+- 当前仅列绑定、基线、票据状态与登记。active 表示留痕基线在运行。撤销语义、独审、业务证据和执行权限仍须原入口重验。未采集拒绝事件、逐条评论历史及 L0/L1。上限 500 行，超限返回不可用，不截短冒充完整。

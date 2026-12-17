@@ -1,0 +1,125 @@
+"""Standalone browser checks with synthetic responses. Run with python3 -B test_board.py."""
+import datetime
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+HTML = Path(__file__).with_name("index.html").read_text()
+now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+screen = Path(tempfile.mkdtemp(prefix="authorization-board-"))
+
+
+def example(n):
+    return dict(
+        scope="example.synthetic",
+        event_id=f"event-{n:03}",
+        workspace_id=f"worksp-{n%2}",
+        project_id=f"project{n%2}",
+        project_name="合成样本",
+        issue_id=f"issue-{n}",
+        issue_key=f"CLOU-{n}",
+        issue_title="代表轮资格 · 隔离测试",
+        issue_url=f"http://10.207.56.3:3000/cloud-work/issues/CLOU-{n}",
+        level="L2",
+        action="representative.register",
+        purpose="c053_representative_only",
+        at="2026-12-16T16:00:00Z",
+        kind="execution",
+        status="registered",
+        remaining=1,
+        execution_id="id-shared",
+        reason=None,
+        source="隔离样本",
+    )
+
+
+def check(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 940})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    rows = [example(n) for n in reversed(range(37))]
+    rows.append(dict(example(80), at="2026-12-18T00:00:00Z", status="expired", kind="ticket"))
+    rows.append(
+        dict(
+            example(83),
+            at="2026-12-19T00:00:00Z",
+            level="L3",
+            status="unknown",
+            kind="decision",
+            execution_id="id-unique",
+            action="test.action",
+            issue_url="javascript:alert(1)",
+        )
+    )
+    response = dict(status=200, json=dict(events=rows, as_of=now, source="隔离样本", truncated=False))
+
+    def handler(route):
+        assert route.request.method == "GET"
+        if route.request.url == "http://localhost/api/events":
+            return route.fulfill(**response)
+        assert route.request.url == "http://localhost/"
+        route.fulfill(body=HTML, content_type="text/html; charset=utf-8")
+
+    page.route("**/*", handler)
+    page.goto("http://localhost/")
+    page.wait_for_selector(".event")
+    query = page.locator
+    assert query(".group").count() == 2
+    assert query(".key").first.inner_text() == "CLOU-83"
+    query(".event summary").first.click()
+    assert query(".event").first.locator("a").count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.screenshot(path=screen / f"screen-{width}.png")
+    keys = query(".key").all_text_contents()
+    query("#next").click()
+    keys += query(".key").all_text_contents()
+    assert len(keys) == len(set(keys)) == 39
+    assert keys[:4] == ["CLOU-83", "CLOU-1", "CLOU-3", "CLOU-5"]
+    query("#project").select_option("worksp-1/project1")
+    query("#issue").fill("隔离")
+    query("#level").select_option("L3")
+    query("#action").select_option("test.action")
+    query("#status").select_option("unknown")
+    query("#execution").fill("unique")
+    query("#start").fill("2026-12-19")
+    query("#end").fill("2026-12-19")
+    assert query(".key").all_text_contents() == ["CLOU-83"]
+    query("#reset").click()
+    query("#level").select_option("L1")
+    assert "原生" in query("#empty").inner_text()
+    query("#reset").click()
+    query("#start").fill("2026-12-17")
+    query("#end").fill("2026-12-17")
+    assert "37 条" in query("#total").inner_text()
+
+    def refresh():
+        query("#refresh").click()
+        page.wait_for_function("!document.getElementById('refresh').disabled")
+
+    response["json"]["events"] = [example(3)]
+    refresh()
+    assert "project0" not in query("body").text_content()
+    assert query(".event a").first.get_attribute("href").endswith("/CLOU-3")
+    for status in (403, 503):
+        response["status"] = status
+        refresh()
+        assert "合成样本" not in query("body").text_content()
+        assert ("权限不足" if status == 403 else "加载失败") in query("#empty").inner_text()
+    response["status"] = 200
+    response["json"].update(events=[], as_of="2025-01-01T00:00:00Z")
+    refresh()
+    assert "暂无记录" in query("#empty").inner_text()
+    assert "过期" in query("#notice").inner_text()
+    assert not errors, errors
+    print(width, "PASS")
+    page.close()
+
+
+if __name__ == "__main__":
+    print(screen)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for width in (1360, 390):
+            check(browser, width)
+        browser.close()

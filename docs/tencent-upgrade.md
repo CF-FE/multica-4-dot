@@ -136,6 +136,18 @@ docker image inspect "$postgres_image_id" --format '{{.Os}}/{{.Architecture}} {{
 
 镜像站转存后的 manifest/index 摘要可能与 GHCR 不同。核实对应平台的 `config.digest`、本机 image ID 和 OCI revision，记录来源及验证方法。本次已对本机 Descriptor 中的 `config.digest` 与官方 GHCR 的 `linux/amd64` 配置摘要做一致性核对。单看相同标签无法验证镜像内容。
 
+### Authorization Guard 升级联验
+
+先执行[根目录 Guard 手册](../authorization/README.md#升级与恢复)的差异核查，使用本次已授权的目标提交和后端镜像。原升级器的影子库使用 `--no-owner --no-privileges`，不能替代带 Guard 角色和授权的完整恢复。额外执行下列命令，不能只核 readyz。
+
+```bash
+cd /opt/multica-guard
+python3 -IB compatibility.py --live /opt/multica --target "$TARGET_COMMIT"
+bash rehearse.sh "$TARGET_BACKEND_IMAGE"
+```
+
+受保护写者停新并核对未结执行号，停 Guard 容器，用 `suspend.sql` 撤掉旧票。保留原生评论留痕；不要禁用触发器继续发证。核回执、备份角色与 schema 之后再运行原升级流程。迁移前若目标删除依赖或改变权限，先隔离适配。迁移或回退后复核表列、函数、角色、触发器身份、账实及授权范围，按 Guard 手册复验后再单独恢复 Guard。断链、旧库回灌或无法证明连续性时维持停用；旧票、配额及已完成动作不得因恢复而重用。
+
 ## 2. 在同一停写窗口备份数据库和附件
 
 停止两个应用服务后，PG17 继续提供一致性 dump。用运行中数据库容器内的工具读取既有环境，密码不进入宿主命令参数。上传卷通过已有 PG 镜像中的 `tar` 只读挂载归档，容器创建时限制为本机镜像与无网络模式。

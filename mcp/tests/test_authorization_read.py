@@ -1,0 +1,83 @@
+import json
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+from uuid import uuid4
+
+from multica_backend import authorization_read as ar
+from multica_backend.gateway import Gateway, Instance, Workspace, TOOL_CATALOG
+from multica_backend.multica_api import MulticaAPIError
+
+
+class ReadTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        instance = Instance("http://10.207.56.3:3000", ar.VIEWER, "secret", True, frozenset({"owner"}),
+                            {ar.CARD["workspace_id"]: Workspace("test", None, None)}, frozenset())
+        self.g = Gateway({"tencent": instance, "alias": instance}, Path(temp.name))
+        reader = patch.object(self.g, "_reader")
+        self.native = reader.start().return_value
+        self.addCleanup(reader.stop)
+        fetch = patch.object(ar, "fetch")
+        self.fetch = fetch.start()
+        self.addCleanup(fetch.stop)
+        self.eid = str(uuid4())
+        base = dict(ar.CARD, scope=ar.SCOPE, action="representative.register", level="L2",
+                    purpose="x", status="active", at="2026-01-01T00:00:00Z", execution_id=None,
+                    event_id="a", reason=None, remaining=0, kind="baseline", ticket="secret")
+        self.fetch.return_value = dict(flags=dict(attestation_present=False, signal_present=True), events=[base, dict(base, kind="execution", execution_id=self.eid,
+                                                        status="registered", event_id="b")],
+                                      sources=[str(uuid4())], binding=dict(decision_id="id", agent="a",
+                                      candidate="ver", valid_from=base["at"], valid_until=None,
+                                      independent=True, max_uses=1, token="secret"))
+
+    def call(self, name="list_authorization_events", **kw):
+        args = dict(ar.CARD, **kw)
+        if not name.startswith("list_"):
+            args["scope"] = ar.SCOPE
+        return self.g.call("owner", name, args)
+
+    def test_read_only(self):
+        catalog = [t for t in TOOL_CATALOG if t["name"] in ar.DESCRIPTIONS]
+        self.assertEqual(len(catalog), 6)
+        for t in catalog:
+            self.assertTrue(t["readOnly"])
+            name = t["name"]
+            kw = {"action": "representative.register"} if name == "check_authorization" else {}
+            if name.endswith("receipt"):
+                kw["execution_id"] = self.eid
+            result = self.call(name, **kw)
+            self.assertEqual(result["authorization"], "UNKNOWN")
+            self.assertNotIn("secret", json.dumps(result))
+        self.assertEqual(self.native.get_issue.call_count, 6)
+        check = self.call("check_authorization", action="representative.register")
+        self.assertEqual(check["blockers"], ["independent_source_check_missing",
+                                             "revocation_signal_needs_scope_check", "quota_exhausted"])
+        self.assertEqual(self.call("get_authorization_receipt", execution_id=str(uuid4()))["receipt"], "UNKNOWN")
+        self.assertEqual(self.call("get_authorization_receipt", execution_id=self.eid)["receipt"]["status"], "registered")
+
+    def test_filter_page(self):
+        first = self.call(limit=1)
+        self.assertFalse(first["complete"])
+        self.assertEqual(first["after"], "b")
+        self.assertEqual(self.call(after="b")["items"][0]["event_id"], "a")
+        self.assertEqual(self.call(status="expired")["items"], [])
+        self.assertEqual(self.call(level="L2", status="active")["items"][0]["event_id"], "a")
+
+    def test_scope_and_outage(self):
+        self.assertIn("error", self.call(project_id=str(uuid4())))
+        self.assertIn("error", self.call(issue_id=str(uuid4())))
+        self.assertIn("error", self.g.call("other", "list_authorizations", ar.CARD))
+        self.assertIn("error", self.call(instance_id="alias"))
+        self.fetch.assert_not_called()
+        self.assertIn("items", self.call())
+        self.native.get_issue.side_effect = MulticaAPIError("identity", "identity_mismatch")
+        self.assertIn("error", self.call())
+        self.fetch.assert_called_once()
+        self.native.get_issue.side_effect = None
+        self.fetch.return_value["events"][1]["project_id"] = str(uuid4())
+        self.assertIn("error", self.call())
+        self.fetch.side_effect = TimeoutError("secret")
+        self.assertEqual(self.call()["error"]["code"], "authorization_unavailable")

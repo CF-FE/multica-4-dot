@@ -1,0 +1,149 @@
+"""Common wire contract. Bindings are release inputs, never caller-selected code or URLs."""
+import hashlib
+import policy
+import json
+import re
+from uuid import UUID
+from pathlib import Path
+from datetime import datetime
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode()
+
+
+def decode(raw):
+    def unique(pairs):
+        out = dict(pairs)
+        require(len(pairs) == len(out), "duplicate field")
+        return out
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def uuid(value):
+    try:
+        return str(UUID(value)) == value and UUID(value).int != 0
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def is_hash(v):
+    return isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) is not None
+
+
+def bindings(path):
+    result = {}
+    for cfg in decode(path.read_bytes()):
+        name = cfg["id"]
+        require(name not in result and re.fullmatch("[a-z][a-z0-9_.-]{1,60}", name), "scope")
+        require(all(uuid(cfg[k]) for k in ("workspace", "project", "issue", "agent")), "binding UUID")
+        require(
+            is_hash(cfg["policy"]) and is_hash(cfg["candidate"]) and type(cfg["require_lead"]) is bool,
+            "policy",
+        )
+        require(
+            type(cfg["ttl"]) is int
+            and 1 <= cfg["ttl"] <= 300
+            and type(cfg["max_uses"]) is int
+            and cfg["max_uses"] > 0,
+            "limits",
+        )
+        require(
+            all(
+                isinstance(cfg[k], str) and cfg[k]
+                for k in ("action", "purpose", "decision_id", "withdrawal", "adapter")
+            ),
+            "action",
+        )
+        require(datetime.fromisoformat(cfg["valid_from"]).utcoffset() is not None, "start")
+        if cfg["valid_until"] is not None:
+            require(
+                datetime.fromisoformat(cfg["valid_until"]) > datetime.fromisoformat(cfg["valid_from"]),
+                "period",
+            )
+        require(
+            cfg["references"] and len(set(cfg["references"])) == len(cfg["references"]) <= 8,
+            "references",
+        )
+        require(
+            cfg["revokers"]
+            and (cfg["stop"] or cfg["targeted"])
+            and all(re.fullmatch("[A-Za-z0-9/_.-]+", v) for v in cfg["stop"] + cfg["targeted"]),
+            "markers",
+        )
+        if cfg.get("asset"):
+            require(uuid(cfg["asset"]) and is_hash(cfg["asset_sha256"]), "asset")
+        require(
+            cfg["level"] in (2, 3)
+            and cfg["independent"] is True
+            and cfg["baseline_policy"] == "current_then_journal"
+            and cfg["authorizers"]
+            and all(uuid(x) for x in cfg["authorizers"]),
+            "insufficient policy",
+        )
+        require(
+            len(set(cfg["revokers"])) == len(cfg["revokers"])
+            and all(
+                v.partition(":")[0] in ("member", "agent") and uuid(v.partition(":")[2])
+                for v in cfg["revokers"]
+            ),
+            "revokers",
+        )
+        policy.route(cfg["action"], cfg)
+        result[name] = cfg
+    return result
+
+
+RULES = bindings(Path(__file__).with_name("bindings.json"))
+
+
+def parse(req):
+    require(isinstance(req, dict) and uuid(req.get("task")), "task")
+    scope = req["scope"]
+    cfg = RULES[scope]
+    policy.route(cfg["action"], cfg)
+    mode = req["mode"]
+    fields = {"scope", "mode", "task"}
+    if mode == "inspect":
+        require(set(req) == fields, "inspect fields")
+        return cfg, []
+    require(uuid(req["execution"]), "execution")
+    fields.add("execution")
+    if mode == "receipt":
+        require(set(req) == fields, "receipt fields")
+        return cfg, []
+    require(
+        mode in ("prepare", "consume") and set(req) == fields | {"references", "version", "ticket"},
+        "mode",
+    )
+    require(req["version"] is None if mode == "prepare" else is_hash(req["version"]), "version")
+    require(req["ticket"] is None if mode == "prepare" else uuid(req["ticket"]), "ticket")
+    refs = req["references"]
+    require(isinstance(refs, dict) and set(refs) == set(cfg["references"]), "references")
+    ids = []
+    for key in cfg["references"]:
+        r = refs[key]
+        require(
+            set(r) == {"id", "revision", "sha"}
+            and uuid(r["id"])
+            and r["id"] not in cfg["anchors"]
+            and type(r["revision"]) is int
+            and r["revision"] > 0
+            and is_hash(r["sha"]),
+            "reference",
+        )
+        ids.append(r["id"])
+    require(len(set(ids)) == len(ids), "duplicate")
+    return cfg, ids

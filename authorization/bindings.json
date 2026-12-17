@@ -1,0 +1,61 @@
+[
+  {
+    "id": "fanren.p023",
+    "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "agent": "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+    "require_lead": true,
+    "purpose": "c053_representative_only",
+    "candidate": "42b97b3341384b00d31ca4bb1971a031b721ccb198bf39c294a96c740b8796ae",
+    "policy": "79233be51e827ad5616a3a4536d83c86a34aa7e5719449840836f1547be113f8",
+    "adapter": "p023",
+    "references": [
+      "review",
+      "adoption",
+      "clearance"
+    ],
+    "anchors": {
+      "01a278bd-bf16-77f3-b2f0-076000bea8b6": [
+        "member",
+        "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "e47f31082aaa877971f153bdc1ce0ab14abdef4c0ae806b59f2e3407b858e6e6"
+      ],
+      "01a278c8-df4f-7b16-8b71-fb1dec48665d": [
+        "agent",
+        "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+        "62c18481505a81a7d8748ffa3a10196c0313b81207ceea15548fe9e35322e536"
+      ]
+    },
+    "revokers": [
+      "agent:24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+      "agent:57fee1c5-429c-4f28-86a6-1194def8b3bd",
+      "member:e4bbeb4b-52ec-44bd-94c1-0795c376ed05"
+    ],
+    "stop": [
+      "FANREN-ROLE-REVOKE/1",
+      "AUTHZ-STOP/1",
+      "AUTHZ-PAUSE/1"
+    ],
+    "targeted": [
+      "FANREN-P023-REP-REVOKE/2"
+    ],
+    "asset": "01a27dde-f74f-7b6f-8aa7-917d855fa8d4",
+    "asset_sha256": "527219854fba7a3224b660cefc139ca861131f85628eb7b44228c5cff09f8341",
+    "withdrawal": "(^|[。！;；，,\\n])(本人|我|现在|正式|立即|请|决定|现|要求|[[:space:]])*(撤回|撤销|作废|暂停|取消|收回|停止|中止|终止|撤消|不再允许|不同意|不采用)[^。！？?；;\\n]{0,48}(P023|代表轮|采用|授权|签认|登记)",
+    "action": "representative.register",
+    "decision_id": "clou121-assembly-01a278bd-bf16-77f3-b2f0-076000bea8b6",
+    "max_uses": 1,
+    "ttl": 120,
+    "valid_from": "2026-12-15T08:07:10Z",
+    "valid_until": null,
+    "level": 2,
+    "independent": true,
+    "baseline_policy": "current_then_journal",
+    "authorizers": [
+      "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+      "57fee1c5-429c-4f28-86a6-1194def8b3bd",
+      "e4bbeb4b-52ec-44bd-94c1-0795c376ed05"
+    ]
+  }
+]

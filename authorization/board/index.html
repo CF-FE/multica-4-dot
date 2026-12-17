@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>授权记录 · Authorization Guard</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#192e44;background:#f4f7fa;font:14px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+body,h1,p,dd{margin:0}
+.wrap{width:min(1200px,94%);margin:auto}
+header{background:#13283e;color:white}
+header .wrap,.line,nav,.title,summary{display:flex;align-items:center;gap:12px}
+header .wrap{height:58px;font-weight:640;letter-spacing:.4px;font-size:16px}
+svg{width:26px;fill:none;stroke:#69ded1;stroke-width:2}
+header span{font-size:12px;border:1px solid #477079;border-radius:20px;padding:1px 11px;color:#adeae6}
+.push{margin-left:auto}
+main{padding:28px 0}
+h1{font-size:26px;letter-spacing:.5px}
+p,.muted,nav{color:#536981;font-size:13px}
+button,input,select{font:inherit;border:1px solid #c9d5df;border-radius:7px;color:inherit;background:white;padding:6px 10px;min-width:0;height:38px}
+button,select,summary{cursor:pointer}
+button{flex-shrink:0;white-space:nowrap}
+button:hover:not(:disabled),summary:hover{background:#f1faf9}
+button:disabled{opacity:.5;cursor:default}
+.primary,.primary:hover:not(:disabled){background:#08665f;border-color:#08665f;color:white}
+:focus-visible{outline:3px solid #38abb7;outline-offset:2px}
+.box{background:white;border:1px solid #d8e1e9;border-radius:12px;box-shadow:0 2px 5px #16305004;margin:14px 0;overflow:hidden}
+form{display:grid;gap:12px 16px;grid-template-columns:1.25fr 1.55fr 1fr 1fr 1fr;padding:18px 20px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:550;color:#44596e;min-width:0}
+input,select{width:100%;font-weight:400;font-size:14px;color:#192e44}
+#query{grid-column:span 2}
+#reset{align-self:end}
+.title{margin-top:24px;flex-wrap:wrap;font-size:15px}
+.title b{color:#08766e}
+#notice{font-size:13px;color:#95520b}
+#empty{padding:32px;text-align:center}
+summary{list-style:none;padding:15px 20px;overflow-wrap:anywhere}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"";width:7px;height:7px;flex:none;border:solid #687e90;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-right:2px}
+details[open]>summary:before{transform:rotate(45deg)}
+.group>summary{background:#f9fbfd}
+.group strong{font-size:16px}
+.count{border-radius:15px;background:#e4efef;color:#215e62;padding:0 9px;font-size:13px}
+.event>summary,.cols{display:grid;grid-template-columns:12px 146px minmax(160px,1.5fr) 70px minmax(130px,1fr) 98px 94px 64px;gap:12px;border-top:1px solid #e3e9ef}
+.cols{padding:9px 20px;color:#607489;font-size:12px}
+.event[open]>summary{background:#f5fafb}
+.key,a{color:#056d75;font-weight:620}
+.task{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+time,code{font:12px/1.65 ui-monospace,Menlo,monospace}
+time{color:#455b71}
+.chip{justify-self:start;background:#edf1f6;border-radius:6px;display:inline-flex;align-items:center;padding:2px 9px;font-size:12px;font-weight:600}
+.good{background:#dcf6ec;color:#00624e}
+.warn{background:#fff1d5;color:#8d5100}
+.bad{background:#ffebed;color:#a52638}
+.cool{background:#e7efff;color:#2e54a0}
+dl{margin:0;padding:16px 44px;display:grid;grid-template-columns:100px 1fr;gap:6px;overflow-wrap:anywhere;background:#f9fcfc}
+dt{color:#607489}
+nav{justify-content:center;margin:16px auto}
+footer{border-top:1px solid #d8e1e9;padding:14px 0}
+[hidden]{display:none!important}
+@media(max-width:990px){
+form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cols{display:none}
+.event>summary{grid-template-columns:12px 1fr 1fr 1fr;gap:6px 10px}
+.event time{grid-column:2/4}
+.event .issue{grid-column:2/-1;grid-row:2}
+.event .action{grid-column:2/4;grid-row:3}
+.event .kind{grid-column:4;grid-row:3}
+.event .status{grid-column:2}
+.left:before{content:"剩余 "}
+.event>summary{font-size:13px}
+}
+@media(max-width:640px){
+.wrap{width:93%}
+header .wrap{height:50px;font-size:14px;gap:7px}
+main{padding:16px 0}
+h1{font-size:22px}
+form{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:9px}
+label:first-child{grid-column:span 2}
+#reset{grid-column:span 2}
+.group>summary{flex-wrap:wrap;gap:8px}
+.group>summary .muted{width:100%;padding-left:19px}
+summary{padding:12px}
+dl{padding:12px;grid-template-columns:76px minmax(0,1fr);font-size:13px}
+.title{gap:5px}
+.title .push{width:100%}
+input,select{font-size:13px;padding:6px 4px}
+}
+</style>
+<header><div class="wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z M8 12l3 3 5-6"/></svg>Authorization Guard <span class="push">只读</span></div></header>
+<main class="wrap">
+<div class="line"><div><h1>授权记录</h1><p id="updated">北京时间 · UTC+8</p></div><button type="button" class="primary push" id="refresh">刷新</button></div>
+<form class="box" autocomplete="off">
+<label>项目<select id="project"><option value="">全部项目</option></select></label>
+<label id="query">任务<input id="issue" type="search" placeholder="输入任务编号或标题"></label>
+<label>等级<select id="level"><option value="">全部等级</option><option>L0</option><option>L1</option><option>L2</option><option>L3</option></select></label>
+<label>状态<select id="status"><option value="">全部状态</option></select></label>
+<label>动作<select id="action"><option value="">全部动作</option></select></label>
+<label>执行号<input id="execution" type="search" placeholder="完整 ID 或片段"></label>
+<label>开始日期<input type="date" id="start"></label>
+<label>结束日期<input type="date" id="end"></label>
+<button type="reset" id="reset">重置筛选</button>
+</form>
+<div id="notice" role="status"></div>
+<div class="title"><strong>项目记录</strong><b id="total" aria-live="polite"></b><span class="muted push">按最新事件排序 · 点击记录查看详情</span></div>
+<div id="empty" class="box" role="status">正在核对可见范围…</div>
+<div id="groups"></div>
+<nav hidden><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></nav>
+<footer><p id="source"></p><p>每 60 秒自动刷新。仅展示当前身份可读取的已采集记录。L0、L1 通常由 Multica 原生权限处理，不计入本看板。剩余额度按当前状态计算。准备票据或登记资格不代表已执行录音、发布等外部动作。</p></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),form=document.querySelector('form'),nav=document.querySelector('nav');
+const labels=new Map(Object.entries({active:'已启用',blocked:'已拒绝',prepared:'已准备',expired:'已过期',registered:'已登记',unknown:'结果未知',suspended:'已暂停',retired:'已失效',consumed:'已消费',unconsumed:'未消费'}));
+const kinds=new Map(Object.entries({baseline:'启用基线',decision:'授权判定',ticket:'执行凭据',execution:'执行回执'}));
+const actionName=a=>a==='representative.register'?'代表轮资格登记':a;
+const purpose=p=>p==='c053_representative_only'?'仅作 C053 代表轮':p||'未采集';
+const zone='北京时间 · UTC+8',size=20;
+const local=s=>new Date(Date.parse(s)+28800000).toISOString().slice(0,19).replace('T',' ');
+const subms=s=>(s.match(/[.](\d+)/)?.[1]||'').padEnd(9,'0').slice(3,9);
+const cmp=(a,b)=>a===b?0:a<b?-1:1;
+const project=e=>e.workspace_id+'/'+e.project_id;
+const event=e=>project(e)+'/'+e.event_id;
+const short=id=>id.length>12?id.slice(0,6)+'…'+id.slice(-5):id;
+const link=/^http:\/\/10\.207\.56\.3:3000\/cloud-work\/issues\/(?:CLOU-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
+const node=(tag,txt='',cls='')=>{const n=document.createElement(tag);n.textContent=txt;n.className=cls;return n};
+const span=(txt,cls)=>node('span',txt,cls);
+const collapsed=new Set(),opened=new Set();
+let data=null,page=1,controller,timeoutId;
+function options(id,items){
+ const el=$(id),old=el.value;
+ el.length=1;
+ for(const [value,label] of items)el.add(new Option(label,value));
+ el.value=old; if(el.selectedIndex<0)el.selectedIndex=0;
+}
+function item(e){
+ const root=node('details','','event'),head=node('summary'),body=node('dl'),issue=span('','issue');
+ issue.append(span(e.issue_key,'key'),span(e.issue_title,'task'));
+ const color=['registered','active'].includes(e.status)?'good':['blocked'].includes(e.status)?'bad':['prepared','consumed'].includes(e.status)?'cool':['unknown','suspended'].includes(e.status)?'warn':'';
+ head.append(node('time',local(e.at)),issue,span(e.level,'chip'),span(actionName(e.action),'action'),span(kinds.get(e.kind)||'未分类','kind'),span(labels.get(e.status)||'结果未知','status chip '+color),span(e.remaining??'—','left'));
+ const add=(k,v)=>body.append(node('dt',k),node('dd',v??'未采集'));
+ add('任务',e.issue_key+' · '+e.issue_title);
+ if(typeof e.issue_url==='string'&&link.test(e.issue_url)&&[e.issue_key,e.issue_id].includes(e.issue_url.split('/').pop())){
+   const a=node('a','查看 Multica 原卡 ↗');a.href=e.issue_url;a.target='_blank';a.rel='noopener noreferrer';
+   body.lastChild.append('　',a);
+ }
+ add('工作区 ID',e.workspace_id);add('项目 ID',e.project_id);add('授权范围',e.scope);add('动作',e.action);add('限定用途',purpose(e.purpose));add('当前余量',e.remaining);
+ add('执行号',e.execution_id||'未分配');add('原因',e.reason||'未提供');add('事件时间',local(e.at)+' · 北京时间');
+ add('数据来源',e.source||data.source);add('事件 ID',e.event_id);
+ root.open=opened.has(event(e));root.ontoggle=()=>{if(root.isConnected)root.open?opened.add(event(e)):opened.delete(event(e))};
+ root.append(head,body);return root;
+}
+function render(){
+ if(!data)return;
+ const value=id=>$(id).value.trim().toLowerCase();
+ const q=value('issue'),x=value('execution'),start=value('start'),end=value('end');
+ const records=data.events.filter(e=>{
+   const date=local(e.at).slice(0,10);
+   return (!$('project').value||$('project').value===project(e))&&['level','action','status'].every(k=>!$(k).value||$(k).value===e[k])&&
+    (e.issue_key+' '+e.issue_title).toLowerCase().includes(q)&&(e.execution_id||'').toLowerCase().includes(x)&&(!start||date>=start)&&(!end||date<=end);
+ });
+ const groups=new Map();
+ for(const row of records){
+   if(!groups.has(project(row)))groups.set(project(row),[]);
+   groups.get(project(row)).push(row);
+ }
+ $('total').textContent=groups.size+' 个项目 · '+records.length+' 条';
+ const pages=Math.max(1,Math.ceil(records.length/size));page=Math.min(page,pages);
+ $('groups').replaceChildren();$('empty').hidden=!!records.length;
+ $('empty').textContent=start&&end&&start>end?'开始日期不能晚于结束日期。':/^L[01]$/.test($('level').value)?'该等级通常由原生流程处理，当前范围没有采集记录。':data.events.length?'没有匹配的记录，请调整筛选条件。':'当前可见范围暂无记录。';
+ let offset=0;
+ for(const [key,rows] of groups){
+   const slice=rows.slice(Math.max(0,(page-1)*size-offset),Math.max(0,page*size-offset));
+   offset+=rows.length;if(!slice.length)continue;
+   const e=rows[0],group=node('details','','box group'),head=node('summary'),cols=node('div','','cols');
+   head.append(node('strong',e.project_name),span(rows.length+' 条','count'),span('工作区 '+short(e.workspace_id)+' / 项目 '+short(e.project_id),'muted push'));
+   for(const col of ['','时间 · 北京','任务','等级','动作','类型','状态','剩余额度'])cols.append(span(col));
+   group.open=!collapsed.has(key);group.ontoggle=()=>{if(group.isConnected)group.open?collapsed.delete(key):collapsed.add(key)};
+   group.append(head,cols,...slice.map(item));$('groups').append(group);
+ }
+ nav.hidden=pages===1;$('page').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;
+}
+function clear(message){
+ data=null;collapsed.clear();opened.clear();page=1;
+ $('groups').replaceChildren();$('empty').hidden=false;$('empty').textContent=message;nav.hidden=true;
+ for(const id of ['total','notice','source','page'])$(id).textContent='';
+ for(const id of ['action','project'])options(id,[]);
+ HTMLFormElement.prototype.reset.call(form);$('updated').textContent=zone;
+}
+function show(payload){
+ if(!Array.isArray(payload.events)||!Number.isFinite(Date.parse(payload.as_of)))throw Error();
+ const names=new Map(),actions=new Map(),ids=new Set();
+ for(const e of payload.events){
+   if(!['workspace_id','project_id','project_name','issue_id','issue_key','issue_title','event_id','level','action','kind','status','at'].every(k=>typeof e[k]==='string')||!Number.isFinite(Date.parse(e.at))||ids.has(event(e)))throw Error();
+   ids.add(event(e));names.set(project(e),e.project_name+' · '+short(e.workspace_id)+' / '+short(e.project_id));actions.set(e.action,actionName(e.action));
+ }
+ payload.events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||cmp(subms(b.at),subms(a.at))||cmp(event(a),event(b)));
+ for(const key of opened)if(!ids.has(key))opened.delete(key);
+ for(const key of collapsed)if(!names.has(key))collapsed.delete(key);
+ data=payload;
+ options('project',[...names].sort((a,b)=>cmp(a[1],b[1])));options('action',[...actions].sort());
+ $('source').textContent='来源 · '+payload.source;
+ $('updated').textContent=zone+'　数据更新 '+local(payload.as_of);
+ const warnings=[];
+ if(Date.now()-Date.parse(payload.as_of)>120000)warnings.push('数据已过期，请核对来源时间。');
+ if(payload.truncated)warnings.push('仅显示服务端返回的部分记录，计数与筛选限于已加载数据。');
+ $('notice').textContent=warnings.join(' ');render();
+}
+async function refresh(){
+ clearTimeout(timeoutId);controller?.abort();
+ const active=controller=new AbortController(),timer=setTimeout(()=>active.abort(),40000);
+ $('refresh').disabled=true;
+ try{
+   const response=await fetch('/api/events',{signal:active.signal,cache:'no-store',redirect:'error',credentials:'same-origin'});
+   if(!response.ok)throw response.status;
+   const payload=await response.json();
+   if(active===controller)show(payload);
+ }catch(error){
+   if(active===controller)clear([401,403].includes(error)?'访问权限不足，请核对 Multica 登录身份和项目权限。':'加载失败，无法确认当前记录。请稍后刷新。');
+ }finally{
+   clearTimeout(timer);
+   if(controller===active){$('refresh').disabled=false;timeoutId=setTimeout(refresh,60000)}
+ }
+}
+function hide(){clearTimeout(timeoutId);controller?.abort();controller=null;clear('正在重新核对可见范围…')}
+for(const [value,label] of labels)$('status').add(new Option(label,value));
+form.onsubmit=e=>e.preventDefault();
+form.oninput=()=>{page=1;render()};
+form.onreset=()=>queueMicrotask(()=>{page=1;collapsed.clear();opened.clear();render()});
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+$('refresh').onclick=refresh;
+document.addEventListener('visibilitychange',()=>document.hidden?hide():refresh());
+window.addEventListener('pagehide',hide);
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+refresh();
+</script>
+</html>

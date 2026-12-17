@@ -19,6 +19,8 @@ from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
 from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
 from .t5_routing import Binding, StandardGrant
+from http.client import HTTPException
+from . import authorization_read as guard_read
 from .wakeup_read import WAKEUP_READ_TOOLS, read_wakeup
 from .wakeup_write import FOCUS, WRITE as WAKEUP_WRITES, dispatch_with_gate, write_wakeup
 
@@ -104,6 +106,22 @@ for _entry in OPERATION_TOOLS:
     if "instance_id" not in _inputs["required"]:
         _inputs["required"].append("instance_id")
     TOOL_CATALOG.append(_operation)
+for _name, _desc in guard_read.DESCRIPTIONS.items():
+    _fields = {**_SCOPE, "issue_id": _ID}
+    _required = list(_SCOPE)
+    if _name.startswith("list_"):
+        _fields.update(level={"enum": ["L0", "L1", "L2", "L3"]}, action=_text(), status=_text(),
+                       since={**_text(), "format": "date-time"}, until={**_text(), "format": "date-time"},
+                       limit={"type": "integer", "minimum": 1, "maximum": 100}, after=_text())
+    else:
+        _fields["scope"] = _text()
+        if _name == "get_authorization_receipt":
+            _fields["execution_id"] = _ID
+        if _name == "check_authorization":
+            _fields["action"] = _text()
+        _required = list(_fields)
+    TOOL_CATALOG.append(_tool(_name, _desc, _schema(_fields, *_required)))
+
 _TOOLS = {tool["name"]: tool for tool in TOOL_CATALOG}
 if len(_TOOLS) != len(TOOL_CATALOG):
     raise RuntimeError("duplicate MCP tool name")
@@ -373,6 +391,19 @@ class Gateway:
             args["request_id"] = str(UUID(args["request_id"]))
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
+        if name in guard_read.DESCRIPTIONS:
+            if (instance_id != guard_read.CARD["instance_id"]
+                    or instance.expected_user_id != guard_read.VIEWER or len(instance.principals) != 1
+                    or args.get("scope", guard_read.SCOPE) != guard_read.SCOPE
+                    or any(args.get(k, v) != v for k, v in guard_read.CARD.items())):
+                raise GatewayError("scope_unavailable")
+            self._reader(instance, workspace_id, project_id).get_issue(guard_read.CARD["issue_id"])
+            try:
+                return guard_read.project(guard_read.fetch(instance), name, args)
+            except PermissionError:
+                raise GatewayError("scope_unavailable") from None
+            except (OSError, ValueError, TypeError, KeyError, IndexError, HTTPException):
+                raise GatewayError("authorization_unavailable") from None
         if name in WAKEUP_READ_TOOLS | WAKEUP_WRITES:
             ops = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
             if name in WAKEUP_READ_TOOLS:

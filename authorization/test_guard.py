@@ -1,0 +1,444 @@
+"""No credentials, live traffic or release files. Integration is confined to a synthetic DB."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import authority as a
+import client
+import protocol
+from uuid import uuid4
+import p023_representative_policy as p
+
+TASK = "77777777-7777-4777-8777-777777777777"
+REVIEW = "33333333-3333-4333-8333-333333333333"
+ADOPT = "44444444-4444-4444-8444-444444444444"
+TOKEN = "synthetic-task-token"
+DIGEST = p.digest(TOKEN.encode())
+
+
+def example():
+    review = dict(
+        binding=p.BINDING,
+        independent=True,
+        method="isolated only",
+        count_basis="verified_spoken",
+        spoken_han=28,
+        checks=dict.fromkeys(p.CHECKS, True),
+        mode="whole",
+        listening={
+            k: dict(
+                **p.media_identity(k),
+                clips=[dict(start_frame=0, end_frame=p.BOUNDS[k][-1], checks=list(p.CHECKS))],
+            )
+            for k in p.BOUNDS
+        },
+    )
+
+    def note(cid, agent, run, minute, prefix, payload):
+        def ts(n):
+            return datetime(2026, 12, 16, 10, minute + n, tzinfo=timezone.utc).isoformat()
+
+        return dict(
+            id=cid,
+            issue_id=p.ISSUE,
+            author_type="agent",
+            author_id=agent,
+            source_task_id=run,
+            revision=1,
+            created_at=ts(0),
+            updated_at=ts(0),
+            deleted_at=None,
+            content=prefix + p.encode(payload).decode().strip(),
+            run=dict(
+                id=run,
+                issue_id=p.ISSUE,
+                workspace_id=p.WORKSPACE,
+                agent_id=agent,
+                status="completed",
+                started_at=ts(-1),
+                completed_at=ts(1),
+            ),
+        )
+
+    first = note(REVIEW, p.REVIEWER, "55555555-5555-4555-8555-555555555555", 1, p.REVIEW_PREFIX, review)
+    second = note(
+        ADOPT,
+        p.OWNER,
+        "66666666-6666-4666-8666-666666666666",
+        4,
+        p.ADOPTION_PREFIX,
+        dict(binding=p.BINDING, purpose=p.PURPOSE, review=p.reference(first)),
+    )
+
+    def ref(n):
+        return dict(id=n["id"], revision=1, sha=p.digest(n["content"].encode()))
+
+    cfg = deepcopy(protocol.RULES["fanren.p023"])
+    clearance = note("88888888-8888-4888-8888-888888888888", p.OWNER, TASK, 9, "", {})
+    clearance["run"]["status"] = "running"
+    clearance["content"] = "/note\n\nAUTHZ-NO-OBJECTION/1 fanren.p023 " + TASK
+    request = dict(
+        scope=cfg["id"],
+        mode="prepare",
+        task=TASK,
+        ticket=None,
+        version=None,
+        execution=str(uuid4()),
+        references=dict(review=ref(first), adoption=ref(second), clearance=ref(clearance)),
+    )
+    state = dict(
+        actor=dict(
+            task=TASK,
+            issue=p.ISSUE,
+            project=p.PROJECT,
+            agent=p.OWNER,
+            user=p.MEMBER,
+            workspace=p.WORKSPACE,
+            visibility="workspace",
+            revision=2,
+            started_at="2026-12-17T10:00:00Z",
+        ),
+        origin=dict(
+            scope=cfg["id"],
+            config=cfg,
+            epoch=ADOPT,
+            baseline_sha256="a" * 64,
+            started="2026-12-17",
+            intact=True,
+            rows=5,
+            roots=1,
+            changes=0,
+            challenge=TASK,
+        ),
+        remaining=1,
+        asset="a" * 64,
+        notes=[first, second, clearance],
+        intact=True,
+        signals=[],
+        attestation=REVIEW,
+        anchors=sorted([cid, k, u, 1, None, h] for cid, (k, u, h) in cfg["anchors"].items()),
+    )
+    return state, request
+
+
+def synthetic_rules():
+    cfg = deepcopy(protocol.RULES["fanren.p023"])
+    for val in cfg["anchors"].values():
+        val[2] = p.digest(b"fixture")
+    other = dict(
+        cfg,
+        id="example.second",
+        purpose="dry_run",
+        action="internal.example",
+        adapter="fixture",
+        issue="11111111-1111-4111-8111-111111111111",
+        project="22222222-2222-4222-8222-222222222222",
+        references=["test"],
+        anchors={},
+        max_uses=2,
+        asset=None,
+        asset_sha256=None,
+        decision_id="synthetic",
+    )
+    return [cfg, other]
+
+
+class Decisions(unittest.TestCase):
+    def test_trusted_routes(self):
+        policy = protocol.policy
+        cfg = protocol.RULES["fanren.p023"]
+        for op in ("issue.read", "candidate.test", "decision.record", "authorization.stop"):
+            self.assertEqual(policy.route(op), "native")
+        for op in ("recording.claim", "media.publish", "unknown", "representative.register"):
+            with self.assertRaises(ValueError):
+                policy.route(op)
+        for override in (dict(level=1), dict(adapter="other"), dict(level=3, independent=False)):
+            with self.assertRaises(ValueError):
+                policy.route(cfg["action"], dict(cfg, **override))
+        strict = dict(cfg, level=3)
+        self.assertEqual(policy.route(cfg["action"], strict), "guard")
+        note = example()[0]["notes"][0]
+        policy.independent(strict, dict(review=note))
+        with self.assertRaises(ValueError):
+            policy.independent(strict, dict(review=dict(note, author_id=p.OWNER)))
+
+    def test_scope_and_evidence(self):
+        state, req = example()
+
+        def decide(data, material=b"fixture"):
+            return a.decide(dict(data=data, at="2026-12-17T10:01:00Z"), req, material)
+
+        self.assertIn("asset_unverified", decide(state, None)["reasons"])
+        with patch.object(
+            a.p,
+            "digest",
+            side_effect=lambda x: p.BINDING["ab_sha256"] if x == b"fixture" else p.digest(x),
+        ), patch.object(p, "verify_ab_bundle"):
+            self.assertEqual(decide(state)["result"], "pending")
+            for key, value in [
+                ("signals", [[1, TASK, [REVIEW]]]),
+                ("signals", [[1, TASK, ["unknown"]]]),
+                ("anchors", []),
+                ("attestation", None),
+                ("intact", False),
+                ("notes", []),
+            ]:
+                self.assertEqual(decide(dict(state, **{key: value}))["result"], "blocked")
+            for i in range(3):
+                changed = deepcopy(state)
+                changed["notes"][i]["revision"] = 2
+                self.assertEqual(decide(changed)["result"], "blocked")
+            changed = deepcopy(state)
+            changed["notes"][1]["run"]["completed_at"] = "2099-01-01T00:00:00Z"
+            self.assertEqual(decide(changed)["result"], "blocked")
+            self.assertEqual(
+                decide(dict(state, origin=dict(state["origin"], challenge=ADOPT)))["result"], "blocked"
+            )
+        with patch.object(a.native, "allowed", return_value=False), patch.object(a.native, "query") as q:
+            self.assertIsNone(a.authorize(req, TOKEN))
+            q.assert_not_called()
+
+    def test_controlled_cli(self):
+        import guard, contextlib, io
+
+        _, req = example()
+        args = ["guard.py", "--register", "--execution", req["execution"], "--ab", __file__]
+        for name, ref in req["references"].items():
+            args.extend(["--" + name, ref["id"], str(ref["revision"]), ref["sha"]])
+        prepared = {"ticket": REVIEW, "version": "a" * 64}
+        for calls, expected in (
+            ([OSError()], 2),
+            ([(False, {"result": "blocked"})], 2),
+            ([(True, prepared), OSError()], 2),
+            ([(True, prepared), (True, {"result": "registered"})], 0),
+        ):
+            out = io.StringIO()
+            with patch.object(sys, "argv", args), patch.dict(
+                os.environ, MULTICA_TASK_ID=TASK
+            ), patch.object(p, "verify_ab_bundle"), patch.object(
+                client, "invoke", side_effect=calls
+            ) as check, contextlib.redirect_stderr(
+                out
+            ), contextlib.redirect_stdout(
+                out
+            ):
+                self.assertEqual(guard.main(), expected)
+                self.assertEqual(check.call_count, len(calls))
+                self.assertNotIn(REVIEW, out.getvalue())
+
+    def test_reject_bad_input(self):
+        state, r = example()
+        for bad in [
+            dict(r, level=0),
+            dict(r, skip_guard=True),
+            dict(r, action="record"),
+            dict(r, scope="unregistered"),
+            dict(r, mode="grant"),
+            dict(r, ticket=TASK),
+            dict(r, task=""),
+            dict(r, references={}),
+        ]:
+            with self.assertRaises((KeyError, ValueError)):
+                protocol.parse(bad)
+        with self.assertRaises(ValueError):
+            protocol.decode('{"decision":1,"decision":2}')
+
+
+@unittest.skipUnless(os.getenv("GUARD_SYNTHETIC") == "1", "requires disposable PostgreSQL")
+class Integration(unittest.TestCase):
+    def test_postgres(self):
+        run = subprocess.run
+
+        def sql(script, role="multica"):
+            return run(
+                [
+                    "docker",
+                    "exec",
+                    "-i",
+                    "clou170-pgcheck-61217",
+                    "psql",
+                    "-XqAtw",
+                    "-U",
+                    role,
+                    "-d",
+                    "synthetic",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                ],
+                input=script,
+                capture_output=True,
+                check=True,
+                timeout=15,
+            )
+
+        def reader(cmd, **kwargs):
+            self.assertEqual(cmd[0], "psql")
+            return sql(kwargs["input"], "release_guard_reader")
+
+        def execute(script):
+            return sql(script.encode()).stdout.decode().strip()
+
+        self.assertEqual(execute("SELECT current_database();"), "synthetic")
+        state, req = example()
+        rules = synthetic_rules()
+        other = rules[1]
+
+        def add(cid, issue, kind, author, body, source=None, at=None):
+            execute(
+                f"INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,source_task_id,created_at,updated_at) VALUES ('{cid}','{p.WORKSPACE}','{issue}','{kind}','{author}',$body${body}$body$,nullif('{source}','None')::uuid,'{at or '2026-12-17T06:00:00Z'}','{at or '2026-12-17T06:00:00Z'}');"
+            )
+
+        for cid, (kind, author, _) in rules[0]["anchors"].items():
+            add(cid, p.ISSUE, kind, author, "fixture")
+        for n in state["notes"][:2]:
+            r = n["run"]
+            execute(
+                f"INSERT INTO agent_task_queue VALUES ('{r['id']}','{p.ISSUE}','{r['agent_id']}','completed','{r['started_at']}','{r['completed_at']}');"
+            )
+            add(n["id"], p.ISSUE, "agent", n["author_id"], n["content"], r["id"], n["created_at"])
+        execute("UPDATE task_token SET token_hash='" + DIGEST + "' WHERE token_hash='fixture'")
+
+        def confirm():
+            nonce = execute("SELECT challenge FROM release_guard.origin WHERE scope='fanren.p023';")
+            cid = str(uuid4())
+            body = "/note\n\nAUTHZ-NO-OBJECTION/1 fanren.p023 " + nonce
+            add(cid, p.ISSUE, "agent", p.OWNER, body, TASK)
+            req["references"]["clearance"] = dict(id=cid, revision=1, sha=p.digest(body.encode()))
+
+            refs = ",".join(req["references"][k]["id"] for k in rules[0]["references"])
+            execute(f"INSERT INTO release_guard.attestation(scope,epoch,challenge,changes,refs,evidence_id) SELECT scope,epoch,challenge,changes,'{{{refs}}}'::uuid[],gen_random_uuid() FROM release_guard.origin WHERE scope='fanren.p023'")
+
+        confirm()
+
+        def fake_adapter(cfg, notes, actor, when, asset):
+            if notes:
+                p.require(notes["test"]["content"] == "valid", "fixture")
+
+        with patch.dict(
+            protocol.policy.ACTIONS, {"internal.example": protocol.policy.Action(2, "fixture")}
+        ), patch.dict(protocol.RULES, {c["id"]: c for c in rules}), patch.dict(
+            a.ADAPTERS, fixture=fake_adapter
+        ), patch.object(
+            a.native, "allowed", return_value=True
+        ), patch.object(
+            a.native, "asset", return_value=b"fixture"
+        ), patch.object(
+            a.p,
+            "digest",
+            side_effect=lambda b: p.BINDING["ab_sha256"] if b == b"fixture" else p.digest(b),
+        ), patch.object(
+            p, "verify_ab_bundle"
+        ), patch.object(
+            a.native.subprocess, "run", side_effect=reader
+        ):
+            self.assertIsNone(a.authorize(req, "other"))
+            self.assertIsNone(a.authorize(dict(req, task=ADOPT), TOKEN))
+
+            def prepare(base, token):
+                r = dict(base, execution=str(uuid4()))
+                response = a.authorize(r, token)
+                self.assertTrue(client.verify(r, response), response)
+                return dict(r, mode="consume", version=response["version"], ticket=response["ticket"])
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                sql(b"INSERT INTO release_guard.attestation DEFAULT VALUES", "release_guard_reader")
+            self.assertEqual(execute("SELECT '我不撤回对 P023 代表轮的采用' ~* (config->>'withdrawal') FROM release_guard.origin WHERE scope='fanren.p023'"), "f")
+            expired = prepare(req, TOKEN)
+            execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
+            self.assertFalse(client.verify(expired, a.authorize(expired, TOKEN)))
+            old = prepare(req, TOKEN)
+            execute(
+                "UPDATE comment SET content='new' WHERE content='ordinary'; UPDATE comment SET content='ordinary' WHERE content='new';"
+            )
+            self.assertIn("version_changed", a.authorize(old, TOKEN)["reasons"])
+            execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
+            confirm()
+            first = prepare(req, TOKEN)
+            self.assertEqual(a.authorize(dict(first, ticket=str(uuid4())), TOKEN)["result"], "blocked")
+            self.assertEqual(a.authorize(dict(first, version="b" * 64), TOKEN)["result"], "blocked")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "0")
+            token2 = "fixture2"
+            tid2 = "99999999-9999-4999-8999-999999999999"
+            rid = str(uuid4())
+            add(rid, other["issue"], "agent", p.OWNER, "valid", tid2)
+            second = dict(
+                req,
+                scope=other["id"],
+                task=tid2,
+                references=dict(test=dict(id=rid, revision=1, sha=p.digest(b"valid"))),
+            )
+            self.assertIsNone(a.authorize(second, TOKEN))
+            second_use = prepare(second, token2)
+            self.assertEqual(
+                a.authorize(dict(second_use, ticket=first["ticket"]), token2)["result"], "blocked"
+            )
+            self.assertIsNone(a.authorize(dict(first, task=tid2), token2))
+            execute("UPDATE project SET visibility='private' WHERE id='" + p.PROJECT + "'")
+            self.assertIsNone(a.authorize(first, TOKEN))
+            execute("UPDATE project SET visibility='workspace'")
+
+            def consume(_):
+                try:
+                    return client.verify(first, a.authorize(first, TOKEN))
+                except subprocess.CalledProcessError as error:
+                    if b"could not obtain lock" not in error.stderr:
+                        raise
+                    return False
+
+            with ThreadPoolExecutor(2) as pool:
+                self.assertEqual(sorted(pool.map(consume, range(2))), [False, True])
+            self.assertFalse(consume(None))
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "1")
+            self.assertEqual(
+                execute("SELECT count(*) FROM release_guard.ticket WHERE used_at IS NOT NULL"), "1"
+            )
+            self.assertEqual(a.authorize(req, TOKEN)["result"], "blocked")
+            receipt = dict(mode="receipt", task=TASK, scope=req["scope"], execution=first["execution"])
+            self.assertEqual(a.authorize(receipt, TOKEN)["status"], "registered")
+            self.assertIsNone(a.authorize(dict(receipt, task=tid2, scope=other["id"]), token2))
+            execute(
+                "UPDATE comment SET content='我撤回对 P023 代表轮的采用' WHERE content='ordinary'; UPDATE comment SET content='gone' WHERE content LIKE '我撤回%'; DELETE FROM comment WHERE content='gone';"
+            )
+            self.assertIn("revoked_or_ambiguous", a.authorize(req, TOKEN)["reasons"])
+            self.assertEqual(a.authorize(second_use, token2)["remaining"], 1)
+            # The decision survives a handoff. The prior token and expired receipt do not.
+            next_use = prepare(second, token2)
+            newtask = str(uuid4())
+            execute(
+                f"UPDATE release_guard.ticket SET expires_at=now()-interval '1 second' WHERE execution='{next_use['execution']}'; UPDATE agent_task_queue SET status='completed' WHERE id='{tid2}'; INSERT INTO agent_task_queue SELECT '{newtask}',issue_id,agent_id,'running',now(),NULL FROM agent_task_queue WHERE id='{tid2}'; UPDATE task_token SET task_id='{newtask}' WHERE task_id='{tid2}';"
+            )
+            self.assertIsNone(a.authorize(next_use, token2))
+            second.update(task=newtask, execution=next_use["execution"])
+            after = a.authorize(second, token2)
+            self.assertTrue(client.verify(second, after))
+            self.assertNotEqual(after["ticket"], next_use["ticket"])
+            next_use = dict(second, mode="consume", ticket=after["ticket"], version=after["version"])
+            self.assertEqual(a.authorize(next_use, token2)["remaining"], 0)
+            self.assertEqual(a.authorize(second, token2)["result"], "blocked")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "3")
+            # A failed journal write must not break ordinary business writes.
+            execute("ALTER TABLE release_guard.journal ADD CHECK (event != 'INSERT') NOT VALID")
+            add(str(uuid4()), other["issue"], "agent", p.OWNER, "fault sample")
+            self.assertIn("continuity_gap", a.authorize(second, token2)["reasons"])
+            self.assertNotIn("continuity_gap", a.authorize(req, TOKEN)["reasons"])
+            self.assertEqual(execute("SELECT count(*) FROM comment WHERE content='fault sample'"), "1")
+            with self.assertRaises(subprocess.CalledProcessError):
+                sql(b"INSERT INTO release_guard.execution DEFAULT VALUES", "release_guard_reader")
+            execute(
+                "ALTER TABLE comment DISABLE TRIGGER release_guard_edit; ALTER TABLE comment ENABLE ALWAYS TRIGGER release_guard_edit;"
+            )
+            self.assertIn("continuity_gap", a.authorize(req, TOKEN)["reasons"])
+            execute("UPDATE agent_task_queue SET status='completed' WHERE id='" + TASK + "'")
+            self.assertIsNone(a.authorize(req, TOKEN))
+
+
+if __name__ == "__main__":
+    unittest.main()
