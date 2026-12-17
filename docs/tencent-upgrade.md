@@ -138,7 +138,7 @@ docker image inspect "$postgres_image_id" --format '{{.Os}}/{{.Architecture}} {{
 
 ### Authorization Guard 升级联验
 
-先执行[根目录 Guard 手册](../authorization/README.md#升级与恢复)的差异核查，使用本次已授权的目标提交和后端镜像。原升级器的影子库使用 `--no-owner --no-privileges`，不能替代带 Guard 角色和授权的完整恢复。额外执行下列命令，不能只核 readyz。
+先执行[根目录 Guard 手册](../authorization/docs/operations.md#升级与恢复)的差异核查，使用本次已授权的目标提交和后端镜像。原升级器的影子库使用 `--no-owner --no-privileges`，不能替代带 Guard 角色和授权的完整恢复。额外执行下列命令，不能只核 readyz。
 
 ```bash
 cd /opt/multica-guard

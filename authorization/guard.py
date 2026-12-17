@@ -21,6 +21,13 @@ def main():
         parser.add_argument("--" + key, nargs=3, metavar=("UUID", "REV", "BODY_SHA256"))
     args = parser.parse_args()
     try:
+        if "MULTICA_TASK_ENV_FILE" in os.environ:
+            # Reuse the existing daemon overlay resolver. Never infer identity from a Run list.
+            if not Path(__file__).with_name("warm.py").is_file():
+                sys.path.append(str(Path(__file__).resolve().parents[1] / "deployment/fanren-audio"))
+            from warm import FIELDS, overlay_env
+            active = overlay_env(os.environ)
+            os.environ.update({key: active[key] for key in FIELDS})
         req = dict(task=os.environ["MULTICA_TASK_ID"], scope="fanren.p023", mode="inspect")
         if not args.inspect:
             p.require(p.uuid(args.execution), "stable execution UUID required")

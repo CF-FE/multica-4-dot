@@ -17,9 +17,11 @@ bash -n provision.sh
 
 - 部署根目录为 `/opt/multica-guard`，容器将发布目录的 `./code` 挂载到 `/code`。先按挂载布局准备代码、绑定与策略，不能直接把源码目录当成已装配发布包。
 - 核对镜像摘要、网络、证书、访问范围及数据库备份。私钥和数据库凭据保留在受控宿主的 `/etc/multica-guard`。客户端只分发经核对的公开证书。
-- 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。
+- 在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 仅放 authority.py、native.py、reference.py、read_api.py、board.sql、fanren.py、protocol.py、bindings.json、policy.py、p023_representative_policy.py。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。
 - 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。仅管理员可根据独审档案录入当前版本的证明。不得根据 challenge 自动生成。数据库信任受控运维岗，没有独立验证档案内容。暂停或恢复后重新核验。
 - 安装后核对实际生效的绑定、触发器、数据库权限及授权服务可达性。用获准身份只读验证。隔离试验与真实业务放行分别留证。
+
+受管客户端安装 guard.py、client.py、protocol.py、policy.py、bindings.json、p023_representative_policy.py、cert.pem 及同版 deployment/fanren-audio/warm.py。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
 
 ## 升级与恢复
 

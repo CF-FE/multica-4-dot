@@ -193,15 +193,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if self.path not in ("/v1/authorization", "/v1/authorization/read") or "Transfer-Encoding" in self.headers:
+            if self.path not in ("/v1/authorization", "/v1/authorization/read", "/v1/authorization/reference") or "Transfer-Encoding" in self.headers:
                 return self.reply(400)
             (length,) = self.headers.get_all("Content-Length", [])
             (auth,) = self.headers.get_all("Authorization", [])
             token = auth.removeprefix("Bearer ")
-            if self.path.endswith("/read"):
+            if self.path.endswith(("/read", "/reference")):
                 if not auth.startswith("Bearer ") or not 1 <= int(length) <= 2048:
                     return self.reply(403)
                 try:
+                    if self.path.endswith("/reference"):
+                        import reference
+                        result = reference.snapshot(token, p.decode(self.rfile.read(int(length))))
+                        return self.reply(200, result) if result else self.reply(403)
                     import read_api
                     result = read_api.read(token, self.rfile.read(int(length)))
                 except Exception:

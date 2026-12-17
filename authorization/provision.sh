@@ -14,6 +14,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
   -subj /CN=multica-guard -addext 'subjectAltName=IP:10.207.56.3' -addext 'basicConstraints=critical,CA:FALSE' \
   -addext 'extendedKeyUsage=serverAuth' -keyout "$private/key.pem" -out "$private/cert.pem"
 chmod 644 "$private/cert.pem"
+openssl rand -hex 32 >"$private/reference.key"
 password=$(openssl rand -hex 32)
 printf 'postgres:5432:multica:release_guard_reader:%s\n' "$password" >"$private/pgpass"
 chmod 600 "$private/pgpass" "$private/key.pem"
@@ -26,7 +27,7 @@ docker exec -i "$pg" pg_restore -l <"$backup/before.dump" >/dev/null
 docker exec -i "$pg" psql -U multica -Xq -v bindings="$(cat code/bindings.json)" -v ON_ERROR_STOP=1 <install.sql
 printf '%s\n%s\n' "$password" "$password" | docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 -c '\password release_guard_reader'
 unset password
-for sql in board_access.sql read_api.sql; do
+for sql in board_access.sql read_api.sql reference.sql; do
   docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 <"$sql"
 done
-docker compose up -d --no-build --pull never
+docker compose up -d --no-build --pull never guard

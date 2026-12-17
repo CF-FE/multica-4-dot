@@ -351,6 +351,13 @@ class Integration(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 sql(b"INSERT INTO release_guard.attestation DEFAULT VALUES", "release_guard_reader")
             self.assertEqual(execute("SELECT '我不撤回对 P023 代表轮的采用' ~* (config->>'withdrawal') FROM release_guard.origin WHERE scope='fanren.p023'"), "f")
+            def reference(anchor=p.ASSEMBLY_APPROVAL):
+                raw = sql(("SELECT release_guard.reference('fanren.p023','" + anchor + "');").encode(), "release_guard_reader").stdout.strip()
+                return json.loads(raw) if raw else None
+
+            self.assertFalse(reference(REVIEW))
+            self.assertEqual(reference()["state"], "review_required")
+            self.assertEqual(reference()["executions"], [])
             expired = prepare(req, TOKEN)
             execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
             self.assertFalse(client.verify(expired, a.authorize(expired, TOKEN)))
@@ -414,11 +421,13 @@ class Integration(unittest.TestCase):
             self.assertEqual(a.authorize(req, TOKEN)["result"], "blocked")
             receipt = dict(mode="receipt", task=TASK, scope=req["scope"], execution=first["execution"])
             self.assertEqual(a.authorize(receipt, TOKEN)["status"], "registered")
+            self.assertEqual(reference()["executions"][0]["execution_id"], first["execution"])
             self.assertIsNone(a.authorize(dict(receipt, task=tid2, scope=other["id"]), token2))
             execute(
                 "UPDATE comment SET content='我撤回对 P023 代表轮的采用' WHERE content='ordinary'; UPDATE comment SET content='gone' WHERE content LIKE '我撤回%'; DELETE FROM comment WHERE content='gone';"
             )
             self.assertIn("revoked_or_ambiguous", a.authorize(req, TOKEN)["reasons"])
+            self.assertEqual(reference()["state"], "blocked")
             self.assertEqual(a.authorize(second_use, token2)["remaining"], 1)
             # The decision survives a handoff. The prior token and expired receipt do not.
             next_use = prepare(second, token2)

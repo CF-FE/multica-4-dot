@@ -27,19 +27,29 @@ for i in {1..40}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U multica >/d
 shadow(){ docker exec -i "$db" psql -U multica -d multica -XqAtw -v ON_ERROR_STOP=1 "$@"; }
 echo "Isolated verification $stage"
 docker exec "$pg" pg_dump -Fc -U multica multica > "$stage/source.dump"
-docker exec -i "$db" pg_restore --exit-on-error -U multica -d multica --no-owner --no-privileges < "$stage/source.dump"
-if [[ $(shadow -c "select to_regnamespace('release_guard') is not null") == f ]]; then
+# Role definitions are cluster-wide, outside pg_dump. Restore inert login substitutes.
+docker exec -i "$db" pg_restore -l <"$stage/source.dump" >"$stage/toc"
+if grep -q ' SCHEMA - release_guard ' "$stage/toc"; then
+  shadow <<'SQL'
+CREATE ROLE release_guard_owner NOLOGIN NOINHERIT;
+CREATE ROLE release_guard_reader NOLOGIN NOINHERIT;
+CREATE ROLE release_guard_board NOLOGIN;
+CREATE ROLE release_guard_web NOLOGIN NOINHERIT;
+CREATE ROLE multica_report_reader NOLOGIN;
+CREATE ROLE multica_report_view_owner NOLOGIN;
+GRANT release_guard_board TO release_guard_reader,release_guard_web WITH INHERIT FALSE, SET TRUE;
+SQL
+  docker exec -i "$db" pg_restore --exit-on-error -U multica -d multica <"$stage/source.dump"
+  test "$(shadow -c 'SELECT bool_and(trigger_identity<>release_guard.trigger_identity() OR boot<>pg_postmaster_start_time()) FROM release_guard.origin')" = t
+  echo "Installed database restored with invalidated continuity. No automatic activation."
+else
+  docker exec -i "$db" pg_restore --exit-on-error -U multica -d multica --no-owner --no-privileges < "$stage/source.dump"
   shadow -v bindings="$(cat code/bindings.json)" <install.sql
   shadow <board_access.sql
   shadow <read_api.sql
-else
-  # The original dump has role grants. Replay with roles and ACLs in a second shadow DB.
-  docker exec "$db" createdb -U multica verified
-  docker exec "$db" psql -Xq -v ON_ERROR_STOP=1 -U multica -c 'CREATE ROLE release_guard_owner NOLOGIN NOINHERIT; CREATE ROLE release_guard_reader NOLOGIN NOINHERIT; CREATE ROLE release_guard_board NOLOGIN; CREATE ROLE release_guard_web NOLOGIN; CREATE ROLE multica_report_reader NOLOGIN; CREATE ROLE multica_report_view_owner NOLOGIN;'
-  docker exec -i "$db" pg_restore --exit-on-error -U multica -d verified < "$stage/source.dump"
-  docker exec "$db" psql -U multica -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE multica RENAME TO shadow_original'
-  docker exec "$db" psql -U multica -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE verified RENAME TO multica'
+  shadow <reference.sql
 fi
+test "$(shadow -c "SELECT NOT has_table_privilege('release_guard_reader','release_guard.attestation','INSERT') AND NOT has_table_privilege('release_guard_board','release_guard.ticket','SELECT') AND has_function_privilege('release_guard_reader','release_guard.bind(text,uuid,text,uuid[],text,uuid,text,uuid)','EXECUTE')")" = t
 # For the current image only, recreate the exact state before the last reversible index migration.
 if [[ ${2:-} == rehearsal-831 ]]; then
  test "$(shadow -c "select count(*) from schema_migrations where version='831_cli_login_code_consumed_idx'")" = 1
