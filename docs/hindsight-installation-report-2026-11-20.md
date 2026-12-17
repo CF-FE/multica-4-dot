@@ -1,5 +1,7 @@
 # Multica 两台工作机的 Hindsight 安装与验收报告
 
+> [只读归档](../README.md#历史资料) · 2026-11 两台工作机安装快照。当前接入查[宿主手册](win-work-hindsight.md)和[发布流程](../deployment/hindsight/README.md)。
+
 2026-11-18 至 11-20（北京时间），win-work 的 OMP、DSH、Hermes、Kimi，以及 mac-work 的 Kimi，均已在真实 Multica 任务中验证了**首轮自动召回**和**读取获准的其他项目 bank**。Hermes 和两端 Kimi 均有当前项目脱敏经验的实际写入及原 ID 读回回执。OMP 和 DSH 的验收只做了读取。公子已决定暂缓 mac-work Kimi 的后续处理。[项目总卡 CLOU-11](http://10.207.56.3:3000/cloud-work/issues/CLOU-11)
 
 ## 五个运行端的实测结果

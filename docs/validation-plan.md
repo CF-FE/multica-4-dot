@@ -1,6 +1,6 @@
 # 分阶段验证方案 · v0.1
 
-这是 v0.1 的历史验证方案。后续实施结果见[跨端汇报记录](workflow-reporting.md)，当前直连 MCP 的验收及回退见[工程任务](multica-backend-tasks.md)。
+> [只读归档](../README.md#历史资料) · 插件 v0.1。现行验收与回退见 [MCP 部署手册](../deployment/multica-backend/README.md)。
 
 | 阶段 | 内容 | 放行门槛 |
 |---|---|---|

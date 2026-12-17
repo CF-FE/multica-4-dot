@@ -1,5 +1,7 @@
 # Multica 候选版隔离验证
 
+> [只读归档](../README.md#历史资料) · v0.11.0 与 v0.11.1 的隔离验证。新版本按[升级清单](multica-upgrade-checklist.md)重新核验。
+
 2026-11-20 从官方 Releases 读到最新正式版 `v0.11.1`。本轮固定比较 `v0.11.0` 的 `cb190810a659c1a61c4a86d9f6ecfc9df4b086d8` 与 `v0.11.1` 的 `e1fe10d6694848e35dd1aa00e08cd11d93e545ac`，两个标签的 Git ref 已读回。后续发版先运行发布检查器，再按实际目标更新验证清单中的 tag、commit 和固定提交对应的源码 SHA-256。[本轮版本清单](../compatibility/candidate_versions.json) · [正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1) · [固定提交差异](https://github.com/multica-ai/multica/compare/cb190810a659c1a61c4a86d9f6ecfc9df4b086d8...e1fe10d6694848e35dd1aa00e08cd11d93e545ac)
 
 ## 运行入口

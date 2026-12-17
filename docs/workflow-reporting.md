@@ -1,5 +1,7 @@
 # Multica 工作流、通知与跨端汇报方案
 
+> [只读归档](../README.md#历史资料) · Multica v0.11.0。新任务参照[现行工作流](deploy/self-hosted-workflow-routing.md)和[原生唤醒](native-wakeup-cloud.md)。
+
 2026-11-20 · 已采纳，适用 Multica v0.11.0。公子明确直接拆卸 Mac 协调桥，腾讯云异常补报独立推进。工作流由 Multica 组织和运行，Task Mailbox 的 PostgreSQL 18.7 部署在 win-work。配置与交付分别通过运行回执验证。
 
 2026-12-02 更新。`cloud-work` 两套命名工作流已移除 `started_2` 的自动决策交接及复审转入说明。新决策按[项目原入口和在途恢复](decision-recall-loop.md#当前入口)办理。下文旧阶段、岗位和授权命令是历史记录。现行发件及回传规范见[岗位协作 Skill](../skills/workspace-coordination/SKILL.md#主动推进与按需决策)。

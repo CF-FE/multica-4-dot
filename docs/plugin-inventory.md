@@ -1,6 +1,6 @@
 # 插件能力清单 · v0.1
 
-本页保留 v0.1 的能力清单。当前完整操作范围及实施状态见[Multica Backend MCP 决策与任务](backend-integration.md)。
+> [只读归档](../README.md#历史资料) · 插件 v0.1。现行能力及权限见 [MCP 部署手册](../deployment/multica-backend/README.md)。
 
 ## 插件分层
 

@@ -1,5 +1,7 @@
 # 通用生产接续验收记录
 
+> [只读归档](../README.md#历史资料) · 2026-12-12 验收快照。新项目按[生产接续手册](../deployment/production_cycle/README.md)另核当地证据。
+
 2026-12-12，北京时间。对应[四期规划](production-continuation-plan.md)和[部署、接入与回退手册](../deployment/production_cycle/README.md)。本轮发布接续工具，原登记、执行和验收结论不变。
 
 ## 现场切换
