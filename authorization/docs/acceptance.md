@@ -219,3 +219,25 @@ Vultr MCP 0.1.0-guard-292e51dab622 的本机和公网挑战、发现和 PKCE 检
 - 另跑 test_native_business.py 三例。样板采用用合成原件及独审核 nonce、执行号、重放和 writer_returned，模拟签名及外部效果。封面接续用原生隔离库读取，核现有交接、暂缓、拒绝、限次和撤权，只回传状态。整集验收使用凡人新工作流和临时 SQLite，缺权拒绝，同版签认后核真实检查点、同号回执及余量零。仅隔离环境，未替换 Windows 运行包。审批、选择、反馈、暂停四类由 test_native_sources.py 分别核绑定、检查点读回、反馈证据和签票后拒绝。选择与反馈不自动应用到生产。
 - Decision Service 真实模型仅使用原本地 MCP 的 decision-service-smoke 测试项目。合成问答经 check_live_intent.py 生成 choice，recall=skip。暂缓 1a4ff15a-789e-4534-9204-594db82e29d2、限定 82f22430-427b-4f2d-9eb0-6a531976eea0、未决 6b4ddf60-12d4-417b-a5b3-9fa6dfb9654a。三条均 complete、各一次 attempt，首例同号复用。按 v1 原号读回复核摘要及候选，将已验标签回灌，不授执行权。原生测试问答为合成输入，测试桥使用专属非 UUID 项目，正式客户端的 UUID 项目校验保持不变。Todo 实际岗位在获准项目、同一权限下走真实复杂答复与回程，核完整原件与调用范围。未替业务开户或开通新许可。
 - 实际动作与旁路详见[入口矩阵](fanren-chain.md#原生答复与实际写者)。新授权实例通过受管 Run 解析，既有云端列表和看板显示范围仍须按真实新实例单独核证。
+
+## 受管写入与加载优化
+
+2026-12-18，Multica b5d4144，凡人 4c89229、1ff9fcb。腾讯升级前无有效未消费短票。备份 /var/backups/guard-23.rRkhc1y0、Mac guard-attest.AgJ7Fn8k、Win 用户目录 win-native-24/before-episode.zip 与 before-skills.zip。退回时先停受影响写者，恢复只读核对和原用量，禁止把旧工作流、旧票或归档直接恢复成可执行入口。
+
+腾讯兼容检查 855 条迁移、原登记一笔、当前无新增运行授权。两组 PostgreSQL 隔离回归 14 项原生来源、8 项登记、2 项外部写者。冻结 6 项、封面 35 项、历史依赖与退役 3 项，凡人套件 122 项通过。Windows 独立跑封面 5 项、整集 19 项。前者使用模拟 Guard 与临时文件，后者覆盖底层 decide 直接拒绝和受管提交。SSH 无原生任务的检查返回 missing_native_run。已验运维身份只限原 CLOU-172。当前 CLOU-115、121、122 均为 Mac 负责人，148 在审核，169 在积压。未为了验收改派、重开已核收卡或转用 Mac 凭据。Todo 沿实际 Windows 生产岗位的下一笔合法 Run，核 scope、当前凭据和隔离资源下的直调拒绝、撤销与回程。共享模型 ACL、手工直写和新冻结贯穿制作未验，不计入已强制。
+
+### 性能口径
+
+按 UTF-8 字节计算仓库主文件，比较 multica-4-dot 180b17b 与 b5d4144，fanren-work b537fa0 与 4c89229。仅计算默认加载，低频操作文件按需读，不把压缩比例当运行时提速。
+
+| Skill | 之前 | 之后 |
+| --- | ---: | ---: |
+| workspace-coordination | 33497 | 4298 |
+| multica-backend | 12467 | 7458 |
+| authorization-guard | 11547 | 5127 |
+| 云端 multica-dot | 21735 | 6967 |
+| qwen-tts-skill | 29526 | 5342 |
+| 说书 | 29478 | 3693 |
+| 合计 | 138250 | 32885 |
+
+平台说书版保留独立回程规则和已安装参考位置，4355 字节。明确答复走一次 reply_intent，由同一响应返回原生 actor，移除前置 resolve。复杂判断后仍重读，受管写者保留 prepare 和 consume。隔离 PostgreSQL 的 test_reply_roundtrips 交替测各 5 次，基线额外解析身份，客户端请求 2→1，中位 388.1→256.9 ms。含 docker exec 与 psql，原生 API 可见性模拟，不代表线上延迟。冻结查询按父线程取件，不再默认遍历全卡。封面采用复用同轮解析结果，执行前仍复核原件及授权。

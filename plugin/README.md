@@ -193,3 +193,7 @@ Multica Backend Cloud 原 App 先发 1.0.18，再发 1.0.19（splugrel_6b23c8056
 ### 2026-12-17 原生答复治理发布
 
 Multica Backend Cloud 1.0.22（splugrel_6b2404f1af708191ad1337d0072a2827）及 Decision Service Cloud 1.0.9（splugrel_6b24040e009c8191b336ee10686d7750）在原私有 App 上更新。分别核对六份、四份文件，保留原连接及受众。Decision Service 本地 0.1.14 已安装并核正文。Multica 原 ID 读回协作 r83 挂载 16、后端 r60 挂载 9、Guard r15 挂载 3、Decision r16 挂载 11、说书 r28 挂载 1，19 个岗位既有挂载未变。未修改个人指令、巡查、受托权限或 G8 只读边界。Todo 云端新会话实载和安装号，运行实证见[授权验收](../authorization/docs/acceptance.md#原生来源上线与六类接续实证)。
+
+### 2026-12-18 按需加载
+
+Multica Backend Cloud 1.0.23（splugrel_6b240d2a551081918bd1c2cc02d230de），原 App 与受众未改，六份文件比对通过。原 ID 更新并读回平台 Guard r17、后端 r62、协作 r85、Qwen r62、说书 r31，分别挂载 3、9、16、1、1。新参考先上，主文件后切，核过相关链接和 19 个岗位挂载。Decision Service 无包变更。未改巡查及个人指令。Todo 新云端会话实际加载。见[性能口径](../authorization/docs/acceptance.md#性能口径)。

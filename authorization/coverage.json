@@ -47,9 +47,9 @@
     "gap": "整集只读校验已迁移，正式采用仍缺可执行许可。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
-    "version": "cdc29186",
-    "evidence": "Windows 包摘要与签名正反例已核"
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "version": "0341cc7b",
+    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -64,9 +64,9 @@
     "gap": "仅独立身份包通过，未证明生产写者可用。禁止借用 Mac 令牌。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T18:41:44+08:00",
-    "version": "cdc29186",
-    "evidence": "CLOU-172 运维原生 Run 01a28397-5b70-7476-93c8-e215e2bad39e 验身份通过，绑定 0，未获执行许可。"
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "version": "0341cc7b",
+    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -81,9 +81,9 @@
     "gap": "旧单集 2 个直调脚本有 13 个直接引用。114 个相关文件仍在校验链中，未退役。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
-    "version": "cdc29186",
-    "evidence": "Windows 包已核，未加载模型"
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "version": "0341cc7b",
+    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -98,9 +98,9 @@
     "gap": "旧回退脚本已归档，底层模型及人工路径未隔离。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
-    "version": "cdc29186",
-    "evidence": "Windows 生成入口和 Mac 桥接已核"
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "version": "0341cc7b",
+    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -141,11 +141,14 @@
     "action": "episode.accept",
     "resource": "整集验收",
     "host": "win-work",
-    "entry": "单集 package 与总卡交付核收",
-    "state": "unknown",
-    "gap": "内部组包由负责人操作，未验证整集正式验收及外发写者。",
+    "entry": "episode-delivery / import_record",
+    "state": "partial",
+    "gap": "仅新版工作流受管，旧副本与直接改库未封闭。真实在途迁移及采用待验。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
-    "policy_version": "292e51d"
+    "policy_version": "292e51d",
+    "version": "1ff9fcb",
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "evidence": "两处入口读回，Win 隔离 19 项通过。未在真实生产 Run 执行。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -231,11 +234,14 @@
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "action": "cover.adopt",
     "resource": "封面采用",
-    "host": "设计岗位",
-    "entry": "最终 PNG 选定",
-    "state": "missing",
-    "gap": "未见接管正式采用状态的写者，交件和内审只供核证。",
-    "policy_version": "d8efb74"
+    "host": "win-work",
+    "entry": "cover-guard / cover_index.py",
+    "state": "partial",
+    "gap": "负责人在 Mac。Win 同卡受派岗位、自然采用回执及人工替换仍待核。",
+    "policy_version": "d8efb74",
+    "version": "b5d4144",
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "evidence": "Win 隔离 5 项通过，已核历史 r16 PNG 与索引。没有改写生产索引。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -245,11 +251,14 @@
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "action": "artifact.freeze",
     "resource": "正式冻结",
-    "host": "台本负责人",
-    "entry": "正式版本切换",
-    "state": "unknown",
-    "gap": "已见摘要读取和计划锁定，未核实正式版本替换入口。",
-    "policy_version": "d8efb74"
+    "host": "mac-work",
+    "entry": "freeze_script.py / 原卡冻结帖",
+    "state": "partial",
+    "gap": "手工发帖和同时替换受信配置仍可绕过，需核新版本实际制作读取。",
+    "policy_version": "d8efb74",
+    "version": "b5d4144",
+    "verified_at": "2026-12-18T00:31:35+08:00",
+    "evidence": "受管发帖隔离核验，四集九份输入与固定摘要一致。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -262,10 +271,10 @@
     "host": "mac-work",
     "entry": "episode-delivery / import_record",
     "state": "partial",
-    "gap": "只覆盖新版工作流。旧包、直接修改私有库及其他宿主未核。",
+    "gap": "仅新版工作流受管，旧副本与直接改库未封闭。真实在途迁移及采用待验。",
     "policy_version": "d8efb74",
-    "version": "b537fa0",
-    "verified_at": "2026-12-17T23:59:04+08:00",
+    "version": "1ff9fcb",
+    "verified_at": "2026-12-18T00:31:35+08:00",
     "evidence": "隔离联测核负责人原件、同版成品、Guard 和检查点提交，重复读取沿同号。未使用生产授权。"
   }
 ]

@@ -29,8 +29,8 @@
 | recording.claim、recording.produce、recording.rework | [role_cast](../../deployment/fanren-audio/role_cast.py) 在 reserve 和 produce 前调用受管入口。凡人仓库的 audio_speed_slots.py 另有领用和返工调用点 | 语音维护人核 Win 生产岗身份、桥与底层模型直调隔离。旧脚本能否继续直调须按宿主复验 |
 | recording.batch、recording.reuse | 仅见对应策略，未找到这两项动作的独立受管业务调用点 | 负责人区分逐槽生成、只读复用和正式改版。批量或改变正式状态须在实际写入处核原许可，不能合并推定 |
 | cover.claim | [cycle.py](../../deployment/fanren-cover/cycle.py) 在 layout 领用写入前调用 guarded_claim，另核 SQLite 触发器 | 封面维护人核领用号、额度和原账。此入口拒绝 imagegen |
-| cover.produce、cover.adopt | 未见独立制图工具或正式采用写者调用对应动作 | 设计师与负责人核工具账户、实际消耗和最终 PNG 版本。领用、交件和视觉内审均不能代替正式采用 |
-| artifact.freeze | 仅见冻结版本读取和计划快照 | 台本负责人核正式版本写入与人工替换权限 |
+| cover.produce、cover.adopt | 独立制图工具未受控。Win [封面索引写者](cover.md) 在替换装配索引前核 cover.adopt | 设计师与负责人核工具账户、实际消耗和最终 PNG 版本。领用、交件和视觉内审均不能代替正式采用 |
+| artifact.freeze | [受管冻结评论](freeze.md) 与制作输入摘要分别核验 | 台本负责人核正式版本写入与人工替换权限 |
 | episode.accept | [b537fa0](https://github.com/CF-FE/fanren-work/commit/b537fa0) 在最后的检查点事务核同版原件和 Guard，外层脚本及直接 decide 共用 | 原负责人核新流程宿主、旧包退出和真实回程。未在生产做验收动作 |
 | media.publish | L3 策略要求独审。尚未核实人工上传和第三方客户端的最终拦截点 | 渠道持有人核对账号权限、发布前重验、平台回执与未知结果恢复。未获原件不外发 |
 
@@ -43,7 +43,7 @@
 - **批量与复用**。[role_first.py](../../deployment/fanren-audio/role_first.py) 的 segments 校验批次来源和分段范围，真正的领用和生成仍在 role_cast 逐槽执行。[role_record.py](../../deployment/fanren-audio/role_record.py) 的 adopted_existing 和 [audio_cycle.py](../../deployment/fanren-audio/audio_cycle.py) 的 adopted_selection 用于原号核对。不能额外按 batch 或 reuse 再扣一次。音频维护人须对照下一笔合法批次的父许可与逐槽执行号，核实是否存在另行扣费或跨版改选的独立入口。
 - **封面生成和采用**。当前包的 [cover_cycle.py](../../deployment/fanren-cover/cover_cycle.py) 对未受控生成返回 cover_produce_writer_unavailable，cycle.py 只允许 layout 领用。独立工具的实际账户和调用仍在此包之外。设计师提供原工具回执，负责人将采用原件与最终 PNG 摘要相核。单独记录交件、评论或图像索引不能证明已控制采用写入。
 - **正式冻结**。role_first 读取 freeze_sha256，audio_cycle 的 freeze 固定的是本轮执行计划，两者均不能证明已写入正式台本版本。由台本负责人定位实际冻结原件和最后替换正式版本的入口，再接入 artifact.freeze。
-- **整集接受**。旧版 69048b3 的直接 decide 可以跳过外层原件校验。现行 [workflow.py](https://github.com/CF-FE/fanren-work/blob/b537fa0/workflows/episode-delivery/workflow.py) 对 episode_delivery 的 accept 在 import_record 持写锁后重核负责人原件与同版产物，调用 episode.accept。提交后保存 acceptance_execution，才回报写者返回。历史检查点 6e7efb7a 只读，旧版二进制或直接写库仍可能绕过。普通单元和 hold、revise 保留原业务流程。旧在途单由总卡负责人按原号核对，不能直接改版本摘要。未证实 Windows 上使用该入口。
+- **整集接受**。旧版 69048b3 的直接 decide 可以跳过外层原件校验。现行 [workflow.py](https://github.com/CF-FE/fanren-work/blob/b537fa0/workflows/episode-delivery/workflow.py) 对 episode_delivery 的 accept 在 import_record 持写锁后重核负责人原件与同版产物，调用 episode.accept。提交后保存 acceptance_execution，才回报写者返回。历史检查点 6e7efb7a 只读，旧版二进制或直接写库仍可能绕过。普通单元和 hold、revise 保留原业务流程。旧在途单由总卡负责人按原号核对，不能直接改版本摘要。Windows 新版脚本已安装，原生生产 Run 未验。
 - **发布**。当前包没有可核实的平台上传调用。渠道持有人沿原卡明确最终账号、客户端、发布对象及回执位置。人工入口仍在控制范围外。历史角色样片的公开归档许可仅覆盖原范围，不能推及整集发布。
 
 退出旧路径时核对[桥接退役与只读验真](../../deployment/fanren-audio/role-scopes.md)。已移出的 20 个桥接脚本和改用只读验真的单集旧包，与下文 CLOU-99 两个旧直调脚本分开核收。禁用旧路径不等于已证明所有底层凭据均受控。
@@ -119,3 +119,11 @@ ec91e6c 之后，资格登记只通过原生任务发现当前 grant 实例。P0
 结构化标记与 JSON 之间允许空格、制表、换行和缩进。只解析一个无歧义对象，重复键、重复标记、错版和冲突均拒绝。核摘要使用未经标准化的原字节。回复由原生评论触发时，使用 --parent 指向触发评论，不能假设必须顶层。技术解析不代替人工判断。
 
 Mac 生产包从 d7a67d20 切换 e662ce16，stage、enable、verify 实读一致。两份待送为零，未创建新槽。回退须从原受管代码恢复相同权限和回执，不切换 legacy。离线 QA 取凡人 69048b3 的 scripts/offline_qa_evidence.py，容忍等效标题及空白，仍拒绝歧义、未决或缺项。
+
+## 2026-12-18 宿主切换
+
+以本节更新前面时点记录。冻结、封面及整集只在已部署受控入口核验。验收覆盖与未受控入口分别见[冻结与制作读取](freeze.md)、[封面制图和采用](cover.md)、[Win 语音依赖](windows-audio.md)、[旧包退役](role-retirement.md)。原负责人沿原卡核候选与采用。生产状态不能从工程部署推定。
+
+- Mac 的原卡冻结入口位于 ~/.config/authorization-guard/freeze_script.py。角色包按实际文件计算。原选择器算得 934262a7，Win 只有 cdc29186，差异为 guard_writer.py。先验证新包再切 Mac 客户端。两端现在都选 0341cc7b。Mac 共享引擎 ac998798，两个待回程队列为零。
+- Win 的 D:/fanren-workspace/cover-guard 存放受管封面写者，用户私有 .config/authorization-guard 提供整集 Guard 客户端。fanren-work、fanren-auth 仅更新已核对的工作流、入口和两个 Skill，保留各自分支及原有修改。未覆盖 D:/fanren-work 下独立历史资料、_work 审核副本和手工修改路径。Win 临时目录使用已有 python-tempfile-v1 受管解释器及私有可写目录。整集原件先同步文件字节，Windows 再读回硬链接，避免用 POSIX 目录描述符导致权限拒绝。此处没有承诺断电后目录项持久性。
+- 切换前限定工作区查到两个 intake.sqlite 与一个 slots.sqlite，均非整集 checkpoint。未见整集写入进程，未迁移未知路径的历史状态。只读核对历史 LF 及 Windows CRLF 版本，禁用旧写入入口回滚。新客户端或服务故障先停对应写者，按原号对账。备份见[发布记录](acceptance.md#受管写入与加载优化)。
