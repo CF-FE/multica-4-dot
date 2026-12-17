@@ -2,13 +2,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from urllib.parse import urlencode
+from unittest.mock import patch
 from uuid import UUID
 
 from multica_backend.gateway import Gateway, Instance, Workspace
 from multica_backend.native_http import NativeHTTPError
 from multica_backend.native_operations import NativeOperationError
 
-from test_native_operations import AGENT, COMMENT, ISSUE, NOTE_PATH, OTHER, PROJECT, REQUEST, USER, WS, fixture, scoped, writes
+from test_native_operations import ISSUE_PATH, issue_row, AGENT, COMMENT, ISSUE, NOTE_PATH, OTHER, PROJECT, REQUEST, USER, WS, fixture, scoped, writes
 
 
 ROOT, REPLY, ACCEPTED = (str(UUID(int=i)) for i in range(101, 104))
@@ -113,16 +114,30 @@ class AuditThreadTests(unittest.TestCase):
                                      **scoped(), "status": "unknown", "reason": "reply_unconfirmed"})
             self.assertEqual(len(writes(calls)), 1)
 
-    def test_gateway_requires_project_enrollment_and_separate_write_capability(self):
+    def test_native_thread_read_is_independent_of_reply_enrollment(self):
         with TemporaryDirectory() as directory:
             def gateway(projects):
                 return Gateway({"fixture": Instance("http://127.0.0.1:1", USER, "unused", True,
                     frozenset({"dot"}), {WS: Workspace(AGENT, None, None, audit_thread_projects=projects)},
                     frozenset())}, Path(directory))
 
-            self.assertEqual(gateway(frozenset()).call(
-                "dot", "read_issue_thread", {"instance_id": "fixture", **READ}),
-                {"error": {"code": "scope_unavailable"}})
+            gw = gateway(frozenset())
+            args = {"instance_id": "fixture", **READ}
+            denied = {"error": {"code": "scope_unavailable"}}
+            with fixture({("GET", ROOT_PATH): [row(ROOT, None)]}) as (adapter, calls, routes), \
+                    patch.object(gw, "_operations", return_value=adapter()):
+                self.assertEqual(gw.call("other", "read_issue_thread", args), denied)
+                self.assertEqual(gw.call("dot", "read_issue_thread", dict(args, workspace_id=OTHER)), denied)
+                self.assertEqual(gw.call("dot", "reply_issue_thread", {"instance_id": "fixture", **WRITE}), denied)
+                self.assertFalse(calls)
+                result = gw.call("dot", "read_issue_thread", args)
+                self.assertTrue(result["complete"])
+                self.assertEqual(result["comments"][0]["id"], ROOT)
+                calls.clear()
+                routes["GET", ISSUE_PATH] = issue_row(project_id=OTHER)
+                self.assertEqual(gw.call("dot", "read_issue_thread", args), {"error": {"code": "scope_mismatch"}})
+                self.assertNotIn(ROOT_PATH, [path for _, path, *_ in calls])
+                self.assertFalse(writes(calls))
             self.assertEqual(gateway(frozenset({PROJECT})).call(
                 "dot", "reply_issue_thread", {"instance_id": "fixture", **WRITE}),
                 {"error": {"code": "write_capability_disabled"}})

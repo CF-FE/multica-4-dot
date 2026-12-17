@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.3"
+  version: "0.16.4"
 ---
 
 # Multica 后端接入
@@ -12,6 +12,8 @@ metadata:
 仅在任务涉及 Multica Docs 检索、建库、归档或维护时读取[知识库指南](references/knowledge-base.md)。需要 CLI 命令或处置编辑冲突时再读操作参考，盘点多来源资料时再读迁移参考。普通 Issue、Run 和运行时任务沿下文办理。
 
 ## 实例接入与任务操作
+
+云端 `read_issue_thread` 随连接的原生读取范围生效。核实例、工作区、项目、Issue 和原评论 UUID。读取失败先核连接身份、项目可见性、卡片归属与分页，必要时用获准的 CLI 账号分开补证。不要为排查读取把项目加到 `audit_thread_projects`，该项控制普通定向回复，实例已启用写动作时加项可能放开回复。
 
 先核对目标实例、CLI、Daemon、服务端版本和执行身份。腾讯云部署基线为 [v0.16.0](references/cli-v0.16.0.md)，各宿主的 CLI、Daemon 和目标服务端分别读回。按实际版本和能力核对命令及回执。实例访问、管理变更、派发和终止执行分别沿本次授权办理。
 

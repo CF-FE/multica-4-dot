@@ -281,7 +281,9 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 
 ### Decision Service v2 原卡试点
 
-程序换版后，缺省项目清单为空。启用前核对原 Dot 的实例主体、原生发送账号、获准项目与具名接收人。把获准项目 UUID 加入对应 `workspaces.<工作区 UUID>.audit_thread_projects`。写入另需把 `reply_issue_thread` 加入该实例的 `enabled_writes`，并核对 Dot 的现有 OAuth 写权。按上文备份实际配置，重启加载并读回范围。项目回退时移除该项目的登记；若需暂停售写并继续查原件，移除写动作，保留已获准的线程读取范围及两端状态库。已有交接沿原号查原件。[投递和签收验收](../../docs/v2-handoff-contract.md)
+原线程读取只需已有 OAuth read、实例主体与工作区授权、连接原生账号可读的项目和所属卡片，以及有效评论链。新项目自动沿用这些条件。原生账号可能由多个客户端共用，按该连接账号核可见范围。读取异常时按原号检查归属及分页，不增补回复名单。回退旧程序会恢复旧的读取名单限制。
+
+普通定向回复的项目清单缺省为空。启用回复前核对原 Dot 的实例主体、原生发送账号、获准项目与具名接收人。把获准项目 UUID 加入对应 `workspaces.<工作区 UUID>.audit_thread_projects`。写入另需把 `reply_issue_thread` 加入该实例的 `enabled_writes`，并核对 Dot 的现有 OAuth 写权。按上文备份实际配置，重启加载并读回范围。项目回退时移除该项目的登记；若需暂停售写并继续查原件，移除写动作，保留两端状态库，原生读权单独核对。已有交接沿原号查原件。[投递和签收验收](../../docs/v2-handoff-contract.md)
 
 ## 跟进上游 Multica
 

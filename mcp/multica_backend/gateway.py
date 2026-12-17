@@ -362,15 +362,15 @@ class Gateway:
             return self._operations(instance, instance_id).call(principal, name, args)
         instance, workspace = self._scope(principal, instance_id, workspace_id)
         project_id = str(UUID(args["project_id"])) if "project_id" in args else None
-        if name in {"read_issue_thread", "reply_issue_thread"}:
+        # Thread reads use native project and Issue visibility. Only replies need a route grant.
+        if name == "reply_issue_thread":
             standard_scope = standard_grant is not None and (
                 not standard_grant.delegated or t5_binding.data["mode"] == "managed"
             )
             if (project_id not in workspace.audit_thread_projects
                     and not allow_pilot_scope and not standard_scope):
                 raise GatewayError("scope_unavailable")
-            if name == "reply_issue_thread":
-                args["request_id"] = str(UUID(args["request_id"]))
+            args["request_id"] = str(UUID(args["request_id"]))
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
         if name in WAKEUP_READ_TOOLS | WAKEUP_WRITES:

@@ -9,7 +9,7 @@
 | `read_issue_thread` | `instance_id`、`workspace_id`、`project_id`、`issue_id`、`thread_id`（原线程中已知的评论 UUID） | 返回同一作用域、`thread_id`、`complete: true` 与 `comments`。每项含原生 `id`、`issue_id`、`parent_id`、`author_type`、`author_id`、`type`、`content`、`revision`、`created_at`、`updated_at` 和 `deleted_at`。 |
 | `reply_issue_thread` | 同上，另加 `parent_id`（实际回复的评论 UUID）、`request_id`（稳定的交接 UUID）、`target_type`（`agent` 或 `member`）、`target_id`、`content` | 返回作用域、`action`、`request_id` 及 `status`。确认时的 `receipt` 含 `thread_id`、`parent_id`、`comment_id`、`author_type`、`author_id`、`comment_revision`、`target_type`、`target_id` 和可选 `trigger_status`。待核时返回 `status: unknown` 和 `reason`。 |
 
-作用域中的 UUID 由网关与原生项目、Issue、线程逐层核实。管理员为试点工作区配置 `audit_thread_projects`（获准项目 UUID 列表）。写入还需 OAuth `write`、实例 `enabled_writes` 中的 `reply_issue_thread` 和原生账号权限。线程读取沿 OAuth `read`。原有项目列表可用于查现任负责人，场景任命由项目确认。
+作用域中的 UUID 由网关与原生项目、Issue、线程逐层核实。线程读取沿当前连接的工作区范围和原生项目、卡片可见性。普通定向回复单独配置 `audit_thread_projects`（获准回复的项目 UUID 列表），T5 专用路由另按绑定校验。写入还需 OAuth `write`、实例 `enabled_writes` 中的 `reply_issue_thread` 和原生账号权限。线程读取沿 OAuth `read`。原有项目列表可用于查现任负责人，场景任命由项目确认。
 
 读取由网关追完原生复合游标并核对所有父链。发生缺页、截断、重复回复、父链断裂、根不可用或超出 40 页上限时返回 `error.code`，原生截断对应 `incomplete_response`，游标或分页不一致对应 `incomplete_thread`。此时保留待核，完整读取前不据缺项报无投递或无签收。历史已删除评论保留祖先关系，内容为空。
 

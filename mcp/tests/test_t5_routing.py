@@ -540,7 +540,7 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(reply(client, "old", ordinary), denied)
             read = request(client, "tools/call", {"name": "read_issue_thread",
                            "arguments": {"instance_id": "fixture", **READ}}, bearer="worker")
-            self.assertEqual(read.json()["result"]["structuredContent"], denied)
+            self.assertTrue(read.json()["result"]["structuredContent"]["complete"])
             instance = gateway.instances["fixture"]
             gateway.instances["fixture"] = replace(instance, enabled_writes=frozenset())
             self.assertEqual(get(), denied)
@@ -706,7 +706,7 @@ class RoutingTests(unittest.TestCase):
                     self.assertEqual(reply(client, "worker", arguments)["receipt"]["comment_id"], COMMENT)
                     self.assertEqual(len(writes(calls)), 1)
 
-    def test_unenrolled_project_allows_only_the_pinned_pilot_worker_and_current_lead(self):
+    def test_unenrolled_project_limits_replies_to_the_pinned_pilot_worker_and_current_lead(self):
         args = {"instance_id": "fixture", **WRITE}
         frozen = {key: value for key, value in args.items() if key != "content"}
         frozen.update(job_id="t5-pilot", payload_hash="b" * 64, approval_id="t5-pilot-original",
@@ -760,7 +760,7 @@ class RoutingTests(unittest.TestCase):
                     read = request(client, "tools/call", {"name": "read_issue_thread",
                                    "arguments": {"instance_id": "fixture", **READ}},
                                    bearer="worker").json()["result"]["structuredContent"]
-                    self.assertEqual(read, outside)
+                    self.assertTrue(read["complete"])
                     self.assertEqual(len(writes(calls)), 1)
 
 
