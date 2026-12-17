@@ -663,6 +663,35 @@ class NativeOperations:
             verified.update(lineage)
         return sorted(comments.values(), key=lambda row: (_thread_time(row["created_at"]), row["id"]))
 
+    def _check_mailbox_return(self, request_id, args, anchor, rows):
+        # Called only before the original journal claim. Replays reconcile, never post again.
+        from .mailbox import Mailbox, _canonical_digest
+        from .wakeup_write import ACTIVE, timeline
+        parent, target = args["parent_id"], args["target_id"]
+        marker = args["content"].split("\n", 1)[0]
+        if (args["target_type"] != "agent" or anchor["author_type"] != "agent"
+                or anchor["revision"] != 1 or anchor.get("resolved_at")
+                or anchor["content"].splitlines()[:1] != ["G8-REVIEW/1"]):
+            raise NativeOperationError("mailbox_request_unconfirmed")
+        if any(row["parent_id"] == parent and marker in row["content"].splitlines()
+               for row in rows if row["deleted_at"] is None):
+            raise NativeOperationError("mailbox_already_covered")
+        ws, pid, iid = args["workspace_id"], args["project_id"], args["issue_id"]
+        box = Mailbox.from_env()
+        job = box._session().tool("get_job", job_id="review-" + parent)
+        expected = _canonical_digest(dict(args, instance_id=self._instance_id, request_id=request_id))
+        if job != {"job_id": "review-" + parent, "project_receipt_sha256": expected}:
+            raise NativeOperationError("mailbox_return_unconfirmed")
+        if any(r["status"] in ACTIVE and r.get("agent_id") in (None, target)
+               for r in timeline(self, ws, iid)):
+            raise NativeOperationError("issue_run_in_flight")
+        project = self._project(ws, pid)
+        issue = self._issue(ws, pid, iid)
+        if (project.get("lead_type") != "agent" or project.get("lead_id") != target
+                or project.get("status") == "archived" or issue.get("status") not in ("in_progress", "in_review", "blocked")
+                or any(r.get("archived_at") or r.get("deleted_at") for r in (project, issue))):
+            raise NativeOperationError("mailbox_lead_or_scope_changed")
+
     def _reply_thread(self, principal, request_id, fingerprint, args, *, standard=None):
         workspace_id, project_id, issue_id = args["workspace_id"], args["project_id"], args["issue_id"]
         thread_id, parent = args["thread_id"], args["parent_id"]
@@ -699,6 +728,10 @@ class NativeOperations:
             if anchor is None:
                 raise NativeOperationError("thread_parent_unconfirmed")
             self._verify_actor(workspace_id, target_type, target_id)
+            if args["content"].startswith("mailbox-review/1 "):
+                if standard is not None:
+                    raise NativeOperationError("mailbox_route_conflict")
+                self._check_mailbox_return(request_id, args, anchor, rows)
             if standard is not None:
                 # Refresh native state at the point of the write claim.
                 project = (self._delegated_project(workspace_id, project_id) if standard.delegated

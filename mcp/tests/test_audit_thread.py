@@ -160,3 +160,49 @@ class AuditThreadTests(unittest.TestCase):
             self.assertEqual(gateway(frozenset({PROJECT})).call(
                 "dot", "reply_issue_thread", {"instance_id": "fixture", **WRITE}),
                 {"error": {"code": "write_capability_disabled"}})
+
+
+class MailboxReturnTests(unittest.TestCase):
+    def test_verified_receipt_only_and_recovery(self):
+        from test_native_operations import project_row, PROJECT_PATH, run_row
+        from multica_backend.mailbox import _canonical_digest
+        marker = "mailbox-review/1 review-" + ROOT + " v1"
+        args = {**WRITE, "content": marker + "\nreport"}
+        original = row(ROOT, None, author_type="agent", author_id=OTHER, content="G8-REVIEW/1\ncheck")
+        project = project_row(lead_type="agent", lead_id=AGENT)
+        saved, comments = {}, [original]
+
+        def lost(body):
+            saved.update(row(COMMENT, ROOT, content=body["content"]))
+            comments.append(saved)
+            return None
+
+        routes = {("GET", ROOT_PATH): comments, ("GET", PROJECT_PATH): project,
+                  ("POST", NOTE_PATH): lost, ("GET", LOOKUP_PATH): lambda _: saved}
+        with fixture(routes) as (adapter, calls, _), patch(
+                "multica_backend.mailbox.Mailbox.from_env") as get, patch(
+                "multica_backend.wakeup_write.timeline", return_value=[]) as timeline:
+            box = get.return_value
+            box._session.return_value.tool.return_value = {"job_id": "review-" + ROOT, "project_receipt_sha256": _canonical_digest(dict(args, instance_id="fixture"))}
+            def send(a=args):
+                return adapter().call("dot", "reply_issue_thread", a)
+            for bad in (dict(content=marker), dict(content=marker+" v2"), dict(request_id=OTHER)):
+                with self.assertRaisesRegex(NativeOperationError, "mailbox_return_unconfirmed"):
+                    send(dict(args, **bad))
+            with patch.dict(original, revision=2), self.assertRaises(NativeOperationError):
+                send()
+            with patch.dict(project, lead_id=OTHER), self.assertRaisesRegex(NativeOperationError, "lead_or_scope"):
+                send()
+            comments.append(row(ACCEPTED, ROOT, content=marker))
+            with self.assertRaisesRegex(NativeOperationError, "already_covered"):
+                send()
+            comments.pop()
+            timeline.return_value = [run_row()]
+            with self.assertRaisesRegex(NativeOperationError, "issue_run_in_flight"):
+                send()
+            timeline.return_value = []
+            self.assertFalse(writes(calls))
+            self.assertEqual(send()["status"], "unknown")
+            self.assertEqual(send()["status"], "confirmed")
+            self.assertEqual(send()["status"], "confirmed")
+            self.assertEqual(len(writes(calls)), 1)
