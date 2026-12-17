@@ -131,7 +131,7 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 | 随包内容 | PASS | 实读主文件、对账与私聊审批参考，三份均与 [2819a17](https://github.com/CF-FE/multica-4-dot/commit/2819a17) 逐字符一致。实装发行号 UNKNOWN，Todo 由平台提供安装回执 |
 | 长期治理 | 核心 PASS | 复用许可、避免重派、缺回程只补回程、经办补证、负责人协调独审、局部停办、简答及同号对账均有条款。本版未完整表达[新增规则的减负要求](../docs/service-responsibilities.md#长期治理原则)，优先复用现有能力，避免增加审批层、必填项和常驻服务。已在 [1.0.16](#1016-减负与动态查询) 补齐 |
 | CLOU-121 与 G8 权限 | 读取、判断和权限边界 PASS | [原卡核收与 Guard 分层](../authorization/docs/acceptance.md#云端-dot-1015-原卡复核)。已有人承接，缺独立核源，未获生产放行。G8 仅有读取与见证权限 |
-| 两条巡查 | 行为规则 PASS，旧版本标注 FAIL | [巡查正文对账](../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)。正文相同且均启用，仍写 1.0.4。Todo 沿原计划纠正文案并读回 |
+| 两条巡查 | 行为规则 PASS，旧版本标注 FAIL | [巡查正文对账](../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)。当时两条均写 1.0.4。12 月 17 日 18:12 已修正并读回，配置复验 PASS |
 | CLOU-170 | 到限收口与跨班防重 PASS | [原规则运行证据](../docs/native-wakeup-cloud.md#clou-170-跨班收口)。修订 2 自然执行 4/4，只有末次回原帖。此样本不能证明 1.0.15 首次自然实办 |
 
 **Todo**　云端 Dot 与项目负责人在下一次自然业务中核实际加载、原号承接和回程。另待运行中跨班重叠及真实超时样本。不为验收另派工。
@@ -143,4 +143,5 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 - [Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 原私有插件发布 1.0.16，发行 `splugrel_6b23b2f19efc8191a96f198ff7370922`。原 App 绑定未变。两份清单、绑定、主文件和两份参考共六个文件逐字核对通过。
 - 自部署 cloud-work 原 ID 更新 workspace-coordination 1.28.9 r78、multica-backend 0.16.16 r55、authorization-guard 1.0.9 r10。三份正文和 15 个原附件读回一致，19 个智能体原挂载不变，分别启用 16、9、3。Mac 的 Guard 链接复用仓库源。
 - [MCP 换版与验收](../deployment/multica-backend/README.md#动态授权实例查询)通过。旧会话工具目录仍可能留有旧描述。公子刷新后，新连接目录实读新描述。后续发布涉及工具说明时，分别核服务端、App 刷新后的目录及目标会话，勿用插件发行号推定工具刷新。
-- **Todo**　云端 Dot 新会话实读主文件和对账参考，核减负条款及动态查询。实装发行号仍依直接回执。两条原巡查由云端 Dot 按[文案对账](../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)单独更新，本轮没有修改线上计划。
+- [两条原巡查更新回执](../docs/g8-project-patrol-prompt.md#2026-12-17-巡查文案对账)确认已清除固定版本，正文一致，配置 PASS。由挂载 Skill 维护治理规则，巡查不再追随插件版号改写。
+- **Todo**　云端 Dot 新会话实读主文件和对账参考，核减负条款及动态查询。实装发行号依直接回执判定。工作与休息两班分别核更新后首次自然执行、分页与回程，不因配置保存成功提前结项。
