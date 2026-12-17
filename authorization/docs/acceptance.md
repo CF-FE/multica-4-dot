@@ -241,3 +241,20 @@ Vultr MCP 0.1.0-guard-292e51dab622 的本机和公网挑战、发现和 PKCE 检
 | 合计 | 138250 | 32885 |
 
 平台说书版保留独立回程规则和已安装参考位置，4355 字节。明确答复走一次 reply_intent，由同一响应返回原生 actor，移除前置 resolve。复杂判断后仍重读，受管写者保留 prepare 和 consume。隔离 PostgreSQL 的 test_reply_roundtrips 交替测各 5 次，基线额外解析身份，客户端请求 2→1，中位 388.1→256.9 ms。含 docker exec 与 psql，原生 API 可见性模拟，不代表线上延迟。冻结查询按父线程取件，不再默认遍历全卡。封面采用复用同轮解析结果，执行前仍复核原件及授权。
+
+## 2026-12-18 答复分流和 Windows 切换
+
+腾讯 Guard 2a4400e 修复 reply_intent 在 HTTP 分流时被错误要求 scope。真实客户端经 TLS、Handler 和隔离 PostgreSQL 跑 19 项。身份、原生 API 和外部写者用隔离样本。线上无效身份现被鉴权拒绝。备份位于腾讯 /var/backups/guard-http.YzC0bDht。异常停相关动作，禁止绕过重验。Mac 和 Windows 两个安装目录均已更新答复客户端，Windows 两处导入检查通过。
+
+| 场景 | 隔离入口与下游证据 | 边界 |
+| --- | --- | --- |
+| approval | 原生问答、绑定、准备和消费，重复领用及撤销回归 | 真实权限在写入前重核 |
+| choice | 原题方案二、采用第二种和 B 比较自然，就用 B，按冻结候选写 checkpoint | 原号复用，不自动执行 |
+| adoption | sample.adopt 通过受管写者，模拟签名与写入各一次，writer_returned、余额 0 | 不等于新录音许可 |
+| feedback | 完整清晰及带尾音说明的反馈按原问答入账 | 未明条件留待核实，不改签通过 |
+| stop | 先不要执行优先，准备后暂停阻断消费 | 不从前半句推定批准 |
+| continuation | 封面 inspect_continuation 收到“按你的建议继续推进”查原回执，拒绝、暂停和限定分别处置 | 仅核原账，无新增授权 |
+
+先前四笔真实模型测试只证明隔离调用。本轮未重复调用真实供应商。Todo 有权自然 Run 贯穿原生答复、复杂语义和业务回程。P023 原号 96e71fb8-4f09-527b-a671-f9d00bf1c5dd 只读核账，一笔登记，余额 0。
+
+Windows 与 Mac 见[切换清单](windows-audio.md)。f720018 配合凡人 346573c、a3efec6。音频 104 项、监督器 5 项、配置与并发 6 项、看板 9 项、Skill 契约 2 项通过。并发使用真实临时 SQLite 和隔离许可，生成使用模拟模型。Mac 隔离切换演练通过，线上禁止切回旧写者。Windows 无监督器挑战直接进入 worker 被拒，随后 11 笔原回执不变。Mac 另删 3 份含旧 Win 入口的回退程序，仅留摘要。腾讯 board 容器读回 coverage.json e1e1e3b3，语音仍标部分接入。Todo 获权浏览器读回与 Windows 原生生产岗验证。
