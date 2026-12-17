@@ -222,7 +222,7 @@ class Enrollment(unittest.TestCase):
             manifest=Path(folder)/"operations.json"
             manifest.write_text(json.dumps([subject]))
             for action,reply in (("cover.claim","可以，按你的建议执行"), ("media.publish","同意，就按这个办"),
-                                 ("cover.adopt","采用 B")):
+                                 ("artifact.freeze","批准。"), ("cover.adopt","采用 B")):
                 args=["auto","isolated","--action",action,"--subjects",str(manifest)]
                 terms=[self.peer,"1",self.payload["valid_from"],self.payload["valid_until"]]
                 body=cli.run(["question",*args,"--terms",*terms,*(["--option-b"] if action=="cover.adopt" else [])])
@@ -242,7 +242,16 @@ class Enrollment(unittest.TestCase):
                 self.review(first["review_digest"])
                 with self.assertRaises(PermissionError):
                     cli.client.run_protected(action,dict(subject,version="other"),lambda:calls.append(action))
-                cli.client.run_protected(action,subject,lambda:calls.append(action))
+                if action in ("cover.adopt","artifact.freeze"):
+                    ctx=cli.client.resolve(action)
+                    def accept(op, source, review):
+                        self.assertEqual(op,cli.client.operation(action,subject,self.proj))
+                        self.assertEqual(source,aid)
+                        self.assertEqual(review,ctx[2][0]["review_ref"]["id"])
+                        calls.append(action)
+                    cli.client.run_attested(action,subject,accept,context=ctx)
+                else:
+                    cli.client.run_protected(action,subject,lambda:calls.append(action))
                 with self.assertRaises(PermissionError):
                     cli.client.run_protected(action,subject,lambda:calls.append(action))
                 self.assertEqual(calls,[action])
@@ -286,6 +295,28 @@ class Enrollment(unittest.TestCase):
         self.assertEqual(self.bind()["status"], "blocked")
         request = self.prepare_request(self.review(first["review_digest"]))
         self.assertEqual(self.call(request)["result"], "blocked")
+
+    def test_reply_roundtrips(self):
+        from statistics import median
+        from time import perf_counter
+        samples = [[],[]]
+        def transport(token,request):
+            return self.call(request)
+        with patch.dict(os.environ,MULTICA_AGENT_ID=self.agent), \
+             patch.object(cli.client,"native_identity",return_value=(self.task,self.token)), \
+             patch.object(cli.client,"request",side_effect=transport) as send:
+            for i in range(5):
+                for variant in (i%2,1-i%2):
+                    send.reset_mock()
+                    start = perf_counter()
+                    if variant==0:
+                        actor=cli.client.request(self.token,dict(mode="resolve",task=self.task,action="issue.read"))["actor"]
+                        self.assertEqual(actor["agent"],self.agent)
+                    result=cli.reply_client.classify("approval",self.aid)
+                    samples[variant].append((perf_counter()-start)*1000)
+                    self.assertEqual(result["intent"],"yes")
+                    self.assertEqual(send.call_count,2-variant)
+        print("synthetic reply median milliseconds, extra resolve vs combined",*[round(median(s),1) for s in samples])
 
     def test_claimed_authority_does_not_bypass_native_permissions(self):
         with patch.object(guard.native, "allowed", return_value=False):

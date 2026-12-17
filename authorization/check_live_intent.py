@@ -27,7 +27,7 @@ def run(records=None):
         if req["mode"] == "resolve":
             return dict(actor=actor)
         assert req["mode"] == "reply_intent"
-        return pair
+        return dict(pair, actor=actor)
 
     def transport(body):
         # The isolated smoke account permits only its own non-UUID DS project name.

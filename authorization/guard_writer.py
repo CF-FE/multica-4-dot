@@ -116,23 +116,38 @@ def run_delegated(action, subject, nonce, effect):
     return _execute(action, subject, nonce, effect)
 
 
-def _execute(action, subject, nonce, effect):
+def run_attested(action, subject, effect, *, context=None):
+    """Bind the persisted effect to original approval and independent review IDs."""
+    require(action in ("artifact.freeze","cover.adopt"),"unsupported attested writer")
+    return _execute(action, subject, None, effect, context=context, attested=True)
+
+
+def _execute(action, subject, nonce, effect, *, context=None, attested=False):
     """The commit spends the attempt. A lost response or exception never retries the writer."""
     execution = "unresolved"
     try:
-        context = resolve(action)
+        if context is None:
+            context = resolve(action)
         actor = context[0]
         for field in ("workspace","project","issue"):
             if subject.get(field+"_id",actor[field]) != actor[field]:
                 raise PermissionError("foreign subject")
         execution = operation(action, subject, actor["project"])
+        if attested:
+            rule, = [r for r in context[2] if r["action"]==action and execution in r["executions"]]
+            source, review = rule["authorization_source"], rule["review_ref"]["id"]
+            require(valid_uuid(source) and valid_uuid(review) and rule["id"]=="native_"+UUID(source).hex,
+                    "missing native approval or review")
         token, signature, report = authorize(action, execution, nonce, context)
         if nonce and not signature:
             raise PermissionError("missing Guard confirmation")
     except Exception as exc:
         raise PermissionError(f"Guard blocked {action} {execution} ({type(exc).__name__}); reconcile by ID") from None
     try:
-        value = effect(signature, report["task"]) if nonce else effect()
+        if attested:
+            value = effect(execution, source, review)
+        else:
+            value = effect(signature, report["task"]) if nonce else effect()
     except BaseException:
         print(f"Guard outcome unknown {execution}; reconcile before retry", file=sys.stderr)
         raise

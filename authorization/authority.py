@@ -213,6 +213,8 @@ def resolve(req, token):
     # Only return operation coordinates to the verified task. The ledger remains authoritative.
     keys = ("id","action","level","executions","review_ref","adapter","candidate","policy",
             "decision_id","agent","workspace","project","issue","purpose","max_uses")
+    if action in ("artifact.freeze","cover.adopt"):
+        keys += ("authorization_source",)
     return dict(actor=actor, action=action, minimum=spec.level,
                 path="native" if spec.level < 2 else "enforced",
                 bindings=[{k:c[k] for k in keys if k in c} for c in matching])
@@ -236,7 +238,10 @@ def authorize(req, token):
         if not actor or not native.allowed(token,actor):
             return None
         if req["mode"]=="reply_intent":
-            return native.query(context+[req["answer_id"],req["kind"],"none","reply_intent"])
+            pair = native.query(context+[req["answer_id"],req["kind"],"none","reply_intent"])
+            if not pair or any(pair[k]!=actor[k] for k in ("workspace","project","issue")):
+                return None
+            return dict(pair, actor=actor)
         return native.query(context+[req["candidate"],req["purpose"],req["action"],"bind_source"])
     if req.get("mode") == "resolve":
         return resolve(req,token)

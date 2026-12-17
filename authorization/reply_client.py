@@ -17,11 +17,11 @@ def classify(kind, answer_id, *, parent=None):
         if kind not in KINDS or str(UUID(answer_id))!=answer_id:
             return unknown
         task,token=client.native_identity()
-        actor=client.request(token,dict(mode="resolve",task=task,action="issue.read"))["actor"]
-        if actor["task"]!=task or actor["agent"]!=os.environ["MULTICA_AGENT_ID"]:
-            return unknown
         query = dict(mode="reply_intent",task=task,answer_id=answer_id,kind=kind)
         pair = client.request(token,query)
+        actor=pair["actor"]
+        if actor["task"]!=task or actor["agent"]!=os.environ["MULTICA_AGENT_ID"]:
+            return unknown
         if (pair["answer_id"]!=answer_id or pair["kind"]!=kind or parent and pair["question_id"]!=parent
                 or any(pair[k]!=actor[k] for k in ("workspace","project","issue"))):
             return unknown
