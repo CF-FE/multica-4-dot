@@ -101,6 +101,12 @@ def bindings(path):
             ),
             "revokers",
         )
+        if "quality_sources" in cfg:
+            sources = cfg["quality_sources"]
+            require(isinstance(sources, list) and 0 < len(sources) <= 12
+                    and all(uuid(i) for i in sources) and len(set(sources)) == len(sources),
+                    "invalid evidence references")
+        require(type(cfg.get("purpose_unverified", False)) is bool, "invalid permission status")
         policy.route(cfg["action"], cfg)
         if "delegation_id" in cfg:
             require(cfg.get("instance_id") and uuid(cfg["delegation_id"]) and cfg["level"] == 2 and cfg["adapter"] == "external_effect"

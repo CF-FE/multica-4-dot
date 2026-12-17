@@ -62,6 +62,8 @@ def decide(record, req, asset):
         "bad baseline",
     )
     reasons = set()
+    if cfg.get("purpose_unverified", False) is not False:
+        reasons.add("purpose_or_limit_unverified")
     now = datetime.fromisoformat(record["at"])
     if now < datetime.fromisoformat(cfg["valid_from"]) or (
         cfg["valid_until"] and now >= datetime.fromisoformat(cfg["valid_until"])
@@ -81,7 +83,7 @@ def decide(record, req, asset):
     )
     if data["anchors"] != expected:
         reasons.add("anchor_changed")
-    targets = set(cfg["anchors"]) | set(ids)
+    targets = set(cfg["anchors"]) | set(ids) | set(cfg.get("quality_sources", []))
     blocked = []
     for seq, cid, signals in data["signals"]:
         if any(not p.uuid(s) or s in targets for s in signals):
@@ -107,6 +109,8 @@ def decide(record, req, asset):
                 "evidence changed",
             )
             selected[key] = n
+        if cfg.get("quality_sources") and "review" in selected:
+            selected["review"] = dict(selected["review"], sources=data["quality_sources"])
         if "clearance" in selected:
             note = selected["clearance"]
             run = note["run"]
@@ -281,8 +285,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(200, result) if result else self.reply(403)
                     import read_api
                     result = read_api.read(token, self.rfile.read(int(length)))
-                except Exception:
-                    return self.reply(503)
+                except Exception as exc:
+                    if self.path.endswith("/reference"):
+                        return self.reply(503)
+                    trace = self.headers.get("X-Guard-Trace", "")
+                    trace = trace if re.fullmatch("[a-f0-9]{32}", trace) else "absent"
+                    status = read_api.failure_status(exc)
+                    print("guard_read trace=%s status=%d kind=%s" % (trace, status, type(exc).__name__),
+                          file=sys.stderr, flush=True)
+                    return self.reply(status)
                 return self.reply(200, result) if result else self.reply(403)
             if not auth.startswith("Bearer ") or not re.fullmatch(r"mat_[0-9a-f]{40}", token):
                 return self.reply(403)

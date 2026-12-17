@@ -1,6 +1,7 @@
 """Private projection for the existing Multica connector. Never accept a task token."""
 from pathlib import Path
 import subprocess
+from http.client import HTTPException
 
 import native
 import protocol as p
@@ -18,6 +19,16 @@ FIELDS = set("event_id scope workspace_id project_id issue_id at level action pu
 SOURCE_FIELDS = {"authority", "source_revision", "logical_id", "source_id", "sync_at"}
 
 
+def failure_status(exc):
+    if isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+        return 504
+    if isinstance(exc, (ConnectionError, HTTPException, subprocess.CalledProcessError)):
+        return 503
+    if isinstance(exc, (ValueError, KeyError, TypeError, IndexError, AttributeError)):
+        return 502
+    return 500
+
+
 def read(token, body_bytes):
     body = p.decode(body_bytes)
     if (not token or token.startswith("mat_") or not isinstance(body,dict)
@@ -33,8 +44,8 @@ def read(token, body_bytes):
                (cfg["id"],cfg["workspace"],cfg["project"],cfg["issue"])]
     if len(matches)!=1 or not isinstance(matches[0]["connector"],list) or viewer not in matches[0]["connector"]:
         return None
-    me = native.get(token, cfg, "/api/me", 1000000)
-    if not me or p.decode(me).get("id") != viewer or not native.allowed(token, cfg):
+    me = native.get(token, cfg, "/api/me", 1000000, diagnostic=True)
+    if not me or p.decode(me).get("id") != viewer or not native.allowed(token, cfg, diagnostic=True):
         return None
     result = subprocess.run(
         ["psql", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "viewer=" + viewer, "-v", "channel=connector",
@@ -52,6 +63,7 @@ def read(token, body_bytes):
                    row["action"], row["level"], row["purpose"]) ==
                   (cfg["workspace"], cfg["project"], cfg["issue"], cfg["id"],
                    cfg["action"], "L" + str(cfg["level"]), cfg["purpose"]), "binding mismatch")
+    flags["purpose_unverified"] = cfg.get("purpose_unverified", False)
     return {"flags": flags, "events": events, "binding": {key: cfg[key] for key in (
         "agent", "decision_id", "independent", "valid_from", "valid_until", "max_uses", "candidate"
     )}, "sources": list(cfg["anchors"])}

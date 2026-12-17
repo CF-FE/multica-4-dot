@@ -121,12 +121,103 @@ def covers(spans, start, end):
     return False
 
 
-def validate_listening(review):
+# Frozen extracts identify what was actually measured or reported, not blanket approvals.
+QUALITY_ORIGINALS = {
+    'freeze': {'01a27dde-f7a5-7e45-8b3f-a94ad91da5c6': '6b5b90b82b013daa5783f74cc9374b073947b7821827e82387ab1bc90bc043c7'},
+    'model': {'01a27ded-a2d7-7c5b-97f6-614367b54710': '5f1a5a3c6b645d85048a57e6f788dce2d85eb1526c57fb01f51c007015a8fb96'},
+    'pcm': {'01a27e0c-777b-7b72-8186-589f2a1dda3f': 'f3e5a61bd66e822881f6a36084101fae8a8862dffe37165d3ea8bc438ec0121e'},
+    'feedback': {
+        '01a27df6-5f7e-7f13-a209-fb58fde7158b': '94d229f54a8fb60b1887b11ba94b17bc58ddd9231cc6ddef21b237cd410acd3f',
+        '01a27e07-b6ff-7ad3-8486-a6494f340ba6': '508b127dcdb72122cc6565406ccdb8bf1ee7e79901ff4f8f57bf590af7c1d2e3',
+    },
+}
+FROZEN_SPEECH = '醒来就多懂了不少事咱们之间的感应虽淡主人的心情我还觉得到'
+FINDINGS = (*CHECKS, 'explanatory_tone', 'model_disagreement')
+
+
+def validate_corroboration(review, sources, rq):
+    require(review.keys() - {'asr_resolution'} == {'binding', 'independent', 'method', 'count_basis', 'spoken_han', 'checks',
+                              'mode', 'direct_listening', 'final_listening_required', 'unresolved',
+                              'sources', 'findings'} and review['direct_listening'] is False
+            and review['final_listening_required'] is False and review['unresolved'] == [],
+            'unresolved dispute, required final listening or conflicting coverage')
+    findings = review['findings']
+    require(isinstance(findings, dict) and findings.keys() == set(FINDINGS)
+            and all(isinstance(v, str) and v.strip() for v in findings.values()),
+            'missing individual dispositions')
+    # The existing model contradicted the frozen line. Waveform checks and short
+    # feedback alone cannot settle that question. Either source below can.
+    refs = review['sources']
+    alternatives = {'asr', 'listening_report'}
+    require(isinstance(refs, dict) and set(QUALITY_ORIGINALS) <= refs.keys()
+            and refs.keys() & alternatives and not refs.keys() - QUALITY_ORIGINALS.keys() - alternatives,
+            'missing or unsupported basis for P023')
+    originals = {n['id']: n for n in sources}
+    require(len(originals) == len(sources), 'ambiguous source')
+    seen = set()
+    for kind, group in refs.items():
+        require(isinstance(group, list) and group, 'empty evidence group')
+        for ref in group:
+            note = originals.get(ref['id'])
+            require(note and uuid(note['id']) and note['id'] not in seen and note['issue_id'] == ISSUE
+                    and not note.get('deleted_at') and not note.get('revoked_at')
+                    and type(ref['revision']) is int and ref['revision'] > 0
+                    and ref == dict(id=note['id'], revision=note['revision'], sha=digest(note['content'].encode()))
+                    and instant(note['created_at']) <= instant(note['updated_at']) < instant(rq['created_at']),
+                    'missing, changed or late evidence')
+            seen.add(note['id'])
+            if kind in QUALITY_ORIGINALS:
+                require(ref['revision'] == 1 and QUALITY_ORIGINALS[kind].get(note['id']) == ref['sha'],
+                        'not the frozen quality evidence')
+                continue
+            reviewer = note['author_type'] == 'agent' and note['author_id'] == REVIEWER and uuid(note['source_task_id'])
+            require(instant(note['created_at']) >= instant(AB_AVAILABLE), 'report predates A/B')
+            if kind == 'asr':
+                report = note_payload(note, 'FANREN-P023-ASR/1 ')
+                require(reviewer and report.keys() == {'candidate_sha256', 'engine', 'transcript', 'artifact_sha256', 'frames'}
+                        and isinstance(report['engine'], str) and report['engine'].strip()
+                        and is_hash(report['artifact_sha256']) and report['frames'] == BOUNDS['B'][3] - BOUNDS['B'][2],
+                        'missing same-cut ASR report')
+            else:
+                report = note_payload(note, 'FANREN-P023-HEARING/1 ')
+                require((reviewer or (note['author_type'] == 'member' and note['author_id'] == MEMBER))
+                        and report.keys() == {'candidate_sha256', 'transcript', 'tail_complete', 'no_omission_or_repeat'}
+                        and report['tail_complete'] is True and report['no_omission_or_repeat'] is True,
+                        'not an explicit listening report')
+            require(report['candidate_sha256'] == BINDING['candidate_sha256']
+                    and isinstance(report['transcript'], str), 'wrong candidate or transcript')
+            observed = re.sub(r'[，。！？、,.!?\s]', '', report['transcript'])
+            if kind == 'asr' and observed != FROZEN_SPEECH:
+                resolution = review.get('asr_resolution')
+                require(observed == FROZEN_SPEECH.replace('虽淡', '虽但')
+                        and isinstance(resolution, dict)
+                        and resolution.keys() == {'source', 'position', 'observed', 'expected', 'reason'}
+                        and resolution['source'] == ref and resolution['position'] == 18
+                        and resolution['observed'] == '但' and resolution['expected'] == '淡'
+                        and isinstance(resolution['reason'], str) and resolution['reason'].strip(),
+                        'independent resolution of ASR discrepancy required')
+            else:
+                require(observed == FROZEN_SPEECH, 'disputed speech')
+                if kind == 'asr':
+                    require('asr_resolution' not in review, 'stale ASR resolution')
+    require('asr' in refs or 'asr_resolution' not in review, 'unbound ASR resolution')
+
+
+def validate_listening(review, sources=(), rq=None):
     require(review['binding'] == BINDING and review['independent'] is True, 'review has wrong scope or lacks independence')
     require(review['count_basis'] == 'verified_spoken' and isinstance(review['method'], str)
             and review['method'].strip(), 'missing independent listening method or actual spoken count')
     outcomes = review['checks']
     require(outcomes.keys() == set(CHECKS) and all(v is True for v in outcomes.values()), 'incomplete independent P023 verdicts')
+    count = review['spoken_han']
+    require(type(count) is int and count > 0, 'missing actual spoken count')
+    pace_percent(count, 171840)
+    require(review.get('final_listening_required', False) is False and review.get('unresolved', []) == [],
+            'open dispute or required final listening')
+    if review['mode'] == 'corroborated':
+        validate_corroboration(review, sources, rq)
+        return count
+    require(review.get('direct_listening', True) is True, 'direct listening denied')
     mode, listening = review['mode'], review['listening']
     require(mode in ('whole', 'segmented') and listening.keys() == BOUNDS.keys(), 'missing A/B listening coverage')
     for version, bounds in BOUNDS.items():
@@ -155,9 +246,6 @@ def validate_listening(review):
         for n, key in enumerate(EXCHANGES):
             require(any(lo <= bounds[n] and bounds[n+2] <= hi and key in checks for lo, hi, checks in measured),
                     f'no continuous listening across {version} {key}')
-    count = review['spoken_han']
-    require(type(count) is int and count > 0, 'missing actual spoken count')
-    pace_percent(count, 171840)
     return count
 
 
@@ -206,7 +294,7 @@ def validate_evidence(evidence):
     approval = note_payload(aq, ADOPTION_PREFIX)
     require(approval == dict(binding=BINDING, purpose=PURPOSE, review=review_ref),
             'native adoption does not cite the exact review revision, body and representative purpose')
-    count = validate_listening(note_payload(rq, REVIEW_PREFIX))
+    count = validate_listening(note_payload(rq, REVIEW_PREFIX), review.get('sources', ()), rq)
     return review_ref, reference(aq), count
 
 

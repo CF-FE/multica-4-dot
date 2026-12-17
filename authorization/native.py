@@ -4,7 +4,7 @@ import subprocess
 from protocol import decode, require
 
 
-def get(token, cfg, path, limit):
+def get(token, cfg, path, limit, *, diagnostic=False):
     conn = http.client.HTTPConnection("backend", 8080, timeout=6)
     try:
         conn.request(
@@ -12,6 +12,10 @@ def get(token, cfg, path, limit):
         )
         r = conn.getresponse()
         if r.status != 200:
+            if diagnostic and r.status not in (401, 403, 404):
+                if r.status in (408, 504):
+                    raise TimeoutError()
+                raise ConnectionError()
             return None
         raw = r.read(limit + 1)
         require(len(raw) <= limit, "oversized native response")
@@ -20,8 +24,8 @@ def get(token, cfg, path, limit):
         conn.close()
 
 
-def allowed(token, cfg):
-    raw = get(token, cfg, "/api/issues/" + cfg["issue"], 2_000_000)
+def allowed(token, cfg, *, diagnostic=False):
+    raw = get(token, cfg, "/api/issues/" + cfg["issue"], 2_000_000, diagnostic=diagnostic)
     if not raw:
         return False
     item = decode(raw)

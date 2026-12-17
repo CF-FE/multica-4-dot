@@ -8,7 +8,7 @@
     "require_lead": true,
     "purpose": "c053_representative_only",
     "candidate": "42b97b3341384b00d31ca4bb1971a031b721ccb198bf39c294a96c740b8796ae",
-    "policy": "79233be51e827ad5616a3a4536d83c86a34aa7e5719449840836f1547be113f8",
+    "policy": "47d2ab1089fea42a4ffcf3d6673247ef415fd2882c04b5a0221b606bb103558b",
     "adapter": "business_qualification",
     "references": [
       "review",
@@ -57,6 +57,14 @@
       "57fee1c5-429c-4f28-86a6-1194def8b3bd",
       "e4bbeb4b-52ec-44bd-94c1-0795c376ed05"
     ],
-    "mirror_source": "01a278bd-bf16-77f3-b2f0-076000bea8b6"
+    "mirror_source": "01a278bd-bf16-77f3-b2f0-076000bea8b6",
+    "quality_sources": [
+      "01a27dde-f7a5-7e45-8b3f-a94ad91da5c6",
+      "01a27ded-a2d7-7c5b-97f6-614367b54710",
+      "01a27df6-5f7e-7f13-a209-fb58fde7158b",
+      "01a27e07-b6ff-7ad3-8486-a6494f340ba6",
+      "01a27e0c-777b-7b72-8186-589f2a1dda3f"
+    ],
+    "purpose_unverified": true
   }
 ]

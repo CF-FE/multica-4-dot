@@ -11,6 +11,23 @@ from cloud_board import events, FIELDS, session, coverage
 
 
 class Connector(unittest.TestCase):
+    def test_read_diagnostics(self):
+        import read_api
+        import subprocess
+        for err, expected in [(TimeoutError(), 504), (subprocess.TimeoutExpired("sql", 1), 504),
+                              (ConnectionError(), 503), (KeyError("private"), 502),
+                              (RuntimeError("private"), 500)]:
+            self.assertEqual(read_api.failure_status(err), expected)
+        with patch.object(read_api.native.http.client, "HTTPConnection") as http:
+            response = http.return_value.getresponse.return_value
+            for status in (401,403,404):
+                response.status = status
+                self.assertIsNone(read_api.native.get("token", {"workspace":"w"}, "/api/me", 30, diagnostic=True))
+            response.status = 503
+            with self.assertRaises(ConnectionError):
+                read_api.native.get("token", {"workspace":"w"}, "/api/me", 30, diagnostic=True)
+            self.assertIsNone(read_api.native.get("token", {"workspace":"w"}, "/api/me", 30))
+
     def test_bound_read(self):
         import read_api
         import protocol

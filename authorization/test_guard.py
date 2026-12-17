@@ -88,6 +88,8 @@ def example():
         return dict(id=n["id"], revision=1, sha=p.digest(n["content"].encode()))
 
     cfg = deepcopy(protocol.RULES[SCOPE])
+    cfg.pop("quality_sources", None)
+    cfg.pop("purpose_unverified", None)
     clearance = note("88888888-8888-4888-8888-888888888888", p.OWNER, TASK, 9, "", {})
     clearance["run"]["status"] = "running"
     clearance["content"] = "/note\n\nAUTHZ-NO-OBJECTION/1 " + SCOPE + " " + TASK
@@ -144,6 +146,8 @@ def synthetic_rules_confirmation():
 
 def synthetic_rules():
     cfg = deepcopy(protocol.RULES[SCOPE])
+    cfg.pop("quality_sources", None)
+    cfg.pop("purpose_unverified", None)
     for val in cfg["anchors"].values():
         val[2] = p.digest(b"fixture")
     other = dict(
@@ -194,11 +198,81 @@ class Decisions(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.independent(strict, dict(review=dict(note, author_id=p.OWNER)))
 
+    def test_corroboration_is_not_inferred_listening(self):
+        state, _ = example()
+        rq, aq = state["notes"][:2]
+        review = p.note_payload(rq, p.REVIEW_PREFIX)
+        review.pop("listening")
+        review.update(mode="corroborated", direct_listening=False, final_listening_required=False,
+                      unresolved=[], findings={k: "fixture disposition " + k for k in p.FINDINGS}, sources={})
+        sources = []
+        pinned = {}
+
+        def add(kind, body):
+            cid = str(uuid4())
+            note = dict(rq, id=cid, source_task_id=str(uuid4()), content=body,
+                        created_at="2026-12-16T09:30:00Z", updated_at="2026-12-16T09:30:00Z")
+            sources.append(note)
+            sha = p.digest(body.encode())
+            review["sources"][kind] = [dict(id=cid, revision=1, sha=sha)]
+            return {cid: sha}
+
+        for kind in p.QUALITY_ORIGINALS:
+            pinned[kind] = add(kind, "fixture " + kind)
+        base = dict(candidate_sha256=p.BINDING["candidate_sha256"], transcript=p.FROZEN_SPEECH)
+        add("asr", "FANREN-P023-ASR/1 " + p.encode(dict(base, frames=175200, engine="fixture",
+                                                          artifact_sha256="a"*64)).decode().strip())
+
+        def verify(doc):
+            comment = dict(rq, content=p.REVIEW_PREFIX + p.encode(doc).decode().strip())
+            approval = dict(binding=p.BINDING, purpose=p.PURPOSE, review=p.reference(comment))
+            adoption = dict(aq, content=p.ADOPTION_PREFIX + p.encode(approval).decode().strip())
+            return p.validate_evidence(dict(schema=p.EVIDENCE_SCHEMA, binding=p.BINDING,
+                                            review=dict(comment=comment, run=rq["run"], sources=sources),
+                                            adoption=dict(comment=adoption, run=aq["run"])))[2]
+
+        with patch.object(p, "QUALITY_ORIGINALS", pinned):
+            self.assertEqual(verify(review), 28)
+            for bad in (dict(final_listening_required=True), dict(direct_listening=True),
+                        dict(unresolved=["tail"]), dict(listening={}), dict(spoken_han=27),
+                        dict(method=""), dict(independent=False), dict(findings={}),
+                        dict(checks=dict(review["checks"], tail_complete=False))):
+                with self.assertRaises(ValueError):
+                    verify(dict(review, **bad))
+            for bad in (dict(content="edited"), dict(revision=2), dict(issue_id=TASK),
+                        dict(deleted_at=rq["created_at"]), dict(updated_at=aq["created_at"])):
+                with patch.dict(sources[0], bad), self.assertRaises(ValueError):
+                    verify(review)
+            sources.pop()
+            add("asr", "FANREN-P023-ASR/1 " + p.encode(dict(base, frames=175200, engine="fixture",
+                transcript=p.FROZEN_SPEECH.replace("虽淡", "虽但"), artifact_sha256="a"*64)).decode().strip())
+            with self.assertRaises(ValueError):
+                verify(review)
+            resolution = dict(source=review["sources"]["asr"][0], position=18, observed="但",
+                              expected="淡", reason="fixture independent finding")
+            self.assertEqual(verify(dict(review, asr_resolution=resolution)), 28)
+            for change in [dict(position=17), dict(source={}), dict(reason=" ")]:
+                with self.assertRaises(ValueError):
+                    verify(dict(review, asr_resolution=resolution | change))
+            review["sources"].pop("asr")
+            with self.assertRaises(ValueError):
+                verify(review)
+            for change in (dict(candidate_sha256="b"*64), dict(transcript=p.FROZEN_SPEECH[:-1]),
+                           dict(tail_complete=False), {}):
+                report = dict(base, tail_complete=True, no_omission_or_repeat=True) | change
+                add("listening_report", "FANREN-P023-HEARING/1 " + p.encode(report).decode().strip())
+                if change:
+                    with self.assertRaises(ValueError):
+                        verify(review)
+                else:
+                    self.assertEqual(verify(review), 28)
+
     def test_scope_and_evidence(self):
         state, req = example()
 
         def decide(data, material=b"fixture"):
-            return a.decide(dict(data=data, at="2026-12-17T10:01:00Z"), req, material)
+            with patch.dict(protocol.RULES, {SCOPE: data["origin"]["config"]}):
+                return a.decide(dict(data=data, at="2026-12-17T10:01:00Z"), req, material)
 
         self.assertIn("asset_unverified", decide(state, None)["reasons"])
         with patch.object(
@@ -207,6 +281,9 @@ class Decisions(unittest.TestCase):
             side_effect=lambda x: p.BINDING["ab_sha256"] if x == b"fixture" else p.digest(x),
         ), patch.object(p, "verify_ab_bundle"):
             self.assertEqual(decide(state)["result"], "pending")
+            unsigned = deepcopy(state)
+            unsigned["origin"]["config"]["purpose_unverified"] = True
+            self.assertEqual(decide(unsigned)["result"], "blocked")
             for key, value in [
                 ("signals", [[1, TASK, [REVIEW]]]),
                 ("signals", [[1, TASK, ["unknown"]]]),

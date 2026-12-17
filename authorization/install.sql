@@ -178,6 +178,13 @@ BEGIN
       FROM public.comment WHERE issue_id=target AND workspace_id=ws AND id IN (SELECT jsonb_object_keys(cfg->'anchors')::uuid)),'[]'::jsonb),
    'signals',coalesce((SELECT jsonb_agg(jsonb_build_array(seq,comment_id,after_image->'signals') ORDER BY seq)
                   FROM release_guard.journal WHERE scope=binding AND after_image->>'signals' IS NOT NULL),'[]'::jsonb),
+   'quality_sources',CASE WHEN cardinality(ids)>0 AND cfg ? 'quality_sources' THEN
+     (SELECT coalesce(jsonb_agg(to_jsonb(src) ORDER BY src.id),'[]'::jsonb) FROM (
+        SELECT c.id,c.issue_id,c.author_id,c.author_type,c.source_task_id,c.revision,c.created_at,
+          c.updated_at,c.content,c.deleted_at
+        FROM public.comment c WHERE c.issue_id=target AND c.workspace_id=ws AND c.type='comment'
+          AND c.id=ANY(ARRAY(SELECT jsonb_array_elements_text(cfg->'quality_sources')::uuid))
+      ) src) ELSE '[]'::jsonb END,
    'notes',coalesce((SELECT jsonb_agg(to_jsonb(n) ORDER BY id) FROM notes n),'[]'::jsonb)
  ));
 EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN NULL;
@@ -212,6 +219,8 @@ BEGIN
  IF current_setting('transaction_isolation') <> 'read committed' OR coalesce(cardinality(ids),0)=0
     OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
  SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
+ IF cfg->'purpose_unverified' IS NOT NULL AND cfg->'purpose_unverified'<>'false'::jsonb
+   THEN RETURN NULL; END IF;
  decision:=cfg->>'decision_id';
  IF cfg ? 'delegation_id' THEN
    -- Keep the relation stable until the same transaction issues or consumes the ticket.

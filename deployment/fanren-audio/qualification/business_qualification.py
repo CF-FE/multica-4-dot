@@ -51,6 +51,7 @@ def validate(cfg, notes, actor, when, asset):
     for key in ("review", "adoption"):
         note = notes[key]
         evidence[key] = dict(comment={k: note[k] for k in p.NOTE_KEYS}, run=note["run"])
+    evidence["review"]["sources"] = notes["review"].get("sources", [])
     publisher = dict(
         id=actor["task"],
         issue_id=actor["issue"],
