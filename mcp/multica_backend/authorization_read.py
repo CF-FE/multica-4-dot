@@ -28,8 +28,8 @@ def routes(instance_id, instance, args):
 
 
 DESCRIPTIONS = {
-    "list_authorizations": "List visible Guard bindings, latest activity first. Not a grant.",
-    "get_authorization": "Read a binding by scope, not an execution receipt.",
+    "list_authorizations": "List visible Guard bindings, latest activity first. Match the project, issue and action before using the returned scope. Not a grant.",
+    "get_authorization": "Read one binding using the exact scope returned by list_authorizations for this project, issue and action. Never guess a scope. Not an execution receipt.",
     "check_authorization": "Read diagnostic blockers only. Never issues a ticket or authorizes execution.",
     "get_authorization_receipt": "Reconcile one execution ID without retrying it. Missing means unknown.",
     "list_authorization_events": "Page through recorded baseline, ticket states and registrations. No comment text.",

@@ -47,6 +47,17 @@ class ReadTests(unittest.TestCase):
             args["scope"] = self.scope
         return self.g.call("owner", name, args)
 
+    def test_discover_current_scope(self):
+        description = next(t["description"] for t in TOOL_CATALOG if t["name"] == "get_authorization")
+        self.assertIn("list_authorizations", description)
+        self.assertNotRegex(description, r"\b[a-z]+\.p[0-9]+\b")
+        self.assertNotRegex(description, r"grant_[a-f0-9]{16,}")
+        listed = self.call("list_authorizations", action="representative.register")
+        self.assertTrue(listed["complete"])
+        item, = listed["items"]
+        result = self.g.call("owner", "get_authorization", dict(self.card, scope=item["scope"]))
+        self.assertEqual(result["applicability"]["scope"], item["scope"])
+
     def test_read_only(self):
         catalog = [t for t in TOOL_CATALOG if t["name"] in ar.DESCRIPTIONS]
         self.assertEqual(len(catalog), 6)

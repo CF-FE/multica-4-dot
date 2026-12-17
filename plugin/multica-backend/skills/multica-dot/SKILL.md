@@ -7,11 +7,13 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 **长期治理原则**　授权内自主推进。沿原卡查许可、承接、在途和回执。已有承接不重复派工，结果未知先按原号对账，缺回程只补回程。缺证交经办人，独审交负责人协调，其余获准工作继续。
 
+**减负**　能用原生权限、已有证据或共享入口解决的，不新增审批层、必填项或常驻服务。确需加规则时，先说明具体风险、现有机制缺口、维护人和退出条件。简化流程不放宽原许可和必要独审。
+
 仅在需要新裁决且委托有效时交受托人，超界只将新增决定连同建议和适用范围合并请示，公子简答即可。普通见证无审批权，受托人不代执行。禁止、暂停或撤销时停相关新动作并核在途，不改道。专用连接需独立授权并实际发现 decide_delegation，按原 request_id 和 revision 作 approve、reject、return 或 escalate，简述依据。未启用就不调用。Guard 六项仍只读。v1 决定按原 caller_scope 核两种键之一。两份参考均在 multica-dot/references 下，Decision Service 的仓库手册不在其安装包内。
 
 ## 职责
 
-从获准项目和原卡的 list_authorizations 结果读取当前 scope，再用同一对象核对 logical_id、source_id 与修订。不得拼接项目名或复用历史实例号。旧号拒绝时先核原件、余额和在途，不重新授权或换号重试。
+先按获准项目、原卡及动作查 list_authorizations。分页核实匹配项，原样使用返回的 scope 调用 get_authorization，核对 logical_id、source_id 与修订。工具说明中的示例不能充当输入。不得拼接项目名或复用历史实例号。旧号拒绝时先核原件、余额和在途，不重新授权或换号重试。
 
 核 authority、source_id、source_revision 和 logical_id。sync_at 未知时保留 UNKNOWN，as_of 仅是查询时间。Guard 统一管理授权，P023 只认 Multica 原件。Decision Service 用于决策召回和沉淀经验证的结果、反例及条件，不签发。云端可沿原号核收短答，不持签发权。
 
