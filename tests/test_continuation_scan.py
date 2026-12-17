@@ -42,6 +42,18 @@ class ExternalWait(unittest.TestCase):
         self.assertNotIn(self.target, str(result))
         return result["external_waits"][0]["status"]
 
+    def test_tier_checks_do_not_turn_existing_coverage_into_a_missing_rule(self):
+        for tier, hours in (("production", 1), ("downstream", 4), ("ordinary", 12), ("observation", 24)):
+            for rule, match in ((dict(self.rule, interval_seconds=hours * 3600), True),
+                                (dict(self.rule, interval_seconds=7200), False),
+                                (dict(self.rule, kind="at", mode="once"), None)):
+                report = inspect(CARD, "lead", [], [rule], [self.post], now=self.now,
+                                 source="note", external=("lead", self.target, tier))
+                wait = report["source"]["external_wait"]
+                self.assertEqual(wait["status"], "scheduled")
+                self.assertEqual(wait["expected_interval_seconds"], hours * 3600)
+                self.assertIs(wait["rules"][0]["cadence_matches"], match)
+
     def test_bounded_and_once(self):
         self.assertEqual(self.check(self.rule), "scheduled")
         self.assertEqual(self.check(dict(self.rule, kind="at", mode="once",

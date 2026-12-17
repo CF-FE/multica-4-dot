@@ -19,6 +19,7 @@ TERMINAL_RUNS = {"completed", "cancelled", "failed", "canceled", "timed_out", "s
 INACTIVE_CARDS = {"done", "closed", "cancelled", "canceled", "paused"}
 DIRECT_MENTION = re.compile(r"^ {0,3}\[@[^\]\n]+\]\(mention://agent/([0-9a-f-]{36})\)(?=\s|$|[，。；：])")
 INCOMPLETE = re.compile(r"truncat|next (?:thread|reply) cursor|incomplete", re.I)
+WAIT_HOURS = {"production": 1, "downstream": 4, "ordinary": 12, "observation": 24}
 EXTERNAL = re.compile(r"external-wait\.v1 (\S+)")
 
 
@@ -119,8 +120,9 @@ def release_check(request, rows, writer, candidate, deadline, now):
                           "reconcile_missing_receipt" if now >= deadline else "wait"}
 
 
-def external_check(source, owner, target, wakeups, states, now, inactive):
+def external_check(source, owner, target, wakeups, states, now, inactive, tier=None):
     """Only reconcile native schedules. Never fetch or echo untrusted references."""
+    expected = WAIT_HOURS[tier] * 3600 if tier else None
     marker = "external-wait.v1 " + target
     rows = []
     for rule in wakeups:
@@ -138,7 +140,10 @@ def external_check(source, owner, target, wakeups, states, now, inactive):
         matches = rule.get("parent_comment_id") == source and rule.get("agent_id") == owner
         valid = bool(matches and bound and state == "verify" and due and not rule.get("last_error")
                      and timestamp(due) > now and (not end or timestamp(due) < timestamp(end)))
+        interval = rule.get("interval_seconds") if rule["kind"] == "every" else None
         rows.append(dict(id=rule["id"], state=state, matches=matches, valid=valid,
+                         interval_seconds=interval,
+                         cadence_matches=interval == expected if expected and interval else None,
                          next_fire_at=due, expires_at=end, fire_count=count, max_fires=limit,
                          last_task_id=rule.get("last_task_id")))
     live = [r for r in rows if r["state"] not in ("spent", "disabled")]
@@ -150,7 +155,8 @@ def external_check(source, owner, target, wakeups, states, now, inactive):
         status = "reconcile"
     else:
         status = "history_only" if rows else "not_found"
-    return dict(parent=source, owner=owner, status=status, rules=rows)
+    return dict(parent=source, owner=owner, status=status, rules=rows,
+                tier=tier, expected_interval_seconds=expected)
 
 
 def inspect(card, lead, runs, wakeups, comments, current=None, *,
@@ -296,7 +302,9 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         if release:
             summary["source"]["release"] = release_check(comment, rows, *release, now)
         if external:
-            summary["source"]["external_wait"] = external_check(source, *external, wakeups, states, now, inactive)
+            summary["source"]["external_wait"] = external_check(
+                source, external[0], external[1], wakeups, states, now, inactive,
+                tier=external[2] if len(external) == 3 else None)
     if runs:
         newest = runs[-1]
         summary["latest_run"] = [newest["id"], newest["status"]]
@@ -357,6 +365,7 @@ def main():
     parser.add_argument("--issue", type=UUID)
     parser.add_argument("--current-run", type=UUID)
     parser.add_argument("--source-comment", type=UUID)
+    parser.add_argument("--wait-tier", choices=WAIT_HOURS, help="Compare an existing interval without changing it")
     parser.add_argument("--wait-owner", type=UUID, help="Agent responsible for checking an external response")
     parser.add_argument("--external-ref", help="Exact public URL or non-sensitive reference used in the wakeup")
     parser.add_argument("--writer-member", type=UUID, help="Publishing member's native user UUID")
@@ -368,10 +377,10 @@ def main():
     if args.source_comment and not args.issue:
         parser.error("--source-comment requires --issue")
     external = None
-    if args.wait_owner or args.external_ref is not None:
+    if args.wait_tier or args.wait_owner or args.external_ref is not None:
         if not (args.source_comment and args.wait_owner and re.fullmatch(r"\S+", args.external_ref or "")):
             parser.error("external check requires --source-comment, --wait-owner and a single --external-ref")
-        external = (str(args.wait_owner), args.external_ref)
+        external = (str(args.wait_owner), args.external_ref, args.wait_tier)
     release = None
     if any(x is not None for x in (args.writer_member, args.candidate, args.check_at)):
         if not (args.source_comment and args.writer_member and args.check_at

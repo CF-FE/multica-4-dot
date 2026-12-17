@@ -25,18 +25,36 @@ multica --workspace-id "$WS" issue wakeup create "$ISSUE" --parent "$PARENT" \
 
 用 `multica issue wakeup events` 核本机支持的条件。GitHub Issue 回复不会触发本站 `comment.created`，关联 PR 的 `--until-pr` 也不监听普通 Issue。先核原卡、关联卡的 Run、启用规则、已触发历史及既有通知。由原经办选一张跟踪卡和一位能读原件的回收人。先确认父评论、目标身份、实际访问范围和最晚复查时间。回收不依赖原指派或发起 Run 持续运行。
 
-有可靠回调优先复用；否则用一次性 `--kind at --mode once --at "$CHECK_AT"`。只有已获准的限次复查才替换为下例的周期参数。间隔与期限按任务时效确定。不要同时建两条。
+有可靠回调优先复用；否则用一次性 `--kind at --mode once --at "$CHECK_AT"`。只有已获准的限次复查才替换为下例的周期参数。按当前生产受阻、后续任务受阻、普通等待、明确获准长期观察选择 1h、4h、12h、24h。无阻塞且仅等自然样本时无需轮询。不要同时建两条。
+
+新建前设置 `TIER`，`LIMIT` 为本次获准的剩余次数（1–4）。示例留 15 分钟调度余量，业务截止更早时缩减次数并改用 `--expires-at`，不能在截止前执行时交主责核风险。
 
 ```sh
+case "$TIER" in
+  production) hours=1 ;;
+  downstream) hours=4 ;;
+  ordinary) hours=12 ;;
+  observation) hours=24 ;;
+  *) exit 2 ;;
+esac
+case "$LIMIT" in 1|2|3|4) ;; *) exit 2 ;; esac
+ttl="$((hours * LIMIT))h15m"
 instruction=$(printf 'external-wait.v1 %s\n%s' "$REF" "$READ_ONLY_PLAN")
 multica --workspace-id "$WS" issue wakeup create "$ISSUE" --parent "$PARENT" \
-  --agent-id "$OWNER" --kind every --every 12h --mode continuous \
-  --max-fires 4 --expires-in 49h --on-timeout end --instruction "$instruction"
+  --agent-id "$OWNER" --kind every --every "${hours}h" --mode continuous \
+  --max-fires "$LIMIT" --expires-in "$ttl" --on-timeout end --instruction "$instruction"
+```
+
+从创建回执取原 ID 设置 `WAKEUP`，结果不明先只读对账。
+
+```sh
 multica --workspace-id "$WS" issue wakeup get "$ISSUE" "$WAKEUP" --output json
 multica --workspace-id "$WS" issue wakeup runs "$ISSUE" "$WAKEUP" --output json
 ```
 
-`REF` 为稳定公开链接或非敏感原号。计划写明已核回复、核查入口、实际恢复标准、变更回传对象、末次无结果处理和禁止事项。用创建返回的 ID 设置 `WAKEUP`。核对 enabled、parent_comment_id、agent_id、instruction、kind、mode、interval_seconds、max_fires、fire_count、expires_at 和 next_fire_at。响应不明先查列表和历史，不重建。遇到合并查 last_task_id。解决或终止后按原权限 `issue wakeup disable "$ISSUE" "$WAKEUP"` 并复核，已触发的 Run 单独对账。限次结束不自动续期。
+`REF` 为稳定公开链接或非敏感原号。计划写明已核回复、核查入口、实际恢复标准、变更回传对象、末次无结果处理和禁止事项。核对 enabled、parent_comment_id、agent_id、instruction、kind、mode、interval_seconds、max_fires、fire_count、expires_at 和 next_fire_at。响应不明先查列表和历史，不重建。遇到合并查 last_task_id。解决或终止后按原权限 `issue wakeup disable "$ISSUE" "$WAKEUP"` 并复核，已触发的 Run 单独对账。限次结束不自动续期。
+
+**调档**。原生 CLI 的 `wakeup update` 完整替换并重新启用。仅对已启用、无在途、尚未触发、原登记人获准调整的周期规则，用 `update "$ISSUE" "$WAKEUP"` 代替上例的 `create "$ISSUE"`。写前重读修订、状态与历史，原样带回父评论、目标、指令和超时动作，期限不越原截止。读回同一 ID、修订、实际下次时间和唯一覆盖。已有触发时先确认平台重置或保留计数的语义，再按同一等待累计至多四次核算；不明时保留原规则，不重建。云端更新工具不能调间隔。
 
 ## 项目与文档可见性
 
