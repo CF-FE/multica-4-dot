@@ -70,6 +70,7 @@ def check(browser, width):
     assert query(".key").first.inner_text() == "CLOU-83"
     query(".event summary").first.click()
     assert query(".event").first.locator("a").count() == 0
+    assert "UNKNOWN" in query(".event").first.inner_text()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.screenshot(path=screen / f"screen-{width}.png")
     keys = query(".key").all_text_contents()
@@ -122,8 +123,9 @@ def check(browser, width):
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.screenshot(path=screen / f"tabs-{width}.png")
     query("#reset").click()
-    response["json"]["events"] = [example(3)]
+    response["json"]["events"] = [dict(example(3), authority="guard_signed", source_revision=2, logical_id="logical", source_id="source")]
     refresh()
+    assert "Guard 签名原件" in query(".event dl").first.text_content()
     assert "project0" not in query("body").text_content()
     assert query(".event a").first.get_attribute("href").endswith("/CLOU-3")
     for status in (403, 503):

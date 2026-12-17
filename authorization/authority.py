@@ -12,7 +12,26 @@ import protocol as p
 import native
 import fanren
 
-ADAPTERS = {"p023": fanren.validate}
+def signed_qualification(cfg, notes, actor, when, asset):
+    """A signed grant still requires an independent, completed native review."""
+    p.require("formal" in cfg and cfg["references"] == ["review"] and cfg["independent"]
+              and cfg["reviewer"] != cfg["agent"] and cfg["reviewer"] in cfg["authorizers"]
+              and cfg["reviewer"] != cfg["approver"] and cfg["action"] == "qualification.register",
+              "bad formal qualification")
+    if notes:
+        note = notes["review"]
+        run = note["run"]
+        p.require(note["author_type"] == "agent" and note["revision"] == 1
+                  and note["author_id"] == run["agent_id"] == cfg["reviewer"]
+                  and note["source_task_id"] == run["id"] and run["status"] == "completed"
+                  and run["issue_id"] == cfg["issue"] and run["workspace_id"] == cfg["workspace"]
+                  and datetime.fromisoformat(run["started_at"]) <= datetime.fromisoformat(note["created_at"])
+                  <= datetime.fromisoformat(run["completed_at"]) <= datetime.fromisoformat(when)
+                  and note["content"] == "/note\n\nQUALIFICATION-REVIEW/1 " + cfg["formal"]["sha"],
+                  "missing independent signoff")
+
+
+ADAPTERS = {"p023": fanren.validate, "signed_qualification": signed_qualification}
 
 
 def decide(record, req, asset):
@@ -42,6 +61,11 @@ def decide(record, req, asset):
         cfg["valid_until"] and now >= datetime.fromisoformat(cfg["valid_until"])
     ):
         reasons.add("outside_period")
+    proof = data.get("proof") or {}
+    if proof.get("valid") is not True or proof.get("logical_id") != cfg["decision_id"] or (
+        proof.get("authority") != ("guard_signed" if "formal" in cfg else "multica")
+    ):
+        reasons.add("authority_invalid")
     if data["remaining"] <= 0:
         reasons.add("quota_exhausted")
     if data["intact"] is not True or origin["intact"] is not True:
@@ -127,6 +151,9 @@ def decide(record, req, asset):
             for k in ("epoch", "baseline_sha256", "started", "rows", "roots", "changes", "challenge")
         },
         blocking=blocked,
+        authority=proof.get("authority"),
+        source_revision=proof.get("source_revision"),
+        asset_verified=bool(cfg.get("asset")) and not reasons.intersection({"asset_unverified","invalid_evidence_or_clearance"}),
         signals=len(data["signals"]),
         reasons=sorted(reasons),
         retryable=False,

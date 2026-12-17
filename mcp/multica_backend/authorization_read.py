@@ -59,7 +59,7 @@ def project(data, name, args):
             if value is not None and type(value) not in (str, int):
                 raise ValueError()
             event[k] = value if value is not None else "UNKNOWN"
-        if event["authority"] not in ("multica", "decision_service", "UNKNOWN"):
+        if event["authority"] not in ("multica", "guard_signed", "UNKNOWN"):
             raise ValueError()
         events.append(event)
     events.sort(key=lambda e: (instant(e["at"]), e["event_id"]), reverse=True)

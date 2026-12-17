@@ -14,6 +14,7 @@ ACTIONS = {
     "decision.record": Action(1),
     "candidate.test": Action(1),
     "authorization.stop": Action(1),
+    "qualification.register": Action(2, "signed_qualification"),
     "representative.register": Action(2, "p023"),
     "recording.claim": Action(2),
     "media.publish": Action(3),

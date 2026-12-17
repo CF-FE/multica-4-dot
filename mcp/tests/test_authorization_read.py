@@ -68,10 +68,13 @@ class ReadTests(unittest.TestCase):
             row.update(authority="multica", source_revision=None)
         self.assertEqual(self.call()["source_revision"], "UNKNOWN")
         for row in self.fetch.return_value["events"]:
-            row.update(authority="decision_service", logical_id="logical", source_id="source", source_revision=2)
+            row.update(authority="guard_signed", logical_id="logical", source_id="source", source_revision=2)
         current = self.call("get_authorization")
         self.assertEqual(current["source_revision"], 2)
-        self.assertEqual(current["baseline"]["authority"], "decision_service")
+        self.assertEqual(current["baseline"]["authority"], "guard_signed")
+        for row in self.fetch.return_value["events"]:
+            row["authority"]="decision_service"
+        self.assertIn("error", self.call())
         self.assertEqual(current["applicability"]["scope"], ar.SCOPE)
         self.assertNotEqual(current["as_of"], current["sync_at"])
         self.fetch.return_value["events"][0]["source_id"] = {"token": "secret"}

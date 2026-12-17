@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+test "$(id -u)" = 0
+test "$*" = "-X -qAt -v ON_ERROR_STOP=1"
+exec /usr/bin/docker exec -i multica-postgres-1 psql -U multica -d multica "$@"

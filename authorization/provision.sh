@@ -5,9 +5,15 @@ umask 077
 cd /opt/multica-guard
 test "$(id -u)" = 0
 python3 compatibility.py --live /opt/multica
+install -d -m700 /etc/multica-guard-evidence
+if [ ! -e /etc/multica-guard-evidence/issuers.json ]; then
+  printf '[]\n' >/etc/multica-guard-evidence/issuers.json
+fi
+chmod 700 evidence evidence/psql
 pg=multica-postgres-1
 test "$(docker inspect multica-run-reader-reader-1 -f '{{.Image}}')" = "$(docker image inspect multica-run-reader:pg17 -f '{{.Id}}')"
 docker compose config -q
+test -s /opt/multica-guard/evidence/schema.sql
 mkdir -m 700 /etc/multica-guard
 private=/etc/multica-guard
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
@@ -23,11 +29,12 @@ backup=$(mktemp -d /var/backups/multica-guard.XXXXXXXX)
 echo "Backup $backup"
 docker exec "$pg" pg_dump -U multica -Fc multica >"$backup/before.dump"
 docker exec -i "$pg" pg_restore -l <"$backup/before.dump" >/dev/null
+docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 </opt/multica-guard/evidence/schema.sql
 # No login secret until the schema transaction succeeds. psql generates the SCRAM verifier.
 docker exec -i "$pg" psql -U multica -Xq -v bindings="$(cat code/bindings.json)" -v ON_ERROR_STOP=1 <install.sql
 printf '%s\n%s\n' "$password" "$password" | docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 -c '\password release_guard_reader'
 unset password
-for sql in board_access.sql read_api.sql reference.sql; do
+for sql in board_access.sql read_api.sql reference.sql sources.sql; do
   docker exec -i "$pg" psql -U multica -Xq -v ON_ERROR_STOP=1 <"$sql"
 done
 docker compose up -d --no-build --pull never guard

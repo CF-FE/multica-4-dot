@@ -13,6 +13,10 @@ SQL = SQL.replace(b"BEGIN READ ONLY;", b"BEGIN ISOLATION LEVEL REPEATABLE READ R
 VIEWER = "eca63181-1450-4c18-8e4f-038d0012b973"
 
 
+FIELDS = set("event_id scope workspace_id project_id issue_id at level action purpose kind execution_id status reason remaining".split())
+SOURCE_FIELDS = {"authority", "source_revision", "logical_id", "source_id", "sync_at"}
+
+
 def read(token, body_bytes):
     body = p.decode(body_bytes)
     if not token or token.startswith("mat_") or body != {"viewer": VIEWER, "scopes": ["fanren.p023"]}:
@@ -30,6 +34,9 @@ def read(token, body_bytes):
     if not events or not flags:
         return None
     for row in events:
+        p.require(FIELDS <= set(row) <= FIELDS | SOURCE_FIELDS and
+                  all(type(row.get(k)) in (str, int, type(None)) for k in SOURCE_FIELDS)
+                  and row.get("authority", "UNKNOWN") in ("UNKNOWN", "multica", "guard_signed"), "source mismatch")
         p.require((row["workspace_id"], row["project_id"], row["issue_id"], row["scope"],
                    row["action"], row["level"], row["purpose"]) ==
                   (cfg["workspace"], cfg["project"], cfg["issue"], cfg["id"],

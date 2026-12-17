@@ -149,6 +149,11 @@ function item(e){
  const color=['registered','active'].includes(e.status)?'good':['blocked'].includes(e.status)?'bad':['prepared','consumed'].includes(e.status)?'cool':['unknown','suspended'].includes(e.status)?'warn':'';
  head.append(node('time',local(e.at)),issue,span(e.level,'chip'),span(actionName(e.action),'action'),span(kinds.get(e.kind)||'未分类','kind'),span(labels.get(e.status)||'结果未知','status chip '+color),span(e.remaining??'—','left'));
  const add=(k,v)=>body.append(node('dt',k),node('dd',v??'未采集'));
+ add('当前授权原件来源',({multica:'Multica',guard_signed:'Guard 签名原件'})[e.authority]||'UNKNOWN');
+ add('来源版本',e.source_revision??'UNKNOWN');add('逻辑 ID',e.logical_id??'UNKNOWN');add('来源 ID',e.source_id??'UNKNOWN');
+ add('镜像同步时间',e.sync_at&&Number.isFinite(Date.parse(e.sync_at))?local(e.sync_at):'UNKNOWN');
+ add('本次查询时间',local(data.as_of)+' · 北京时间');
+ add('适用范围',e.project_name+' · '+e.issue_key+' · '+e.level+' · '+actionName(e.action));
  add('任务',e.issue_key+' · '+e.issue_title);
  if(typeof e.issue_url==='string'&&link.test(e.issue_url)&&[e.issue_key,e.issue_id].includes(e.issue_url.split('/').pop())){
    const a=node('a','查看 Multica 原卡 ↗');a.href=e.issue_url;a.target='_blank';a.rel='noopener noreferrer';
@@ -260,7 +265,7 @@ function show(payload){
  data=payload;
  options('project',[...names].sort((a,b)=>cmp(a[1],b[1])));options('action',[...actions].sort());
  $('source').textContent='来源 · '+payload.source;
- $('updated').textContent=zone+'　数据更新 '+local(payload.as_of);
+ $('updated').textContent=zone+'　查询时间 '+local(payload.as_of);
  const warnings=[];
  if(Date.now()-Date.parse(payload.as_of)>120000)warnings.push('数据已过期，请核对来源时间。');
  if(payload.truncated)warnings.push('仅显示服务端返回的部分记录，计数与筛选限于已加载数据。');

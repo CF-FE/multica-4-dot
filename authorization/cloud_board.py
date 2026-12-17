@@ -22,6 +22,9 @@ FIELDS = set(
 )
 
 
+SOURCE_FIELDS = {"authority", "source_revision", "logical_id", "source_id", "sync_at"}
+
+
 def session(headers):
     values = [part.strip().partition("=")[2] for line in headers.get_all("Cookie", [])
               for part in line.split(";") if part.strip().startswith("multica_auth=")]
@@ -97,11 +100,17 @@ def events(rules=RULES, *, read, fetch=project):
             raise PermissionError("projection scope mismatch")
         cfg = rules[scope]
         require(
-            set(row) == FIELDS
+            FIELDS <= set(row) <= FIELDS | SOURCE_FIELDS
+            and all(type(row.get(k)) in (str, int, type(None)) for k in SOURCE_FIELDS)
+            and row.get("authority", "UNKNOWN") in ("UNKNOWN", "multica", "guard_signed")
             and (row["workspace_id"], row["project_id"], row["issue_id"])
             == (cfg["workspace"], cfg["project"], cfg["issue"]),
             "projection mismatch",
         )
+        row = dict(row)
+        for field in SOURCE_FIELDS:
+            if row.get(field) is None:
+                row[field] = "UNKNOWN"
         name, key, title = allowed[scope]
         output.append(
             dict(

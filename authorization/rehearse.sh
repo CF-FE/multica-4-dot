@@ -48,6 +48,8 @@ else
   shadow <board_access.sql
   shadow <read_api.sql
   shadow <reference.sql
+  shadow </opt/multica-guard/evidence/schema.sql
+  shadow <sources.sql
 fi
 test "$(shadow -c "SELECT NOT has_table_privilege('release_guard_reader','release_guard.attestation','INSERT') AND NOT has_table_privilege('release_guard_board','release_guard.ticket','SELECT') AND has_function_privilege('release_guard_reader','release_guard.bind(text,uuid,text,uuid[],text,uuid,text,uuid)','EXECUTE')")" = t
 # For the current image only, recreate the exact state before the last reversible index migration.

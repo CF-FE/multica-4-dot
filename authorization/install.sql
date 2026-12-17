@@ -162,6 +162,7 @@ BEGIN
  )
  SELECT jsonb_build_object(
    'remaining',(cfg->>'max_uses')::integer-(SELECT count(*) FROM release_guard.ticket WHERE scope=binding AND decision_id=cfg->>'decision_id' AND used_at IS NOT NULL),
+   'proof',release_guard.proof(binding),
    'attestation',(SELECT t.evidence_id FROM release_guard.attestation t
        JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
        WHERE t.scope=binding AND t.refs=ids),
@@ -209,6 +210,10 @@ BEGIN
     OR stamp IS NULL OR version_sha IS NULL OR execution_id IS NULL THEN RETURN NULL; END IF;
  SELECT config,epoch INTO STRICT cfg,generation FROM release_guard.origin WHERE scope=binding FOR UPDATE NOWAIT;
  decision:=cfg->>'decision_id';
+ IF cfg ? 'formal' THEN
+   PERFORM FROM guard_evidence.grant_record WHERE logical_id=decision FOR SHARE NOWAIT;
+   IF NOT FOUND THEN RETURN NULL; END IF;
+ END IF;
  -- Serialize an operations correction against this exact proof. A conflicting writer wins.
  IF (cfg->'references') ? 'clearance' THEN
    PERFORM FROM release_guard.attestation t JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
@@ -227,6 +232,7 @@ BEGIN
  fresh := release_guard.snapshot(token_digest,task,binding,ids);
  IF fresh IS NULL OR stamp IS DISTINCT FROM encode(sha256(convert_to((fresh-'remaining')::text,'UTF8')),'hex')
     OR fresh->>'intact' IS DISTINCT FROM 'true' OR fresh#>>'{origin,intact}' IS DISTINCT FROM 'true'
+    OR fresh#>>'{proof,valid}' IS DISTINCT FROM 'true'
     OR ((cfg->'references') ? 'clearance' AND fresh->>'attestation' IS NULL)
     OR cfg->>'level' IS NULL OR cfg->>'level' NOT IN ('2','3') OR cfg->>'independent' IS DISTINCT FROM 'true'
     OR (cfg->>'valid_from')::timestamptz>clock_timestamp()
@@ -263,7 +269,7 @@ BEGIN
    INSERT INTO release_guard.execution(execution,scope,decision_id,action,purpose,candidate,actor,evidence,version,committed_at)
    VALUES (execution_id,binding,decision,cfg->>'action',cfg->>'purpose',cfg->>'candidate',fresh->'actor',
     jsonb_build_object('references',ids,'policy',cfg->>'policy','epoch',generation,'snapshot',stamp,
-       'attestation',fresh->'attestation','changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
+       'proof',fresh->'proof','attestation',fresh->'attestation','changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
        'notes',(SELECT jsonb_agg(jsonb_build_array(n->'id',n->'revision',n->'source_task_id',
          encode(sha256(convert_to(n->>'content','UTF8')),'hex')) ORDER BY n->>'id')
         FROM jsonb_array_elements(fresh->'notes') n)),version_sha,clock_timestamp());

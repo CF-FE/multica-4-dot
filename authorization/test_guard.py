@@ -124,9 +124,16 @@ def example():
         intact=True,
         signals=[],
         attestation=REVIEW,
+        proof=dict(valid=True,logical_id=cfg["decision_id"],authority="multica"),
         anchors=sorted([cid, k, u, 1, None, h] for cid, (k, u, h) in cfg["anchors"].items()),
     )
     return state, request
+
+
+def synthetic_rules_confirmation():
+    return dict(channel="codex",question_id="isolated-question-1",reply_id="isolated-reply-1",
+                question_revision=1,reply_revision=1,question_sha256=p.digest("仅批准本次隔离资格登记两次？".encode()),
+                reply_sha256=p.digest("可以".encode()),respondent=p.MEMBER,meaning="explicit_grant")
 
 
 def synthetic_rules():
@@ -137,17 +144,25 @@ def synthetic_rules():
         cfg,
         id="example.second",
         purpose="dry_run",
-        action="internal.example",
-        adapter="fixture",
+        action="qualification.register",
+        adapter="signed_qualification",
+        approver=p.MEMBER, reviewer=p.REVIEWER,
+        valid_until="2099-12-31T23:59:59Z",
         issue="11111111-1111-4111-8111-111111111111",
         project="22222222-2222-4222-8222-222222222222",
-        references=["test"],
+        references=["review"],
         anchors={},
         max_uses=2,
         asset=None,
         asset_sha256=None,
         decision_id="synthetic",
     )
+    doc = dict(logical_id=other["decision_id"],source_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+               revision=1,state="active",payload={k:other[k] for k in
+               "workspace project issue agent action purpose candidate policy level independent max_uses valid_from valid_until approver".split()})
+    doc["confirmation"] = synthetic_rules_confirmation()
+    other["formal"] = dict(id=doc["source_id"],revision=1,
+          sha=p.digest(b"authorization-guard/evidence/v1\n"+json.dumps(doc,sort_keys=True,separators=(",",":")).encode()))
     return [cfg, other]
 
 
@@ -188,6 +203,8 @@ class Decisions(unittest.TestCase):
                 ("signals", [[1, TASK, ["unknown"]]]),
                 ("anchors", []),
                 ("attestation", None),
+                ("proof", None),
+                ("proof", dict(valid=True,logical_id=req["scope"],authority="guard_signed")),
                 ("intact", False),
                 ("notes", []),
             ]:
@@ -287,6 +304,12 @@ class Integration(unittest.TestCase):
             return sql(script.encode()).stdout.decode().strip()
 
         self.assertEqual(execute("SELECT current_database();"), "synthetic")
+        # A second logical identifier cannot reuse a verified answer even at the storage boundary.
+        with self.assertRaises(subprocess.CalledProcessError) as duplicate:
+            execute("""SELECT guard_evidence.accept_verified(
+                envelope || jsonb_build_object('logical_id','copy','source_id',gen_random_uuid()),
+                repeat('a',64)) FROM guard_evidence.original WHERE revision=1""")
+        self.assertIn(b"duplicate key", duplicate.exception.stderr)
         state, req = example()
         rules = synthetic_rules()
         other = rules[1]
@@ -318,15 +341,7 @@ class Integration(unittest.TestCase):
 
         confirm()
 
-        def fake_adapter(cfg, notes, actor, when, asset):
-            if notes:
-                p.require(notes["test"]["content"] == "valid", "fixture")
-
-        with patch.dict(
-            protocol.policy.ACTIONS, {"internal.example": protocol.policy.Action(2, "fixture")}
-        ), patch.dict(protocol.RULES, {c["id"]: c for c in rules}), patch.dict(
-            a.ADAPTERS, fixture=fake_adapter
-        ), patch.object(
+        with patch.dict(protocol.RULES, {c["id"]: c for c in rules}), patch.object(
             a.native, "allowed", return_value=True
         ), patch.object(
             a.native, "asset", return_value=b"fixture"
@@ -386,15 +401,26 @@ class Integration(unittest.TestCase):
             token2 = "fixture2"
             tid2 = "99999999-9999-4999-8999-999999999999"
             rid = str(uuid4())
-            add(rid, other["issue"], "agent", p.OWNER, "valid", tid2)
+            review_task = str(uuid4())
+            execute(f"INSERT INTO agent_task_queue VALUES ('{review_task}','{other['issue']}','{p.REVIEWER}','completed','2026-12-17T05:00:00Z','2026-12-17T06:30:00Z')")
+            text = "/note\n\nQUALIFICATION-REVIEW/1 " + other["formal"]["sha"]
+            add(rid, other["issue"], "agent", p.REVIEWER, text, review_task)
             second = dict(
                 req,
                 scope=other["id"],
                 task=tid2,
-                references=dict(test=dict(id=rid, revision=1, sha=p.digest(b"valid"))),
+                references=dict(review=dict(id=rid, revision=1, sha=p.digest(text.encode()))),
             )
             self.assertIsNone(a.authorize(second, TOKEN))
             second_use = prepare(second, token2)
+            with subprocess.Popen(["docker","exec","-i","clou170-pgcheck-61217","psql","-XqAtw","-U","multica","-d","synthetic","-v","ON_ERROR_STOP=1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
+                writer.stdin.write(b"BEGIN; UPDATE guard_evidence.grant_record SET state='revoked'; SELECT 1;\n")
+                writer.stdin.flush()
+                self.assertEqual(writer.stdout.readline(), b"1\n")
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    a.authorize(second_use, token2)
+                self.assertIn(b"could not obtain lock",error.exception.stderr)
+                writer.communicate(b"ROLLBACK;\n",timeout=10)
             self.assertEqual(
                 a.authorize(dict(second_use, ticket=first["ticket"]), token2)["result"], "blocked"
             )
@@ -444,6 +470,10 @@ class Integration(unittest.TestCase):
             self.assertEqual(a.authorize(next_use, token2)["remaining"], 0)
             self.assertEqual(a.authorize(second, token2)["result"], "blocked")
             self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "3")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.formal_receipts"), "2")
+            execute("UPDATE guard_evidence.grant_record SET state='revoked',revision=2")
+            self.assertIn("authority_invalid", a.authorize(second,token2)["reasons"])
+            self.assertNotIn("authority_invalid",a.authorize(req,TOKEN)["reasons"])
             # A failed journal write must not break ordinary business writes.
             execute("ALTER TABLE release_guard.journal ADD CHECK (event != 'INSERT') NOT VALID")
             add(str(uuid4()), other["issue"], "agent", p.OWNER, "fault sample")

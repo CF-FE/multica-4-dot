@@ -2,10 +2,12 @@
 name: workspace-coordination
 description: Multica 主责沿原 Issue 接回件、核在途、续办和解阻；协调员落实对口，云端 Dot 按授权下发委托、回收结果并提出跨项目建议。
 metadata:
-  version: "1.28.3"
+  version: "1.28.4"
 ---
 
 # Multica 与云端 Dot 协作规范
+
+一笔授权只认一个原件。P023 沿用 Multica 原批准。Guard 统一核验原生批准及已接入的独立签名原件，签发权属于有权人。Decision Service 按项目、场景和约束召回经验，沿原决定记录采用、实际效果和反例。复用 Hindsight 原来源，不重复入库，不以旧经验代替授权。核逻辑授权号、来源与版本、原问题和答复范围。短答不重复询问。模型转述、经办核收和镜像不授予执行权。原件失效或无法核实则停，不可换来源。
 
 ## 谁负责什么
 

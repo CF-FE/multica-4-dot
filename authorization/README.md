@@ -14,7 +14,7 @@ Authorization Guard 是自部署 Multica 的执行授权服务。它回答一个
 | 如何按项目和任务查记录 | [看板使用与维护](docs/board.md) · [云端只读查询](#云端只读查询) |
 | 如何验证、部署和升级 | [验证与部署](docs/operations.md#验证与部署) · [升级与恢复](docs/operations.md#升级与恢复) |
 
-[Decision Service 引用、撤销和回执同步](docs/decision-service.md)
+[Guard 签名原件与短答](docs/signed-evidence.md) · [Decision Service 引用、撤销和回执同步](docs/decision-service.md)
 
 ## 诊断与对账
 

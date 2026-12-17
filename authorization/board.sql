@@ -3,7 +3,7 @@ BEGIN READ ONLY;
 SET LOCAL ROLE release_guard_board;
 SET LOCAL statement_timeout='3s';
 WITH scopes AS MATERIALIZED (
- SELECT o.scope,o.issue_id,o.started,o.suspended,o.intact AND
+ SELECT release_guard.source_info(o.scope) AS src,o.scope,o.issue_id,o.started,o.suspended,o.intact AND
    o.boot=pg_postmaster_start_time() AND o.trigger_identity=release_guard.trigger_identity()
    AND NOT EXISTS(SELECT FROM release_guard.fault f WHERE f.issue_id=o.issue_id) AS sound,
    o.config->>'level' AS level,o.config->>'action' AS action,o.config->>'purpose' AS purpose,
@@ -33,7 +33,9 @@ WITH scopes AS MATERIALIZED (
  FROM scopes o JOIN release_guard.execution e USING(scope)
 )
 SELECT json_build_object('event_id',e.scope||':'||kind||':'||coalesce(execution::text,'start'),
- 'scope',o.scope,'workspace_id',o.workspace,'project_id',o.project,'issue_id',o.issue_id,
+ 'authority',CASE WHEN o.src->>'authority' IN ('multica','guard_signed') THEN o.src->>'authority' ELSE 'UNKNOWN' END,'source_revision',coalesce(nullif(o.src->'source_revision','null'::jsonb),'"UNKNOWN"'::jsonb),
+ 'logical_id',coalesce(o.src->>'logical_id','UNKNOWN'),'source_id',coalesce(o.src->>'source_id','UNKNOWN'),
+ 'sync_at','UNKNOWN','scope',o.scope,'workspace_id',o.workspace,'project_id',o.project,'issue_id',o.issue_id,
  'at',at,'level','L'||o.level,'action',o.action,'purpose',o.purpose,'kind',kind,
  'execution_id',execution,'status',status,'reason',reason,'remaining',o.remaining)
 FROM events e JOIN scopes o USING(scope)
