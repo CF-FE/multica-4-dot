@@ -38,3 +38,5 @@ Decision Service 项目读者可查询 GET /v2/projects/{project_id}/guard-refer
 使用已获准的 get_v2_registration(project_id, registration_id, revision) 查询指定修订。Decision Service 877c17e 只沿服务端已经关联的 v1 决定号、请求号、原生产者、项目、对象和候选核证。linked_decision 仅返回决定号、状态、建议类型和 grants_execution=false。无引用或无法核实时不能补造关联。get_decision 仍按原调用域读取，不开放全局跨岗位检索。
 
 2026-12-17 普通云端实读登记 01bc7e63-9eb4-5dc1-8adf-4e68f9c74aad。r1 没有该关联，r6 返回 4af69e44-0319-45bf-8f52-1ca0e774053f 的 complete、suggested 摘要。v1 直接读仍为 not_found，错项目为 forbidden_scope。get_v2_decision_outcome 的 not_met 针对登记 r2，观察本身是 r1。禁止用它推定登记 r6 的结果。
+
+2026-12-17 晚间，P023 另有一次限定登记决定。Decision Service 仍沿原装配决定 UUID 观察同一逻辑实例的执行结果。Guard 的授权来源按当前 sources.source_id 核原生身份确认、原问答关联和独立核源记录。决策镜像引用与授权来源分别使用，不从旧决定重新计算许可或额度。

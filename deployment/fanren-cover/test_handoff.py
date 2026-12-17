@@ -1,5 +1,6 @@
 """No network: exercise the production owner, designer, return and next-version methods."""
 import json
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 import sqlite3
@@ -234,6 +235,23 @@ class Handoff(unittest.TestCase):
             self.start(n + 1, h.source)
         with self.assertRaisesRegex(ValueError, "exhausted"):
             h.attempt()
+
+    def test_reconcile_without_decision_service_or_write_lock(self):
+        self.approve()
+        h = self.h
+        dispatch = h.attempt()["dispatch"]
+        del h.client
+        h._open_client = Mock(side_effect=PermissionError("no decision credential"))
+        with h.slots.write():
+            h.slots = Slots(h.slots.path)
+            self.assertEqual(h.attempt()["dispatch"], dispatch)
+            with closing(h.slots.reader()) as reader, self.assertRaises(sqlite3.OperationalError):
+                reader.execute("DELETE FROM slots")
+        h._open_client.assert_not_called()
+        with self.assertRaises(PermissionError):
+            h.source_check(True)
+        h._open_client.assert_called_once()
+        self.guard.assert_not_called()
 
     def test_lost_post_response_reconciled(self):
         self.approve()

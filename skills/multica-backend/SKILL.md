@@ -2,10 +2,12 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.19"
+  version: "0.16.20"
 ---
 
 # Multica 后端接入
+
+按用途验收、按风险设限、按证据判定、按缺口阻塞。先说明本次动作实际改变什么。只要求能证明本阶段目标的证据，复用同版且可核验的原件，保留来源、身份、修订、时序与冲突检查。实质缺陷或必要证据不足只停相关步骤。非阻塞观察交下游并注明未验，不推定通过。同源不重复计证，格式等效不改变原文摘要。授权、撤销、独立核源、正式验收和防重复仍由相应入口强制执行。
 
 Guard 六项查询若返回 ok=false、read_status=unavailable，结果为 UNKNOWN。核 diagnostic.code、stage、trace_id 与 retryable，记录追踪号，禁止当作空列表或有效许可。invalid_arguments 核参数，scope_unavailable 核原生范围，不换身份。仅瞬时故障在确需时沿原参有限重读。
 

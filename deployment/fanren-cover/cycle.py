@@ -1,5 +1,5 @@
 """Fanren cover repair: approve a bounded chain once, reserve one native handoff per source."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -108,6 +108,10 @@ class Slots:
     def __init__(self, path):
         self.path = path
         require(not path.is_symlink(), "invalid slot ledger")
+        if path.is_file():
+            with closing(self.reader()) as db:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='slots'").fetchone():
+                    return
         with self.write() as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='slots'").fetchone():
                 return
@@ -138,8 +142,13 @@ class Slots:
         raw = db.execute("SELECT * FROM slots WHERE source=?", (source,)).fetchone()
         return dict(dict(raw), data=json.loads(raw["data"])) if raw else None
 
+    def reader(self):
+        db = sqlite3.connect(self.path.absolute().as_uri() + "?mode=ro", uri=True, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
     def get(self, source):
-        with self.write() as db:
+        with closing(self.reader()) as db:
             return self.row(db, source)
 
     def reserve(self, source, grant, limit, image, previous, data):

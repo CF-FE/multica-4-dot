@@ -2,14 +2,16 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.12"
+  version: "1.0.13"
 ---
 
 # Authorization Guard
 
+按用途验收、按风险设限、按证据判定、按缺口阻塞。先说明本次动作实际改变什么。只要求能证明本阶段目标的证据，复用同版且可核验的原件，保留来源、身份、修订、时序与冲突检查。实质缺陷或必要证据不足只停相关步骤。非阻塞观察交下游并注明未验，不推定通过。同源不重复计证，格式等效不改变原文摘要。授权、撤销、独立核源、正式验收和防重复仍由相应入口强制执行。
+
 Guard 六项查询若返回 ok=false、read_status=unavailable，结果为 UNKNOWN。核 diagnostic.code、stage、trace_id 与 retryable，记录追踪号，禁止当作空列表或有效许可。invalid_arguments 核参数，scope_unavailable 核原生范围，不换身份。仅瞬时故障在确需时沿原参有限重读。
 
-Win 身份验收以实际原生 Run 的任务、项目、Issue 和主体匹配为准。独立诊断包只验身份，不能证明生产桥、岗位许可或听审能力。P023 的原审核岗绑定须与同版直接听辨回件相符，换人先核资格和绑定，不代签。
+Win 身份验收以实际原生 Run 的任务、项目、Issue 和主体匹配为准。独立诊断包只验身份，不能证明生产桥、岗位许可或听审能力。P023 样板核同版独审、实质异议与随后限定采用，不代签实读、真人终听及母带接缝。换人先核资格和绑定。
 
 在 get_authorization 读取当前实例的 delegation。none 仅表示该实例没有关联委托，not_collected、UNKNOWN、权限拒绝和服务故障分开记录。对照主体、当前与请求修订、状态和撤销影响，不推定获得审批或执行权。
 
@@ -68,3 +70,7 @@ python3 -IB "$guard" --register --execution "$EXECUTION_ID" --ab "$AB_PATH" \
 本轮 P023 由运维独立核对原件并留存核验记录 UUID。部署管理员在受限 release_guard.attestation 绑定 scope、epoch、challenge、changes 及按 review、adoption、clearance 排序的引用。缺失时 independent_source_check_missing，由经办补齐，不请公子重复审批。
 
 按仓库 authorization/README.md 和 docs/multica-upgrade-checklist.md 核对服务绑定、数据库角色、连续性、版本与实际写者。升级前暂停消费并隔离演练备份恢复，恢复后核旧票失效、撤销留痕和原生权限。无法证明连续性则保持暂停。区分隔离正反例、实际只读接入和生产执行证据。
+
+### 样板登记的核验顺序
+
+登记用途由原问题和答复限定，原生账号确认、运维独立比对、主库撤销状态、核验记录与当前许可缺一不可。限定采用只核同版独审及其后负责人的用途、对象、范围和实质异议处置，不能推导正式语速或成品结论。标记与 JSON 可用空格或换行隔开，核摘要须用原字节。评论触发必须用 --parent 本次触发 ID 留注记，顶层身份确认保留实际位置。Guard 核验记录绑定当前变化序号及三份证据。其他新变更出现时停止并核对。回执缺失先查账，登记成功只沿原号读回。

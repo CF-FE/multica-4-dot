@@ -1,5 +1,6 @@
 """Native Fanren cover handoff. Only a live, approved designer Run can consume a slot."""
 import argparse
+from functools import cached_property
 import json
 import os
 from pathlib import Path
@@ -103,13 +104,18 @@ def checked_plan(plan, thread, policy):
 
 
 class Host:
-    def __init__(self, root, runtime, policy, source, db, client):
-        self.root, self.policy, self.source, self.db, self.client = (
+    @cached_property
+    def client(self):
+        # Existing dispatches reconcile against the native thread and local ledger.
+        return self._open_client()
+
+    def __init__(self, root, runtime, policy, source, db, open_client):
+        self.root, self.policy, self.source, self.db, self._open_client = (
             root,
             policy,
             source,
             db,
-            client,
+            open_client,
         )
         self.prep, snapshot = original(db, source)
         require(
@@ -421,8 +427,10 @@ class Host:
             and r["parent_id"] == slot["data"]["parent"]
         ]
         require(len(found) == 1, "unknown dispatch; inspect original Run, never repost")
-        self.slots.posted(self.source, found[0]["id"])
+        if slot["state"] == "sending":
+            self.slots.posted(self.source, found[0]["id"])
         row = self.slots.get(self.source)
+        require(row and row["dispatch"] == found[0]["id"], "dispatch conflict")
         return dict(
             status=row["state"],
             dispatch=row["dispatch"],
@@ -646,12 +654,13 @@ def cli(root):
             agent == policy["designer" if designer else "lead"],
             "incorrect original role",
         )
-        client = None
-        if not designer:
+        def open_client():
+            require(not designer, "lead project connection required")
             os.environ["DECISION_PROJECT_SERVICE_URL"] = settings["service"]
             os.environ["DECISION_PROJECT_TOKEN"] = os.environ["DECISION_AGENT_TOKEN"]
-            client = ReadClient(stack.enter_context(runtime.project_client()))
-        host = Host(root, runtime, policy, str(args.source), db, client)
+            return ReadClient(stack.enter_context(runtime.project_client()))
+
+        host = Host(root, runtime, policy, str(args.source), db, open_client)
         if args.action == "inspect":
             existing = host.slots.get(host.source)
             return host.reconcile(existing) if existing else {"status": "unreserved"}
