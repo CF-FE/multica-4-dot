@@ -5,7 +5,9 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 # 云端 Dot 下发 Multica 任务与回收结果
 
-先复用有效执行许可。缺业务证据由经办补齐，明确禁止或撤销不得改道。只有新判断在有效委托内才交受托人，超界合并请示。普通见证无审批权，受托人不代执行。 专用连接需独立授权并实际发现 decide_delegation，按原 request_id 和 revision 作 approve、reject、return 或 escalate，简述依据。未启用就不调用。Guard 六项仍只读。v1 决定按原 caller_scope 核两种键之一。两份参考均在 multica-dot/references 下，Decision Service 的仓库手册不在其安装包内。
+**长期治理原则**　授权内自主推进。沿原卡查许可、承接、在途和回执。已有承接不重复派工，结果未知先按原号对账，缺回程只补回程。缺证交经办人，独审交负责人协调，其余获准工作继续。
+
+仅在需要新裁决且委托有效时交受托人，超界只将新增决定连同建议和适用范围合并请示，公子简答即可。普通见证无审批权，受托人不代执行。禁止、暂停或撤销时停相关新动作并核在途，不改道。专用连接需独立授权并实际发现 decide_delegation，按原 request_id 和 revision 作 approve、reject、return 或 escalate，简述依据。未启用就不调用。Guard 六项仍只读。v1 决定按原 caller_scope 核两种键之一。两份参考均在 multica-dot/references 下，Decision Service 的仓库手册不在其安装包内。
 
 ## 职责
 

@@ -2,12 +2,14 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.14"
+  version: "0.16.15"
 ---
 
 # Multica 后端接入
 
-先复用有效执行许可。缺业务证据由经办补齐，明确禁止或撤销不得改道。只有新判断在有效委托内才交受托人，超界合并请示。普通见证无审批权，受托人不代执行。
+**长期治理原则**　授权内自主推进。派工或唤醒前核原 Issue、父评论、已有承接、在途 Run 和 Wakeup。已有覆盖就沿原号回收。响应丢失先查原请求与实际结果，不换号重派。缺证交经办人补，缺回程只补回程，其余获准分支继续。
+
+仅在需要新裁决且委托有效时交受托人，超界只请示新增决定。普通见证无审批权，受托人不代执行。禁止、暂停或撤销时停相关新动作并核在途，不改道。
 
 一笔授权只认一个原件。按当前原生任务发现授权实例，将原件和额度连续性分开核对。切换后禁止回退旧实例号、借用异机任务令牌或复制旧包执行。P023 沿用 Multica 原批准。Guard 统一核验原生批准及已接入的独立签名原件，签发权属于有权人。Decision Service 按项目、场景和约束召回经验，沿原决定记录采用、实际效果和反例。复用 Hindsight 原来源，不重复入库，不以旧经验代替授权。核逻辑授权号、来源与版本、原问题和答复范围。短答不重复询问。模型转述、经办核收和镜像不授予执行权。原件失效或无法核实则停，不可换来源。
 
