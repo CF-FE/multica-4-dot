@@ -9,13 +9,13 @@
     "host": "mac-work",
     "entry": "资格登记",
     "state": "partial",
-    "version": null,
-    "verified_at": null,
-    "evidence": null,
-    "gap": "仅限本任务的资格登记，其他写入路径与业务结果未覆盖。",
-    "workspace_policy": null,
+    "version": "292e51d",
+    "verified_at": "2026-12-17T17:03:59+08:00",
+    "evidence": "原负责人 Run 01a2833d-64d8-7ed3-ade0-b3002d08b636，A/B 核验通过，缺独立核源，余额 1",
+    "gap": "独立核源未齐，无真实登记样本。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "project_policy": null,
-    "policy_version": null
+    "policy_version": "292e51d"
   },
   {
     "scope": "fanren.p023",
@@ -26,8 +26,13 @@
     "resource": "角色样板采用",
     "host": "mac-work",
     "entry": "role_adopt.py",
-    "state": "unknown",
-    "gap": "待核本机采用入口部署与独审。"
+    "state": "partial",
+    "gap": "无本动作绑定，手工路径未核。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "ce5c1d6e",
+    "evidence": "Mac 生产选择器校验通过"
   },
   {
     "scope": "fanren.p023",
@@ -38,8 +43,13 @@
     "resource": "角色样板采用",
     "host": "win-work",
     "entry": "win_assembly.py",
-    "state": "unknown",
-    "gap": "待核装配入口及旧路径。"
+    "state": "partial",
+    "gap": "旧 206a0289 包仍被整集校验引用。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "cdc29186",
+    "evidence": "Windows 包摘要与签名正反例已核"
   },
   {
     "scope": "fanren.p023",
@@ -50,8 +60,13 @@
     "resource": "录音槽位",
     "host": "win-work",
     "entry": "role_cast.py · 领用",
-    "state": "unknown",
-    "gap": "未验证槽位领用部署与并发对账。"
+    "state": "partial",
+    "gap": "缺正式授权与有效执行身份。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "cdc29186",
+    "evidence": "Windows 包和桥接脚本已核"
   },
   {
     "scope": "fanren.p023",
@@ -62,8 +77,13 @@
     "resource": "正式录音",
     "host": "win-work",
     "entry": "role_cast.py · 生成",
-    "state": "unknown",
-    "gap": "待核生成端部署及直调路径。"
+    "state": "partial",
+    "gap": "仍有旧包与模型直调路径。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "cdc29186",
+    "evidence": "Windows 包已核，未加载模型"
   },
   {
     "scope": "fanren.p023",
@@ -74,8 +94,13 @@
     "resource": "定向返工",
     "host": "win-work",
     "entry": "role_cast.py · 返工",
-    "state": "unknown",
-    "gap": "待核返工入口与原号重试。"
+    "state": "partial",
+    "gap": "未证明可覆盖全部历史返工脚本。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "cdc29186",
+    "evidence": "Windows 生成入口和 Mac 桥接已核"
   },
   {
     "scope": "fanren.p023",
@@ -86,8 +111,13 @@
     "resource": "封面任务",
     "host": "mac-work",
     "entry": "cover-cycle claim",
-    "state": "unknown",
-    "gap": "领用不包含生成、采用或发布。"
+    "state": "partial",
+    "gap": "领用不包含生成、采用或发布。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "ce5c1d6e",
+    "evidence": "Mac 领用触发器已复核"
   },
   {
     "scope": "fanren.p023",
@@ -99,7 +129,9 @@
     "host": "设计岗位",
     "entry": "原生制图工具",
     "state": "missing",
-    "gap": "领用入口不能约束直接调用制图工具。"
+    "gap": "领用入口不能约束直接调用制图工具。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d"
   },
   {
     "scope": "fanren.p023",
@@ -111,7 +143,9 @@
     "host": "待核",
     "entry": "最终验收写者待核",
     "state": "unknown",
-    "gap": "未核实最终验收写入入口及岗位。"
+    "gap": "未核实最终验收写入入口及岗位。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d"
   },
   {
     "scope": "fanren.p023",
@@ -123,6 +157,42 @@
     "host": "待核",
     "entry": "发布端待核",
     "state": "unknown",
-    "gap": "未核实最终发布写者与独审。"
+    "gap": "未核实最终发布写者与独审。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d"
+  },
+  {
+    "scope": "fanren.p023",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "action": "recording.claim",
+    "resource": "录音槽位",
+    "host": "mac-work",
+    "entry": "audio_speed_slots.py",
+    "state": "partial",
+    "gap": "未核全量旧入口。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "f6bd98f6 / 1f46abb0",
+    "evidence": "Mac 语速桥脚本与已部署版本核对"
+  },
+  {
+    "scope": "fanren.p023",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "action": "recording.rework",
+    "resource": "定向返工",
+    "host": "mac-work",
+    "entry": "audio_speed_supervisor.py",
+    "state": "partial",
+    "gap": "无有效生产许可。",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "policy_version": "292e51d",
+    "verified_at": "2026-12-17T17:02:00+08:00",
+    "version": "f6bd98f6 / 1f46abb0",
+    "evidence": "Mac 语速桥脚本与已部署版本核对"
   }
 ]

@@ -93,10 +93,15 @@ def windows(apply, stamp):
             subprocess.run(["scp",*flags,"-r",tmp,host+":"+stage],check=True,timeout=60)
         hashes = "".join(f"if ((Get-FileHash -LiteralPath \"$dir/{k}\").Hash -ne '{digest(v)}') {{throw 'drift'}};"
                          for k,v in files.items())
-        run(check+f"$dir='{stage}';"+hashes+f"[IO.Directory]::CreateDirectory('{WIN}/{stamp}')|Out-Null;"+
-            "".join(f"Copy-Item -LiteralPath \"$p/{k}\" -Destination \"$p/{stamp}/{k}\";" for k in DIGESTS["win"])+
-            "".join(f"Move-Item -LiteralPath \"$dir/{k}\" -Destination \"$p/{k}\" -Force;" for k in files)+
-            "$dir=$p;"+hashes)
+        # Keep the UTF-16 encoded SSH command below cmd.exe's command-line limit.
+        names = ",".join(f"'{k}'" for k in files)
+        old = ",".join(f"'{k}'" for k in DIGESTS["win"])
+        run(check + "function VerifyFiles($dir) {" + hashes + "};" +
+            f"$dir='{stage}';VerifyFiles $dir;" +
+            f"$backup='{WIN}/{stamp}';[IO.Directory]::CreateDirectory($backup)|Out-Null;" +
+            f"foreach ($k in @({old})) {{Copy-Item -LiteralPath \"$p/$k\" -Destination $backup}};" +
+            f"foreach ($k in @({names})) {{Move-Item -LiteralPath \"$dir/$k\" -Destination \"$p/$k\" -Force}};" +
+            "VerifyFiles $p")
     return files
 
 

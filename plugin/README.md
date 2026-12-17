@@ -26,6 +26,10 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-17 · 召回与通用治理
+
+[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 1.0.12 发行 splugrel_6b239ae5dd488191a7290a61347503f1，后续 1.0.13 发行 splugrel_6b23a4baedc48191badca311d5dd8c6d。原 App 和清单读回一致，主 Skill 与两份参考匹配 292e51d。六项只读实调用及平台验收见[回执](../authorization/docs/acceptance.md)。[Decision Service Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b16293e08d88191b24263b37f922185) 1.0.6 提供 v2 召回，v1 决定与 v2 登记分查。Todo 为目标云端新会话 1.0.13 随包加载与实际安装号。
+
 ### 2026-12-17 · Guard 只读查询
 
 [Multica Backend Cloud 1.0.11](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2394f027b481918a77fa090fbb1fea`，清单、原 App 绑定和三份 Skill 文件读回一致。Decision Service Cloud 1.0.5 发行 `splugrel_6b2394a974708191991e965be971b94a`，原 App 不变。本轮未更改个人指令、两条巡查或授予新写权限。

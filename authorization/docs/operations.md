@@ -65,3 +65,7 @@ python3 -IB compatibility.py --live /opt/multica --installed
 恢复前运行 [历史审计](../audit.sql)，核实变更连续性、权限和已消费回执，再审阅 [恢复脚本](../resume.sql) 的前置条件。恢复后重新检查服务与真实身份。无法证明连续性时保持暂停。凡人绑定采用当前基线加启用后留痕，启用前的历史局限不自动适用于其他项目。
 
 [返回 Authorization Guard](../README.md)
+
+## 292e51d 切换恢复点
+
+腾讯 /var/backups/guard-writers.UjWuolOj 留有主库自定义格式备份、原代码和退役脚本。Vultr /var/backups/multica-backend.i0idGYPv 留有上版指针和状态。语速桥原文件分别保存在 Mac before-guard-b2c4cdf35093475b8f2fdb82b88f3d3b 和 Windows before-guard-fb02c7121e614e80921ac0afbfb40a59。恢复时先停受影响入口，对账最新变更、在途、消耗及回执，在隔离库核快照，合并后续变更并轮换凭据世代。不能证明连续性则保持停用。不得直接覆盖线上主库、重开旧写者或恢复旧票。仅看板异常时单独回退兼容的只读投影。
