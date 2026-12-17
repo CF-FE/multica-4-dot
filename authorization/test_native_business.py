@@ -80,6 +80,43 @@ class Business(unittest.TestCase):
             self.assertEqual(receipt["status"], "writer_returned")
             self.assertEqual(receipt["remaining"], 0)
 
+    def test_episode_acceptance(self):
+        import runpy
+        # Stage only the sibling repository's synthetic test, entrypoint and workflow.
+        repo=ROOT.parent.parent/"fanren-work"
+        if not (repo/"tests/test_episode_delivery.py").exists():
+            self.skipTest("stage the matching fanren-work workflow and tests")
+        suite=runpy.run_path(str(repo/"tests/test_episode_delivery.py"))["EpisodeDeliveryTests"]()
+        suite.setUp()
+        self.addCleanup(suite.doCleanups)
+        coords=dict(workspace_id=self.ws,project_id=self.proj,issue_id=self.card)
+        suite.request.update(deliverable_kind="episode_delivery", multica=coords)
+        with patch.object(subprocess,"run",fixture.run):
+            suite.collect(suite.manifest(suite.initialize()["action"]["id"]))
+        module=runpy.run_path(str(suite.repo/"workflows/episode-delivery/workflow.py"))
+        module["accept_episode"].__globals__["writer"]=lambda: vars(cli.client)
+        record=suite.decision()
+        raw=suite.json_bytes(record)
+        sha=fixture.sha256(raw).hexdigest()
+        suite.state.with_name(suite.state.name+".owner-"+sha+".json").write_bytes(raw)
+        request=SimpleNamespace(command="decide", state=str(suite.state), project_root=None,
+                                step="owner_acceptance", choice="accept", evidence="sha256:"+sha)
+        subject=dict(operation_id=record["task_id"],resource=record["unit_id"],version=record["result_sha256"],
+                     owner_sha256=sha,input_sha256=module["digest"](suite.request),**coords)
+        with self.assertRaises(PermissionError):
+            module["execute"](request)
+        manifest=suite.write_json("operations.json",[subject])
+        args=["auto","isolated","--action","episode.accept","--subjects",str(manifest)]
+        question=cli.run(["question",*args,"--terms",self.peer,"1",self.payload["valid_from"],self.payload["valid_until"]])
+        sql(f"UPDATE comment SET content=$q${question}$q$ WHERE id='{self.qid}'")
+        binding=cli.run(["bind",*args])
+        self.review(binding["review_digest"])
+        result=module["execute"](request)
+        self.assertEqual(result["step"],"accepted")
+        self.assertEqual(module["execute"](request)["acceptance_execution"],result["acceptance_execution"])
+        outcome=cli.run(["receipt",*args,"--intent",result["acceptance_execution"]])
+        self.assertEqual((outcome["status"],outcome["remaining"]),("writer_returned",0))
+
     def test_cover_continuation(self):
         sys.path.insert(0, str(ROOT.parent / "deployment/fanren-cover"))
         self.addCleanup(sys.path.pop, 0)

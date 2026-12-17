@@ -30,9 +30,9 @@
     "gap": "无本动作绑定，手工路径未核。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T18:23:37+08:00",
-    "version": "d7a67d20",
-    "evidence": "共享引擎已启用并复验，待回传数 0"
+    "verified_at": "2026-12-17T23:59:04+08:00",
+    "version": "ac998798",
+    "evidence": "Mac 共享包已切换并读回，两个待回程队列为空。新原生来源只做隔离验证。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -115,9 +115,9 @@
     "gap": "仅真实排版可按原许可办理。受管路径拒绝生图派发和领用，不能拦截外部制图。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T18:23:37+08:00",
-    "version": "d7a67d20",
-    "evidence": "SQLite 触发器 d8eacdd7 两次核验一致，空槽账"
+    "verified_at": "2026-12-17T23:59:04+08:00",
+    "version": "ac998798",
+    "evidence": "Mac 共享包已切换并读回，两个待回程队列为空。新原生来源只做隔离验证。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -194,5 +194,78 @@
     "verified_at": "2026-12-17T17:02:00+08:00",
     "version": "f6bd98f6 / 1f46abb0",
     "evidence": "Mac 语速桥脚本与已部署版本核对"
+  },
+  {
+    "scope": "grant_210f208765244193a32e5090b7472ef2",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "action": "recording.batch",
+    "resource": "批量录音",
+    "host": "win-work",
+    "entry": "逐槽执行",
+    "state": "unknown",
+    "gap": "仅见逐槽领用和生成。未证实独立批次写者，不重复扣额。",
+    "policy_version": "d8efb74"
+  },
+  {
+    "scope": "grant_210f208765244193a32e5090b7472ef2",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "action": "recording.reuse",
+    "resource": "复用",
+    "host": "原音频岗位",
+    "entry": "原号回执核对",
+    "state": "unknown",
+    "gap": "只读复用沿原号。跨版改选的最终写入仍待定位。",
+    "policy_version": "d8efb74"
+  },
+  {
+    "scope": "grant_210f208765244193a32e5090b7472ef2",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "action": "cover.adopt",
+    "resource": "封面采用",
+    "host": "设计岗位",
+    "entry": "最终 PNG 选定",
+    "state": "missing",
+    "gap": "未见接管正式采用状态的写者，交件和内审只供核证。",
+    "policy_version": "d8efb74"
+  },
+  {
+    "scope": "grant_210f208765244193a32e5090b7472ef2",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "action": "artifact.freeze",
+    "resource": "正式冻结",
+    "host": "台本负责人",
+    "entry": "正式版本切换",
+    "state": "unknown",
+    "gap": "已见摘要读取和计划锁定，未核实正式版本替换入口。",
+    "policy_version": "d8efb74"
+  },
+  {
+    "scope": "grant_210f208765244193a32e5090b7472ef2",
+    "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+    "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    "issue_id": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
+    "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
+    "action": "episode.accept",
+    "resource": "整集验收",
+    "host": "mac-work",
+    "entry": "episode-delivery / import_record",
+    "state": "partial",
+    "gap": "只覆盖新版工作流。旧包、直接修改私有库及其他宿主未核。",
+    "policy_version": "d8efb74",
+    "version": "b537fa0",
+    "verified_at": "2026-12-17T23:59:04+08:00",
+    "evidence": "隔离联测核负责人原件、同版成品、Guard 和检查点提交，重复读取沿同号。未使用生产授权。"
   }
 ]

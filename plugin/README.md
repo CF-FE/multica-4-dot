@@ -189,3 +189,7 @@ Multica Backend Cloud 原 App 先发 1.0.18，再发 1.0.19（splugrel_6b23c8056
 | [P023 历史核收](../authorization/docs/acceptance.md#2026-12-17-p023-原号核收) | PASS | 原信箱仅 v1，完整原线程核到一次人工补交、一个已完成的负责人 Run 和一次具名核收。无重复，未授权登记或生产。 |
 | [两班巡查](../docs/g8-project-patrol-prompt.md#普通单自动接续) | 配置 PASS | 两条原计划均启用、正文一致，引用当前挂载 Skill。无需改排程或自定义指令。 |
 | 新版自动接续 | Todo | 工具入口可见，信箱从游标 127 查至末页，无新增合格单。旧 P023 无新版参数，不追溯投递。首笔自然交接、跨班防重及异常恢复按巡查清单分别验收。 |
+
+### 2026-12-17 原生答复治理发布
+
+Multica Backend Cloud 1.0.22（splugrel_6b2404f1af708191ad1337d0072a2827）及 Decision Service Cloud 1.0.9（splugrel_6b24040e009c8191b336ee10686d7750）在原私有 App 上更新。分别核对六份、四份文件，保留原连接及受众。Decision Service 本地 0.1.14 已安装并核正文。Multica 原 ID 读回协作 r83 挂载 16、后端 r60 挂载 9、Guard r15 挂载 3、Decision r16 挂载 11、说书 r28 挂载 1，19 个岗位既有挂载未变。未修改个人指令、巡查、受托权限或 G8 只读边界。Todo 云端新会话实载和安装号，运行实证见[授权验收](../authorization/docs/acceptance.md#原生来源上线与六类接续实证)。

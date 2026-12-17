@@ -21,7 +21,7 @@
 
 ## 原生答复与实际写者
 
-以下按[动作表](../policy.py)和业务调用点核对。新来源设计复用工作区原生 owner/admin 对唯一问题的明确答复和指定岗位的独立业务审核。绑定只确定授权范围。接入 [external_effect](../guard_writer.py) 的写者沿原项目、动作和冻结对象生成同一执行号，执行前重验。消费只证明已提交执行意图，writer_returned 只证明写者返回。新来源在各宿主的真实执行均待自然样本验证。
+以下按[动作表](../policy.py)和业务调用点核对。新来源复用工作区原生 owner/admin 对唯一问题的明确答复和指定岗位的独立业务审核。绑定只确定授权范围。接入 [external_effect](../guard_writer.py) 的写者沿原项目、动作和冻结对象生成同一执行号，执行前重验。消费只证明已提交执行意图，writer_returned 只证明写者返回。新来源在各宿主的真实执行均待自然样本验证。
 
 | 动作 | 当前调用点 | 仍须核实的范围和责任方 |
 | --- | --- | --- |
@@ -30,7 +30,8 @@
 | recording.batch、recording.reuse | 仅见对应策略，未找到这两项动作的独立受管业务调用点 | 负责人区分逐槽生成、只读复用和正式改版。批量或改变正式状态须在实际写入处核原许可，不能合并推定 |
 | cover.claim | [cycle.py](../../deployment/fanren-cover/cycle.py) 在 layout 领用写入前调用 guarded_claim，另核 SQLite 触发器 | 封面维护人核领用号、额度和原账。此入口拒绝 imagegen |
 | cover.produce、cover.adopt | 未见独立制图工具或正式采用写者调用对应动作 | 设计师与负责人核工具账户、实际消耗和最终 PNG 版本。领用、交件和视觉内审均不能代替正式采用 |
-| artifact.freeze、episode.accept | 动作表已列出。尚未查到正式冻结或 episode_delivery.py 最终验收写入调用对应 Guard 动作 | 总卡负责人定位正式状态存储和手工修改权限，分别补验冻结与验收 |
+| artifact.freeze | 仅见冻结版本读取和计划快照 | 台本负责人核正式版本写入与人工替换权限 |
+| episode.accept | [b537fa0](https://github.com/CF-FE/fanren-work/commit/b537fa0) 在最后的检查点事务核同版原件和 Guard，外层脚本及直接 decide 共用 | 原负责人核新流程宿主、旧包退出和真实回程。未在生产做验收动作 |
 | media.publish | L3 策略要求独审。尚未核实人工上传和第三方客户端的最终拦截点 | 渠道持有人核对账号权限、发布前重验、平台回执与未知结果恢复。未获原件不外发 |
 
 通用 qualification.register 与专项 representative.register 分开核账。P023 已沿原号登记一次，余量为零，仅查回执，不用新来源重绑或重跑。读原件、记录选择和不消耗资源的隔离验证继续走原生权限。
@@ -42,7 +43,7 @@
 - **批量与复用**。[role_first.py](../../deployment/fanren-audio/role_first.py) 的 segments 校验批次来源和分段范围，真正的领用和生成仍在 role_cast 逐槽执行。[role_record.py](../../deployment/fanren-audio/role_record.py) 的 adopted_existing 和 [audio_cycle.py](../../deployment/fanren-audio/audio_cycle.py) 的 adopted_selection 用于原号核对。不能额外按 batch 或 reuse 再扣一次。音频维护人须对照下一笔合法批次的父许可与逐槽执行号，核实是否存在另行扣费或跨版改选的独立入口。
 - **封面生成和采用**。当前包的 [cover_cycle.py](../../deployment/fanren-cover/cover_cycle.py) 对未受控生成返回 cover_produce_writer_unavailable，cycle.py 只允许 layout 领用。独立工具的实际账户和调用仍在此包之外。设计师提供原工具回执，负责人将采用原件与最终 PNG 摘要相核。单独记录交件、评论或图像索引不能证明已控制采用写入。
 - **正式冻结**。role_first 读取 freeze_sha256，audio_cycle 的 freeze 固定的是本轮执行计划，两者均不能证明已写入正式台本版本。由台本负责人定位实际冻结原件和最后替换正式版本的入口，再接入 artifact.freeze。
-- **整集接受**。[episode_delivery.py](https://github.com/CF-FE/fanren-work/blob/69048b3/scripts/episode_delivery.py) 保存负责人依据，再调用 [workflow.py](https://github.com/CF-FE/fanren-work/blob/69048b3/workflows/episode-delivery/workflow.py) 的 decide。实际写点是 import_record 事务中的 save_run，直接调用 decide 可绕开外层原件核对。[episode_continuation.py](https://github.com/CF-FE/fanren-work/blob/69048b3/scripts/episode_continuation.py) 对 final.delivery 和 episode_delivery 读取最终状态。该旧流程使用原会话凭证，未随 e662ce16 部署，检查点校验工作流与入口摘要。总卡负责人先核是否仍在用，若沿用则按原版本只读核账，迁移在途状态并绑定真实 Multica 原卡和 Run 后，须在事务写点同时校验原件与 Guard。不能直接替换旧脚本、只改外层或将普通单元收件升级为整集验收。
+- **整集接受**。旧版 69048b3 的直接 decide 可以跳过外层原件校验。现行 [workflow.py](https://github.com/CF-FE/fanren-work/blob/b537fa0/workflows/episode-delivery/workflow.py) 对 episode_delivery 的 accept 在 import_record 持写锁后重核负责人原件与同版产物，调用 episode.accept。提交后保存 acceptance_execution，才回报写者返回。历史检查点 6e7efb7a 只读，旧版二进制或直接写库仍可能绕过。普通单元和 hold、revise 保留原业务流程。旧在途单由总卡负责人按原号核对，不能直接改版本摘要。未证实 Windows 上使用该入口。
 - **发布**。当前包没有可核实的平台上传调用。渠道持有人沿原卡明确最终账号、客户端、发布对象及回执位置。人工入口仍在控制范围外。历史角色样片的公开归档许可仅覆盖原范围，不能推及整集发布。
 
 退出旧路径时核对[桥接退役与只读验真](../../deployment/fanren-audio/role-scopes.md)。已移出的 20 个桥接脚本和改用只读验真的单集旧包，与下文 CLOU-99 两个旧直调脚本分开核收。禁用旧路径不等于已证明所有底层凭据均受控。
