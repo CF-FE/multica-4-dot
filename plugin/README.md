@@ -109,3 +109,15 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 [Multica Backend Cloud 1.0.14](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b23ac7b97cc819188e88dd5da6f1403，原 App、两份清单、主 Skill 和两个参考文件均读回匹配。Guard 六项仍只读。先从列表取当前 scope。
 
 [Decision Service Cloud 1.0.7](https://chatgpt.com/plugins/plugin_asdk_app_6b16293e08d88191b24263b37f922185) 发行 splugrel_6b23aa755f5c81918a97e2ef08ffa475，包内仅一份主 Skill。[API 契约](https://github.com/CF-FE/decision-service/blob/9b47c95/docs/api-contract.md)及[巡查手册](https://github.com/CF-FE/decision-service/blob/9b47c95/docs/v2/dot-worker.md)在仓库。受托审批只适用独立登记的机密连接。原 G8 连接权限仍为 approval_read、approval_attest。详情见[验收记录](../authorization/docs/acceptance.md)。
+
+### 2026-12-17 17:41 北京时间 · 长期治理原则
+
+[源提交 2819a17](https://github.com/CF-FE/multica-4-dot/commit/2819a17) 将[长期治理原则](../docs/service-responsibilities.md#长期治理原则)落实到协作、后端、Guard 和云端 Dot。按原号复用许可与承接，证据由经办人补，结果未知先对账，只有新增裁决才请示。未修改服务接口、权限、委托或巡查计划。
+
+| 发布面 | 验收结果 |
+| --- | --- |
+| 本地 | Guard 本地 Skill 链接指向仓库 1.0.8。四份主文件的名称和相对链接检查通过，两个 Guard Skill 契约测试通过 |
+| 自部署 cloud-work | 按原 ID 及基准修订更新。workspace-coordination 1.28.8 r77、multica-backend 0.16.15 r54、authorization-guard 1.0.8 r9。正文与仓库一致，15 个附件不变。逐个核对 19 个智能体，三项启用挂载分别为 16、9、3，前后一致 |
+| [Multica Backend Cloud 1.0.15](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) | 原私有插件发行 `splugrel_6b23ae4718e4819184a8f162ab9fae71`。读回两份清单、原 App 绑定、主 Skill 及两份参考共六个文件，与预期一致 |
+
+**Todo**　云端 Dot 下次新会话实读随包主文件及 `references/reconciliation.md`，核对“缺回程只补回程”、登记与实际交付的区别，再用原连接沿已有任务只读核验。安装发行号仍为 UNKNOWN。项目负责人在下一次自然 Run 核实原岗加载与原号接续，不为验收重复派工。
