@@ -13,6 +13,10 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 ## 职责
 
+在 get_authorization 中核 delegation，仅针对当前实例。none 表示该实例没有关联委托。recorded 须分别核主体、范围、修订、决定、状态与撤销影响。not_collected 表示未采集，UNKNOWN、不可见和服务故障分别报告。不能推断全项目无委托，读取不能代批或执行。
+
+跨岗位决策沿原 v2 登记的具体修订读取 linked_decision。它仅提供同项目、同对象且原生产者匹配的历史摘要。结果与反例须按 registration_revision 对应，禁止把旧版结果归到最新版。v1 原号仍按原生产者权限读取。
+
 先按获准项目、原卡及动作查 list_authorizations。分页核实匹配项，原样使用返回的 scope 调用 get_authorization，核对 logical_id、source_id 与修订。工具说明中的示例不能充当输入。不得拼接项目名或复用历史实例号。旧号拒绝时先核原件、余额和在途，不重新授权或换号重试。
 
 核 authority、source_id、source_revision 和 logical_id。sync_at 未知时保留 UNKNOWN，as_of 仅是查询时间。Guard 统一管理授权，P023 只认 Multica 原件。Decision Service 用于决策召回和沉淀经验证的结果、反例及条件，不签发。云端可沿原号核收短答，不持签发权。

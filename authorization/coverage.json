@@ -12,7 +12,7 @@
     "version": "292e51d",
     "verified_at": "2026-12-17T17:03:59+08:00",
     "evidence": "原负责人 Run 01a2833d-64d8-7ed3-ade0-b3002d08b636，A/B 核验通过，缺独立核源，余额 1",
-    "gap": "独立核源未齐，无真实登记样本。",
+    "gap": "原件证明修复件采用，未证登记用途、次数与独立核源。上限 1 不代表获准。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "project_policy": null,
     "policy_version": "292e51d"
@@ -30,9 +30,9 @@
     "gap": "无本动作绑定，手工路径未核。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
-    "version": "ce5c1d6e",
-    "evidence": "Mac 生产选择器校验通过"
+    "verified_at": "2026-12-17T18:23:37+08:00",
+    "version": "d7a67d20",
+    "evidence": "共享引擎已启用并复验，待回传数 0"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -61,12 +61,12 @@
     "host": "win-work",
     "entry": "role_cast.py · 领用",
     "state": "partial",
-    "gap": "旧 runtime 槽位脚本已归档。须在 Windows 原生 Run 核身份及许可，SSH 无任务身份。",
+    "gap": "预检拒绝缺原生 Run 的 SSH。历史模型直调仍待收口。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
     "verified_at": "2026-12-17T17:02:00+08:00",
     "version": "cdc29186",
-    "evidence": "Windows 包和桥接脚本已核"
+    "evidence": "旧 staging 及 releases 中 20 个脚本已校验归档，未借用 Mac 身份。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -112,12 +112,12 @@
     "host": "mac-work",
     "entry": "cover-cycle claim",
     "state": "partial",
-    "gap": "领用不包含生成、采用或发布。",
+    "gap": "仅真实排版可按原许可办理。受管路径拒绝生图派发和领用，不能拦截外部制图。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T17:02:00+08:00",
-    "version": "ce5c1d6e",
-    "evidence": "Mac 领用触发器已复核"
+    "verified_at": "2026-12-17T18:23:37+08:00",
+    "version": "d7a67d20",
+    "evidence": "SQLite 触发器 d8eacdd7 两次核验一致，空槽账"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
