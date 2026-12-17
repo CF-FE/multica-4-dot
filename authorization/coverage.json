@@ -12,7 +12,7 @@
     "version": "292e51d",
     "verified_at": "2026-12-17T17:03:59+08:00",
     "evidence": "原负责人 Run 01a2833d-64d8-7ed3-ade0-b3002d08b636，A/B 核验通过，缺独立核源，余额 1",
-    "gap": "原 DSH 和质量队长均未能直接听辨。独立异议处置、随后采用、用途和次数仍缺证。",
+    "gap": "原 DSH、质量队长和 OMP 均确认直接听辨 0 秒。独立异议处置、随后采用、用途和次数仍缺证。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "project_policy": null,
     "policy_version": "292e51d"

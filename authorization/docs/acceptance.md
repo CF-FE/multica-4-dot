@@ -140,6 +140,14 @@ Vultr MCP 0.1.0-guard-292e51dab622 的本机和公网挑战、发现和 PKCE 检
 
 [负责人核收](#clou-121-负责人核收)对应 Run 01a28383-2444-78e2-a735-02f26fd108dc 已完成。138004c 部署后原连接核项目、原卡和 Run，CLOU-121 仍为 in_progress。实际核收未证明代表轮登记许可。主库无委托、无票、无登记，配置余 1。[委托查询](delegation.md#原连接读回)返回 none，错项目拒绝。[P028 历史引用](decision-service.md#p028-跨岗位历史引用)已由普通云端读到，保留 v1 原调用域。[入口复验](fanren-chain.md#18-时段受控入口复验)仍有真实旁路。
 
+## 18:41 Windows 身份和 18:49 审听资格复核
+
+[Windows 运维原生回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-172#comment-01a28397-de36-7b44-80c3-38833668baa3)与 Run 01a28397-5b70-7476-93c8-e215e2bad39e 工具原始 JSON 相符，退出 0，项目、任务、主体和原生 Run 匹配。CLOU-172 已完成。[EasyTier](operations.md#win-work-原生身份通路)仅增指定两端 TCP 18443 及回包。运维身份验证不证明生产录音岗权限。平台 Guard r12、Qwen r55 已读回，19 个智能体原挂载未变，云端插件和巡查未改。
+
+[负责人复用同版 A/B](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2838f-d5b2-7a20-a571-1748ccae2b37) 后，[原 DSH](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28391-482a-7541-9c3f-0aeb9cbd3f2d)、[质量队长](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839a-a36f-7da7-9fbc-df43121dd516)和 [OMP](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839e-2819-7e9f-99d2-516ea28276fd) 均明确直接听辨 0 秒。队长已恢复隔离目录工具和原卡回程。[Mike 已核内部候选](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839d-0e67-75eb-b729-c558f4abd6a0)。10 个运行时未找到已验证的直接输入方式，另一 DSH 也无正例。曾取 WAV、模型听核、转写及 PCM 不证明直接听辨。
+
+[负责人最终核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2839f-303d-747a-9e70-f10f6560623b)确认实读、漏重、尾音、淡化、语气、声线、接话及异议仍待处置。只在具名独审具备合法直接音频入口、原件读权且未参与制作或采用后恢复。换岗先核绑定，后续采用须引用已完成独听。原经办仍缺登记用途及次数的权威依据。P025、P027、P030、P032 及 9517ceed 停领。已采用样板和内部装配不变，不重复问听感。
+
 ## Todo
 
 - 沿用 1.0.16 及原轮次回执，仅补验 Multica 1.0.17 和 Decision Service 1.0.8 的新会话增量。个人登录新版看板待自然复验。G8 不代用个人登录态。
