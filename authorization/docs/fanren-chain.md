@@ -52,3 +52,9 @@ ec91e6c 之后，资格登记只通过原生任务发现当前 grant 实例。P0
 | Win 语速 | 退役 runtime 下旧槽位写者和 8 个回退目录中的 17 个 Python 文件，归档 retired-slots-292e51d.zip，文件摘要复核一致。bridge 的现行槽位与监督器保留 | 原生任务内运行 [check_win_identity.py](../../deployment/fanren-audio/check_win_identity.py)。无身份的 SSH 预检拒绝，不能转用 Mac 令牌。真实 Win 原生 Run 正例 Todo |
 | 语音与封面生成 | 角色和桥接有局部拦截，clou99-0904 历史脚本仍可直调模型。独立制图工具没有统一资源闸门 | 由宿主维护人和项目负责人确认模型服务身份、共享路径及运行依赖，未证明无法直调 |
 | 正式验收及外发 | 旧 Herdr owner_acceptance 的 run_workflow 是历史状态写入。未识别现行最终验收、人工上传和第三方渠道写者 | 按岗位确认真实终端和控制权，保持未知，禁止从制品存在推断已发布 |
+
+## 18 时段受控入口复验
+
+- mac-work。生产选择器从 ce5c1d6e 到 d7a67d20。受管封面派发、领用和 SQLite 均拦截未接入的 imagegen，真实 layout 仍核原许可，既有领用沿原号交件。升级前无在途槽位、无待回传，SQLite 备份 slots.before-guard-20261217T102337280568Z，触发器 d8eacdd7 两次复验一致。回退先停新，保留拒绝旧写者的触发器，不恢复旧表覆盖后续记录。
+- win-work。20 个旧 staging 和 releases 脚本退役，见[宿主检查](../../deployment/fanren-audio/role-scopes.md)。D:/fanren-workspace/audio-speed-bridge/check_win_identity.py 摘要前缀 65e7139a。SSH 实测 missing_native_run、execution_permitted=false。原负责人当前运行时在 Mac，Win 原生 Run 正例仍缺。未换人或转发令牌。
+- 受管入口隔离测试通过生产周期 45、音频 88、封面 28、登记器 19 和 8 项。丢响应按原号恢复三次。腾讯读回 12 项，部分接入 9、未接入 1、未知 2。独立制图仍能绕过领用路径。历史单集两个直调模型脚本有 13 处摘要依赖。主机维护人应先迁移验真依赖，业务负责人和渠道持有人需确认正式采用、整集验收与人工上传的实际写者。

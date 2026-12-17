@@ -157,3 +157,11 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 | 巡查配置 | PASS。新会话不可见计划，云端原会话按两条原 ID 读回，均启用且正文一致，无固定版本。未改配置、触发业务或新增派工 |
 
 **休息轮 PASS**　[首轮自然验收](../docs/g8-project-patrol-prompt.md#休息巡查首轮自然验收)三路读至末页，无重复派工、唤醒或签收。**Todo**　[工作轮与跨班补验](../docs/g8-project-patrol-prompt.md#todo--更新后补验)及真实执行回执仍沿原号核查。
+
+#### 1.0.17 与 Decision Service 1.0.8 增量
+
+沿用 9d72a60 记录的 1.0.16 新会话验收。换版前重新读到 1.0.16 的 release ID 为 splugrel_6b23b4679d8481919a0912d11bbec6fc，与此前记录不同，三个随包文件仍与 41e3985 逐字一致。按实际原 App 当前发行定向更新，未改巡查。
+
+- [Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 1.0.17，splugrel_6b23b892dc1c8191b8c04e5a53c574d9。新增受限委托查询及历史修订对账指引。
+- [Decision Service Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b16293e08d88191b24263b37f922185) 1.0.8，splugrel_6b23b8af421081918994d596fcd9aad7。普通连接沿 v2 登记读脱敏历史摘要。两款清单、App 和随包文件均已读回核对。Decision Service 本地插件 0.1.13。
+- Multica 原 ID 更新 Guard r11、后端 r56、决策 r15、Qwen r54、说书 r25。读回原附件及增量，19 个智能体挂载不变。Todo 仅在新会话核新增内容实际加载和安装号。巡查沿已有轮次单独验收。

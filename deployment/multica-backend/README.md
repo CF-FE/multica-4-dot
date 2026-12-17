@@ -401,3 +401,9 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 Vultr 从 `0.1.0-guard-fed653960bab` 切到 `0.1.0-guard-41e398570a47`。独立环境依赖检查通过，停写备份 `/var/backups/multica-backend.05xLr4sc`。切换前后动作 185 条、空结果 0，派发 accepted 1、confirmed 3，未重派。恢复 timer 原未启用。服务 active，内外网 401 挑战、资源与签发方发现、PKCE S256 通过。
 
 原云端连接读回腾讯实例、协调员、CLOU-121、Run `01a2833d-64d8-7ed3-ade0-b3002d08b636`。按代表轮登记筛选得唯一匹配项，已到末页，沿原 scope 查询详情一致，余 1，授权状态 UNKNOWN。公子刷新 App 后，独立 Codex 目录查到该连接 55 项工具，详情描述已指向列表，无固定实例示例。未试写、未放行。
+
+### 委托状态读取与回退
+
+2026-12-17 部署 138004c。腾讯先备份 code/read_api.py 至 /var/backups/guard-read.fhlvMpWj，应用 authorization/delegation_read.sql，更新读取代码后只重启 Guard。Vultr 从 0.1.0-guard-41e398570a47 切换到 0.1.0-guard-138004c22a40。备份 /var/backups/multica-backend.21rSq4OQ。174 项测试和本机、公网认证发现通过。没有增加工具或修改入参。
+
+沿原连接查询 CLOU-121 获得 delegation.state=none，错项目 scope_unavailable。必要时先回退 MCP 指针，核原服务与认证，再恢复腾讯只读模块。旧版无 delegation 时记未采集，不清空授权事实、票据或执行记录。契约见[委托读取](../../authorization/docs/delegation.md#原连接读回)。

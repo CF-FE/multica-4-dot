@@ -24,3 +24,17 @@
 先将父项 paused 或 revoked 并使 revision 递增，再回收连接凭据。离岗时同步停用 delegate_identity，不能仅删除令牌。已撤销的父项不得复活，旧修订的未执行请求和短票拒绝使用。需缩权时暂停、核在途和已用量，保留同一父项，子项只能收窄。改变父项条款须经单独核准、冻结与迁移，不自动重置次数。
 
 首次安装随 provision.sh 部署。已完成通用实例切换的旧库只执行一次 install-delegation.sh。升级复验 test_delegation.sh 与 check-effects.sh，使用隔离 PG_IMAGE。核 bind 对票据触发器身份和启用状态的检查以及看板按当前查看人过滤。回退先停受影响写入，保留账本和审计，不能退回没有委托强制检查的写者。
+
+## 原连接读回
+
+在获准原卡调用 list_authorizations，唯一匹配后用其 scope 查询 get_authorization。返回的 delegation 只回答该执行授权实例关联的受托审批。沿用原连接的项目、卡片、查看人、通道 ACL 和主库可见性检查，不增加审批能力。未关联到该实例的父委托不在查询内，不能用该结果推断其他项目。
+
+| state 或结果 | 经办处理 |
+| --- | --- |
+| recorded | 核 principal、delegate、approver、scope_kind、request_id、revision 与 request_revision。区分决定和当前父项状态。stop_and_reconcile 停新并核在途，writer_recheck_required 仍须执行端重验 |
+| none | 该实例无关联请求及委托绑定 |
+| not_collected | 本次上游没有提供委托字段 |
+| UNKNOWN | 关联不完整或无法核证，暂停依赖此许可的步骤 |
+| scope_unavailable、超时或不可用 | 分别核可见性和服务状态，不能解释为没有委托 |
+
+不返回委托理由正文、原始凭据、关联项目总数或共用剩余次数。升级后执行隔离 test_delegation.sh，覆盖旧通道不可读、撤权、撤销、空结果与共用次数隔离。仅开通读取不能激活受托审批。
