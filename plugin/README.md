@@ -156,4 +156,4 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 | 真实任务判断 | PASS。[CLOU-121 负责人已核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28314-408f-74e6-ae15-9d68ff246009)，保留 B 版采用，四槽停领。[CLOU-169](http://10.207.56.3:3000/cloud-work/issues/CLOU-169) 有负责人，等待自然样本，无 Run 不另建任务。[CLOU-170](../docs/native-wakeup-cloud.md#clou-170-跨班收口) 原规则 4/4，仅末次回程，未重建 |
 | 巡查配置 | PASS。新会话不可见计划，云端原会话按两条原 ID 读回，均启用且正文一致，无固定版本。未改配置、触发业务或新增派工 |
 
-**Todo**　[工作与休息两班自然补验](../docs/g8-project-patrol-prompt.md#todo--更新后补验)和真实执行回执分别沿原号核查。CLOU-170 为历史样本，不能替代更新后的自然轮次。
+**休息轮 PASS**　[首轮自然验收](../docs/g8-project-patrol-prompt.md#休息巡查首轮自然验收)三路读至末页，无重复派工、唤醒或签收。**Todo**　[工作轮与跨班补验](../docs/g8-project-patrol-prompt.md#todo--更新后补验)及真实执行回执仍沿原号核查。
