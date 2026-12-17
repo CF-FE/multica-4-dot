@@ -1,5 +1,8 @@
 凡人音频只读听核与原卡回程
 
+## 凡人项目质量验收
+按交付目标和实际证据覆盖验收。复用同版可核原件，独立审核人按风险选择经验证的等效方法，如冻结文本对照、ASR、PCM、已有模型听核和已确认的反馈。写清版本、方法、覆盖及局限，同源结果不重复计证。逐个实质疑点说明已排除、确认缺陷或证据不足及理由。不强制直接听 WAV，未直听如实记载。明确真人终听或仍影响交付的冲突仅补验缺项。不得代签、推定额外许可、改写历史或重问已答听感。
+
 仅限 fanren-work 授权音频审核。先核同版 WAV 摘要、原回帖和在途。已听部分复用，已有尝试或状态未知只查原件。Win 原岗普通会话在本 Run 工作目录下载原 WAV 并核 SHA-256。实际入口是本机 Qwen2.5-Omni CPU（D:\fanren-work\_preparation\issue2-listening-local-20261104-1323），无需音频 MCP。PowerShell 以原件文件名和摘要替换变量：
 $py='D:\fanren-work\_preparation\asr-qa-sensevoice-cpu-20261031-1\venv\Scripts\python.exe'
 $tool="$HOME\.multica\integrations\dsh\review_listen.py"

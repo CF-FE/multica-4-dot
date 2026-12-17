@@ -1,38 +1,33 @@
-# Win DSH 原卡审核使用独立工作区
+# Windows DSH 独立工作区
 
-当项目在 Win 以 `local_directory/in_place` 运行，生产目录归管理员组所有时，DSH 的 `workspace-write` 预检可能在第一个文件工具调用前退出。Windows 适配器会核目录 owner 和 `WRITE_OWNER`，并为受限工具进程配置该工作区。给生产根补这些权限会把 ACL 影响带到生产目录。核对原 Run 的 DSH 工具结果和 Daemon 的 `workdir` 日志后，可给具体审核回程使用独立目录。
+## 现行工作方式
 
-## 部署
+宿主只按 Multica 原生在途身份、委派和项目执行方式选目录，无项目、岗位、卡号、路径或评论措辞配置。启动器不读取 review-workspace.json。普通生产与工程沿原生目录执行。以下条件全部满足时才分离工作区。
 
-在 Win 宿主管理入口保留现行 DSH 启动器的备份和摘要。使用已部署的 Node，在现行启动器旁放置 `review-workspace.cjs`。在宿主用户的私有区域准备一层审核目录，由实际启动 DSH 的普通 Windows 身份所有，并让该身份满足 DSH 的目录准备权限。审核目录不放生产配置，业务附件由审核岗使用原 Run 的凭据从原卡读取。
+1. Agent 最近 50 项与原 Issue 在途列表都唯一命中当前 running Run，工作区、任务、岗位、运行时、实际 cwd、触发评论与委派源一致。须为 precise 的 comment delegation，evidence.ref_id 与原触发相同。人工 fresh 重跑须在最近任务中精确核回原委派、同一岗位、运行时及触发。启动时 work_dir 可尚未上报，已有值必须匹配。
+2. Issue 在 in_review，受托岗位与主责不同，项目未归档。原生委派来源与未删除、未编辑的触发记录一致，不解析正文。主责、委派人均无需是项目负责人。普通 in_progress 委派没有隔离意图证明，保留原目录。需要在进行中卡片隔离审核时，由委派 Run 在原生定向评论首行写紧凑 JSON `{"mode":"isolated_review","issue":"卡UUID","agent":"受托岗位UUID","source":"本次委派Run UUID"}`，按此键序代入实际 ID。只选目录，不授予权限。审核中卡片的非主责原生委派无需声明。
+3. runtime list 的当前 daemon 对应 project resource list 唯一 local_directory，execution_mode 为 in_place，目录等于实际 cwd。原生 worktree 保留。原生读回缺失、身份不符或资源不明均不切换。需原地写的工作应由实际执行者作为原生 assignee 承接或走原地工程路径，不能从自由文本判断非主责受托人的写入需求。
 
-脚本从同目录的 `review-workspace.json` 读取路由。原单条 JSON 对象继续有效，也可用 `{"routes":[...]}` 保留旧路由并加入项目路由。保留原启动器内配置的 profile、钩子和模型。仅在匹配的工作区、Agent 和 `--profile multica --stdio` 启动时分支，通过已部署 Node 调用脚本，参数为原固定 DSH `.cmd` 路径。其他模式沿原启动器办理。
+从运行账号的 LOCALAPPDATA 派生 MulticaReview 私有根，按工作区、项目、Issue、岗位和 Run 五项标识的 JSON 数组计算 SHA-256 子目录。只重写该任务的 execute.cwd，移除旧会话复用，限制子进程 TEMP、TMP、TMPDIR 到与工作根同级的 <摘要>-tmp，避免 DSH 拒绝嵌套的临时根。实际路径重定向、与生产目录重叠或创建受限时拒绝启动。退出仅清理仍在原位置的空 tmp，非空证据保留。重启重新核在途，同号复用，不同 Run 隔离。原生守护进程的项目锁、账号 ACL、岗位和模型均不改变。目录选择不认证听辨能力，也不授予生产权限。
 
-- **保留现有指定回程。** 原配置包含 `workspace_id`、`agent_id`、`issue_id`、`trigger_comment_id`、`from`、`review_root` 和 `to`。精确匹配的旧路由优先。
-- **凡人音频项目。** 增加一条 `kind: "fanren_audio_review"` 路由，配置 `workspace_id`、`project_id`、具名审核岗 `agent_id`、工作区目录 `from` 和专用审核父目录 `review_root`。首次发布创建用户自有的审核父目录，后续按原 Issue UUID 和登记 UUID 派生各版子目录。连续同版复核使用同一目录，新登记自动隔离。宿主只在项目、审核岗或目录变更时调整这一绑定。
+## 部署与验收
 
-音频路由使用本 Run 注入的身份走原生 CLI。先从该审核岗的 Run 记录找到同一个在途任务，再读原 Issue、所属项目和原触发线程。项目现任负责人须从原执行 Run 发出具名审核请求。该触发与不可变的同版执行回执须在同一源 Run，沿同一线程连到原采用、原准备和该执行的 WAV 摘要。事前准备须指定本岗独审。缺失、冲突、越权或非音频任务沿原启动目录处理。复核端仍须实际下载 WAV 和校验摘要。目录不能指向生产目录或跳出审核根，路由不会调度生产、出具执行票或授予访问权。
-
-以下是现行启动器中 `call` 段的接入形式。用已核实标识和宿主路径替换括号内值，原启动器前面的钩子环境配置也保留。
+在宿主空闲时核原启动器、脚本及历史配置摘要并备份，归档旧 JSON。运行 `node --test deployment/dsh-ops/review-workspace.test.cjs`。将脚本放在当前启动器旁，保留原 profile 与钩子配置，仅以固定参数分流，替换下列宿主路径。
 
 ```bat
-if /I "%MULTICA_WORKSPACE_ID%"=="<工作区UUID>" if /I "%MULTICA_AGENT_ID%"=="<审核岗位UUID>" if /I "%~1 %~2 %~3"=="--profile multica --stdio" goto isolated_review
+if /I "%~1 %~2 %~3"=="--profile multica --stdio" if "%~4"=="" goto review_workspace
 call "<原DSH.cmd绝对路径>" %*
 exit /b %errorlevel%
-:isolated_review
+:review_workspace
 "<已安装Node.exe绝对路径>" "%~dp0review-workspace.cjs" "<原DSH.cmd绝对路径>"
 exit /b %errorlevel%
 ```
 
-路由只调整新审核会话的工作目录，保留模型和任务身份。原生 Run 查询失败或不匹配时沿原目录启动。Multica 的运行记录仍可能显示它向宿主选择的项目目录，可从该 Run 的真实工具调用确认实际审核目录。宿主路由配置留在原部署处。
+隔离覆盖跨项目、岗位、并发身份、重建上下文、错误证据、worktree、重定向和清理。生产另核原生委派及实际工具 cwd、临时目录清理、写者原地操作、原件读取和回件。受限 Python 临时文件另核 [tempfile 适配](python/README.md)。回退前核对空闲及备份后变更，恢复原生直启并保留既有证据，避免重开旧特殊路由。
 
-原审核未开始或确定没有写入回执时，可以沿同一触发和同一审核员复跑。先核在途、已有回件和待执行队列，避免重复复核。项目路由按原登记选择目录，复跑无需调整配置。旧精确路由仍按既有触发和目录办理。
+## 历史记录
 
-## 核收与回退
-
-用原审核 Agent 的原触发评论启动一次 fresh Run。核实际工具传参仍为 `workspace-write`，从原卡读实际附件并计算 SHA-256，按原标准留下具名结论及覆盖范围。独立核对原 Run、原产物和回评。验证同项目连续三版、旧路由、错项目、错身份、错原件及目录边界的测试用 `node --test deployment/dsh-ops/review-workspace.test.cjs`。宿主端比对改前改后的生产根 ACL。
-
-确需停用时，先核原审核 Run 已结束，再用改前备份复原路由脚本和原 JSON 并核摘要。启动器若未改动，保持原样。审核目录与已发回执仍由原任务核收。
+以下仅保留旧验收证据和专用工具说明。原有单卡、负责人和音频专属路由已退役，不作为现行工作区部署依据。
 
 ## 凡人独立审核运行环境与断流恢复（2026-12-11）
 

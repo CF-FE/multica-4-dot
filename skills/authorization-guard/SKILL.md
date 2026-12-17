@@ -2,10 +2,12 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.11"
+  version: "1.0.12"
 ---
 
 # Authorization Guard
+
+Guard 六项查询若返回 ok=false、read_status=unavailable，结果为 UNKNOWN。核 diagnostic.code、stage、trace_id 与 retryable，记录追踪号，禁止当作空列表或有效许可。invalid_arguments 核参数，scope_unavailable 核原生范围，不换身份。仅瞬时故障在确需时沿原参有限重读。
 
 Win 身份验收以实际原生 Run 的任务、项目、Issue 和主体匹配为准。独立诊断包只验身份，不能证明生产桥、岗位许可或听审能力。P023 的原审核岗绑定须与同版直接听辨回件相符，换人先核资格和绑定，不代签。
 
@@ -39,7 +41,7 @@ CLOU-121 的授权依据是 Multica 原生决定。Decision Service 仅按原评
 
 ## P023 执行者
 
-限原卡当前获准负责人在有效 Run 使用 mac-work 受管入口。核实际部署与原卡归属。独听、采用及异议核查按 qwen-tts-skill 查原件，执行者不能自行消除异议，须独立复核。
+限原卡当前获准负责人在有效 Run 使用 mac-work 受管入口。核实际部署与原卡归属。综合质量独审、采用及异议处置按 qwen-tts-skill 查原件，直接听辨可补强。purpose_or_limit_unverified 表示登记用途或次数未证实，执行者不能自行消除异议，须独立复核。
 
 ```bash
 guard="$HOME/.config/authorization-guard/qualify.py"

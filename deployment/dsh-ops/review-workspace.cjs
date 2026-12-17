@@ -3,163 +3,98 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
-const { isDeepStrictEqual } = require("node:util");
+const { createHash } = require("node:crypto");
 
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const digest = /^[0-9a-f]{64}$/i;
-const audioMarker = "FANREN-ADR005\n";
-const audioRouteKind = "fanren_audio_review";
-const normalized = (directory) => path.win32.normalize(directory).replace(/[\\]+$/, "").toLowerCase();
-const under = (directory, parent) => normalized(directory).startsWith(normalized(parent) + "\\");
-
-function candidateRoute(route, env, cwd) {
-  return route && route.workspace_id === env.MULTICA_WORKSPACE_ID &&
-    route.agent_id === env.MULTICA_AGENT_ID && uuid.test(env.MULTICA_TASK_ID || "") &&
-    typeof route.from === "string" && normalized(cwd) === normalized(route.from);
-}
-
-function resolveRoute(route, env, activeRuns, cwd, realpath) {
-  if (!candidateRoute(route, env, cwd) || !Array.isArray(activeRuns)) return null;
-  const run = activeRuns.find((item) => item.id === env.MULTICA_TASK_ID);
-  if (!run || run.workspace_id !== route.workspace_id || run.issue_id !== route.issue_id ||
-      run.status !== "running" || run.agent_id !== route.agent_id ||
-      run.trigger_comment_id !== route.trigger_comment_id) {
-    return null;
-  }
-  if (!path.win32.isAbsolute(route.from) || !path.win32.isAbsolute(route.to) ||
-      !path.win32.isAbsolute(route.review_root) ||
-      normalized(realpath(route.to)) !== normalized(route.to) ||
-      !under(route.to, route.review_root) || under(route.to, route.from) ||
-      normalized(route.to) === normalized(route.from)) {
-    throw new Error("Host review workspace is outside its registered scope");
-  }
-  return route.to;
-}
-
-function activeRun(rows, route, env) {
+const uuid = value => typeof value === "string" &&
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+const normalized = directory => path.win32.normalize(directory).replace(/[\\]+$/, "").toLowerCase();
+const same = (a,b) => typeof a === "string" && typeof b === "string" && normalized(a) === normalized(b);
+function one(rows, id) {
   if (!Array.isArray(rows)) return null;
-  const matches = rows.filter((row) => row?.id === env.MULTICA_TASK_ID);
-  const run = matches.length === 1 ? matches[0] : null;
-  return run && run.workspace_id === route.workspace_id && run.agent_id === route.agent_id &&
-    run.status === "running" && uuid.test(run.issue_id || "") &&
-    uuid.test(run.trigger_comment_id || "") ? run : null;
+  const found = rows.filter(row => row?.id === id);
+  return found.length === 1 ? found[0] : null;
 }
 
-function nativeReceipt(row, author) {
-  return row?.author_type === "agent" && row.author_id === author && row.revision === 1 &&
-    !row.deleted_at && typeof row.content === "string" && uuid.test(row.source_task_id || "") &&
-    Number.isFinite(Date.parse(row.created_at)) && (!row.updated_at || row.updated_at === row.created_at);
+// A mention or an available attachment alone does not establish a delegation.
+function delegated(row, agent, ws, cwd, recent) {
+  const retry = row?.attribution;
+  if (retry?.source === "direct_human" && retry.precise === true && !retry.delegated_from_task_id && uuid(retry.rerun_of_task_id)) {
+    const prior = one(recent, retry.rerun_of_task_id);
+    if (!prior || prior.attribution?.source !== "delegation" ||
+        !["completed","failed"].includes(prior.status) || retry.evidence?.kind !== "issue_assignment" ||
+        retry.evidence.ref_id !== row.issue_id ||
+        ["workspace_id","issue_id","agent_id","trigger_comment_id","runtime_id","kind"].some(k => prior[k] !== row[k])) return false;
+    row = {...row, attribution:prior.attribution};
+  }
+  const a = row?.attribution;
+  return row?.workspace_id === ws && row.agent_id === agent && row.status === "running" &&
+    row.kind === "comment" && uuid(row.issue_id) && uuid(row.runtime_id) &&
+    (row.work_dir == null || row.work_dir === "" || same(row.work_dir, cwd)) && uuid(row.trigger_comment_id) && a?.source === "delegation" &&
+    a.precise === true && uuid(a.delegated_from_task_id) && a.delegated_from_task_id !== row.id &&
+    a.evidence?.kind === "comment" && a.evidence.ref_id === row.trigger_comment_id;
 }
 
-function audioFields(row) {
-  const body = row.content.replace(/^\/note\s*\n/, "").trim();
-  const at = body.startsWith(audioMarker) ? 0 : body.lastIndexOf("\n" + audioMarker) + 1;
-  if (!body.startsWith(audioMarker, at)) return null;
-  try {
-    return JSON.parse(body.slice(at + audioMarker.length));
-  } catch (_) {
-    return null;
+function selectWorkspace(env, cwd, read, dirs, overrides = {}) {
+  const { MULTICA_TASK_ID: task, MULTICA_WORKSPACE_ID: ws, MULTICA_AGENT_ID: agent } = env;
+  if (![task,ws,agent].every(uuid) || !path.win32.isAbsolute(cwd)) return null;
+  const recent = read("agent","tasks",agent,"--limit","50");
+  const hint = one(recent, task);
+  if (!delegated(hint,agent,ws,cwd,recent)) return null;
+  const run = one(read("issue","runs",hint.issue_id,"--active"),task);
+  if (!delegated(run,agent,ws,cwd,recent) || run.issue_id !== hint.issue_id ||
+      run.runtime_id !== hint.runtime_id || run.trigger_comment_id !== hint.trigger_comment_id ||
+      run.attribution.rerun_of_task_id !== hint.attribution.rerun_of_task_id ||
+      run.attribution.delegated_from_task_id !== hint.attribution.delegated_from_task_id) return null;
+  const issue = read("issue","get",run.issue_id);
+  if (issue?.id !== run.issue_id || issue.workspace_id !== ws || !uuid(issue.project_id) ||
+      !["in_review","in_progress"].includes(issue.status) ||
+      issue.assignee_type !== "agent" || !uuid(issue.assignee_id) || issue.assignee_id === agent) return null;
+  const project = read("project","get",issue.project_id);
+  if (project?.id !== issue.project_id || project.workspace_id !== ws || project.archived_at) return null;
+  const runtime = one(read("runtime","list"),run.runtime_id);
+  if (runtime?.workspace_id !== ws || !uuid(runtime.daemon_id)) return null;
+  const resources = read("project","resource","list",project.id);
+  if (!Array.isArray(resources)) return null;
+  const local = resources.filter(r => r?.resource_type === "local_directory" &&
+    r.workspace_id === ws && r.project_id === project.id && r.resource_ref?.daemon_id === runtime.daemon_id);
+  if (local.length !== 1 || local[0].resource_ref.execution_mode !== "in_place" ||
+      !same(local[0].resource_ref.local_path,cwd)) return null;
+  const trigger = one(read("issue","comment","list",issue.id,"--thread",run.trigger_comment_id,"--full"),
+    run.trigger_comment_id);
+  if (trigger?.issue_id !== issue.id || (trigger.workspace_id != null && trigger.workspace_id !== ws) ||
+      trigger.author_type !== "agent" || !uuid(trigger.author_id) || trigger.author_id === agent ||
+      trigger.source_task_id !== (run.attribution.delegated_from_task_id ?? one(recent,run.attribution.rerun_of_task_id)?.attribution.delegated_from_task_id) || trigger.revision !== 1 ||
+      trigger.deleted_at) return null;
+  if (issue.status === "in_progress") {
+    // A canonical, scoped mode selector. Never infer permission from prose.
+    const header = JSON.stringify({mode:"isolated_review",issue:issue.id,agent,source:trigger.source_task_id});
+    if (trigger.content_truncated || trigger.content?.split(/\r?\n/,1)[0] !== header) return null;
   }
-}
-
-function wavAttachment(row, issue) {
-  return Array.isArray(row.attachments) && row.attachments.some((item) =>
-    uuid.test(item?.id || "") && item.comment_id === row.id && item.issue_id === issue.id &&
-    item.workspace_id === issue.workspace_id && item.uploader_type === "agent" &&
-    item.uploader_id === row.author_id && /\.wav$/i.test(item.filename || "") &&
-    /^audio\/(wav|wave|x-wav|vnd\.wave)$/i.test(item.content_type || ""));
-}
-
-function audioExecution(route, run, issue, project, comments) {
-  if (issue?.id !== run.issue_id || issue.workspace_id !== route.workspace_id ||
-      issue.project_id !== route.project_id || project?.id !== route.project_id ||
-      project.workspace_id !== route.workspace_id || project.archived_at || project.lead_type !== "agent" ||
-      !uuid.test(project.lead_id || "") || project.lead_id === route.agent_id || !Array.isArray(comments)) {
-    return null;
+  const base = env.LOCALAPPDATA;
+  if (!base || !path.win32.isAbsolute(base) || !same(dirs.realpath(base),base) ||
+      !same(dirs.realpath(cwd),cwd)) throw Error("Invalid review source");
+  const root = path.win32.join(base,"MulticaReview");
+  if (same(root,cwd) || normalized(root).startsWith(normalized(cwd)+"\\") ||
+      normalized(cwd).startsWith(normalized(root)+"\\")) throw Error("Overlapping review scope");
+  const key = createHash("sha256").update(JSON.stringify([ws,project.id,issue.id,agent,task])).digest("hex");
+  const to = path.win32.join(root,key), tmp = path.win32.join(root,key+"-tmp");
+  for (const dir of [root,to,tmp]) {
+    dirs.create(dir);
+    if (!dirs.isDirectory(dir) || !same(dirs.realpath(dir),dir)) throw Error("Redirected review scope");
   }
-  const byId = new Map();
-  for (const row of comments) {
-    if (!uuid.test(row?.id || "") || row.issue_id !== issue.id || byId.has(row.id)) return null;
-    byId.set(row.id, row);
-  }
-  const trigger = byId.get(run.trigger_comment_id);
-  if (!nativeReceipt(trigger, project.lead_id) || !trigger.content.includes(`(mention://agent/${route.agent_id})`)) {
-    return null;
-  }
-  const receipts = comments
-    .filter((row) => nativeReceipt(row, project.lead_id))
-    .map((row) => ({ row, fields: audioFields(row) }))
-    .filter(({ fields }) => fields && typeof fields === "object");
-  const matching = receipts.filter(({ row, fields }) =>
-    fields.kind === "execution" && row.source_task_id === trigger.source_task_id &&
-    (row.id === trigger.id || row.parent_id === trigger.parent_id || row.id === trigger.parent_id) &&
-    Date.parse(row.created_at) <= Date.parse(trigger.created_at) &&
-    uuid.test(fields.registration_id || "") && Number.isInteger(fields.registration_revision) &&
-    fields.registration_revision > 0 && typeof fields.unit_id === "string" && fields.unit_id.length &&
-    typeof fields.artifact_version === "string" && fields.artifact_version.length &&
-    fields.audio_scope && typeof fields.audio_scope.line_text === "string" &&
-    fields.unit_id === `${fields.audio_scope.episode_id}:${fields.audio_scope.segment_id}` &&
-    digest.test(fields.speed_artifact_sha256 || "") &&
-    Array.isArray(fields.evidence_refs) && fields.evidence_refs.includes(`sha256:${fields.speed_artifact_sha256}`) &&
-    (wavAttachment(row, issue) || (wavAttachment(trigger, issue) &&
-      trigger.content.includes(fields.speed_artifact_sha256))));
-  if (matching.length !== 1) return null;
-  const [{ row, fields }] = matching;
-  const adoptionRow = byId.get(fields.adoption_comment_id);
-  const adoption = nativeReceipt(adoptionRow, project.lead_id) && audioFields(adoptionRow);
-  if (adoption?.kind !== "adoption" || adoption.candidate_id !== "retake-segment" ||
-      adoption.registration_id !== fields.registration_id ||
-      adoption.registration_revision !== fields.registration_revision ||
-      adoption.unit_id !== fields.unit_id || adoption.artifact_version !== fields.artifact_version ||
-      Date.parse(adoptionRow.created_at) > Date.parse(row.created_at)) return null;
-  const preparations = receipts.filter(({ row: preparedAt, fields: prepare }) =>
-    prepare.kind === "prepare" && prepare.execution_started === false &&
-    prepare.producer_id === project.lead_id && prepare.reviewer_id === route.agent_id &&
-    prepare.unit_id === fields.unit_id && prepare.artifact_version === fields.artifact_version &&
-    isDeepStrictEqual(prepare.audio_scope, fields.audio_scope) &&
-    Date.parse(preparedAt.created_at) <= Date.parse(adoptionRow.created_at));
-  return preparations.length === 1 ? fields.registration_id : null;
-}
-
-function resolveAudioRoute(route, env, cwd, readNative, directories) {
-  if (!candidateRoute(route, env, cwd) || !uuid.test(route.project_id || "")) return null;
-  // A review Run has a task ID but no injected Issue ID. Resolve that hint
-  // from its own Agent and read the exact running task back on the Issue.
-  const hint = activeRun(readNative("agent", "tasks", route.agent_id, "--limit", "50"), route, env);
-  if (!hint) return null;
-  const run = activeRun(readNative("issue", "runs", hint.issue_id, "--active"), route, env);
-  if (!run || run.issue_id !== hint.issue_id || run.trigger_comment_id !== hint.trigger_comment_id) return null;
-  const issue = readNative("issue", "get", run.issue_id);
-  if (issue?.id !== run.issue_id || issue.workspace_id !== route.workspace_id ||
-      issue.project_id !== route.project_id) return null;
-  const project = readNative("project", "get", route.project_id);
-  const comments = readNative("issue", "comment", "list", run.issue_id, "--thread", run.trigger_comment_id, "--full");
-  const registration = audioExecution(route, run, issue, project, comments);
-  if (!registration) return null;
-  const root = route.review_root;
-  if (typeof root !== "string" || !path.win32.isAbsolute(root) ||
-      normalized(root) === normalized(route.from) || under(root, route.from) ||
-      normalized(directories.realpath(root)) !== normalized(root) || !directories.isDirectory(root)) {
-    throw new Error("Host audio review root is outside its registered scope");
-  }
-  const to = path.win32.join(root, run.issue_id + "-" + registration);
-  directories.create(to);
-  if (!directories.isDirectory(to) || normalized(directories.realpath(to)) !== normalized(to)) {
-    throw new Error("Host audio review workspace is outside its registered scope");
-  }
+  Object.assign(overrides,{TEMP:tmp,TMP:tmp,TMPDIR:tmp});
   return to;
 }
 
-function selectWorkspace(config, env, cwd, readNative, directories) {
-  const routes = Array.isArray(config?.routes) ? config.routes : [config];
-  const candidates = routes.filter((route) => candidateRoute(route, env, cwd));
-  for (const route of candidates.filter((candidate) => !candidate.kind)) {
-    const rows = readNative("issue", "runs", route.issue_id, "--active");
-    const to = resolveRoute(route, env, rows, cwd, directories.realpath);
-    if (to) return to;
+function cleanupEmpty(tmp, io = fs) {
+  if (!tmp) return;
+  try {
+    if (io.lstatSync(tmp).isDirectory() && normalized(io.realpathSync.native(tmp)) === normalized(tmp))
+      io.rmdirSync(tmp);
+  } catch (error) {
+    if (!["ENOENT", "ENOTEMPTY"].includes(error.code))
+      console.error("DSH review scratch directory retained:", error.code);
   }
-  const audio = candidates.filter((route) => route.kind === audioRouteKind);
-  return audio.length === 1 ? resolveAudioRoute(audio[0], env, cwd, readNative, directories) : null;
 }
 
 function rewriteExecute(line, runId, from, to) {
@@ -189,8 +124,6 @@ function main() {
   if (!/^[a-z]:\\[a-z0-9_.\\:-]+\.cmd$/i.test(runtime || "")) {
     throw new Error("Expected the fixed DSH runtime command");
   }
-  const configPath = path.join(__dirname, "review-workspace.json");
-  const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null;
   const cwd = process.cwd();
   const readNative = (...args) => nativeRows(spawnSync(env.MULTICA_CLI_PATH, [
     "--workspace-id", env.MULTICA_WORKSPACE_ID, ...args, "--output", "json",
@@ -206,16 +139,18 @@ function main() {
       }
     },
   };
+  const childEnv = {};
   const to = env.MULTICA_TOKEN?.startsWith("mat_") && path.isAbsolute(env.MULTICA_CLI_PATH || "")
-    ? selectWorkspace(config, env, cwd, readNative, directories) : null;
+    ? selectWorkspace(env, cwd, readNative, directories, childEnv) : null;
   const child = spawn(process.env.ComSpec, ["/d", "/s", "/c", runtime + " --profile multica --stdio"], {
     cwd: to || cwd,
-    env: { ...env, ...(to ? { MULTICA_DSH_REVIEW_WORKSPACE: to } : {}) },
+    env: { ...env, ...childEnv, ...(to ? { MULTICA_DSH_REVIEW_WORKSPACE: to } : {}) },
     stdio: [to ? "pipe" : "inherit", "inherit", "inherit"],
     windowsHide: true,
   });
   child.on("error", fail);
   child.on("exit", (code) => {
+    cleanupEmpty(childEnv.TMP);
     process.exitCode = process.exitCode || code || (code === null ? 1 : 0);
     process.stdin.pause();
   });
@@ -249,7 +184,7 @@ function fail() {
   process.stdin.pause();
 }
 
-module.exports = { resolveRoute, selectWorkspace, rewriteExecute, nativeRows };
+module.exports = { cleanupEmpty, selectWorkspace, rewriteExecute, nativeRows };
 if (require.main === module) {
   try { main(); } catch (_) { fail(); }
 }

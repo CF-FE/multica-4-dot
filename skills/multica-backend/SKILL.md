@@ -2,10 +2,14 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.17"
+  version: "0.16.18"
 ---
 
 # Multica 后端接入
+
+Guard 六项查询若返回 ok=false、read_status=unavailable，结果为 UNKNOWN。核 diagnostic.code、stage、trace_id 与 retryable，记录追踪号，禁止当作空列表或有效许可。invalid_arguments 核参数，scope_unavailable 核原生范围，不换身份。仅瞬时故障在确需时沿原参有限重读。
+
+Win DSH 按原生 Run 身份、任务归属和实际工作方式选择工作目录。无需登记固定路径或依赖评论关键词。已有原地写入和制作任务保持原路径。隔离审查只读获准原件，产物写入当前 Run 私有工作根。权限、临时目录、服务连接与听审能力分别核实。需要在进行中卡片隔离审核时，由委派 Run 在原生定向评论首行写紧凑 JSON `{"mode":"isolated_review","issue":"卡UUID","agent":"受托岗位UUID","source":"本次委派Run UUID"}`，按此键序代入实际 ID。只选目录，不授予权限。审核中卡片的非主责原生委派无需声明。
 
 在 get_authorization 读取当前实例的 delegation。none 仅表示该实例没有关联委托，not_collected、UNKNOWN、权限拒绝和服务故障分开记录。对照主体、当前与请求修订、状态和撤销影响，不推定获得审批或执行权。
 
