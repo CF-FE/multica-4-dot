@@ -30,7 +30,9 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 [Multica Backend Cloud 1.0.11](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2394f027b481918a77fa090fbb1fea`，清单、原 App 绑定和三份 Skill 文件读回一致。Decision Service Cloud 1.0.5 发行 `splugrel_6b2394a974708191991e965be971b94a`，原 App 不变。本轮未更改个人指令、两条巡查或授予新写权限。
 
-当前云端连接六项只读调用均已实测。list_authorizations 返回一项，get_authorization 读回原件第 1 版，check_authorization 检出缺独立核验，get_authorization_receipt 对不存在的执行号返回 UNKNOWN，list_authorization_events 与 list_authorization_policies 各返回一项。错误项目返回 scope_unavailable。[实际覆盖与 Todo](../authorization/docs/acceptance.md)。目标 Dot 新会话安装版本与随包 Skill 加载仍待核。
+当前云端连接六项只读调用均已实测。list_authorizations 返回一项，get_authorization 读回原件第 1 版，check_authorization 检出缺独立核验，get_authorization_receipt 对不存在的执行号返回 UNKNOWN，list_authorization_events 与 list_authorization_policies 各返回一项。错误项目返回 scope_unavailable。
+
+[云端 Dot 新会话复验](../authorization/docs/acceptance.md#云端-dot-新会话复验)已确认 multica-dot 与 decision-service 随包内容通过。六项 Guard 工具均发现并成功调用，六项错绑均被拒绝。余额 1 → 1，登记 0 → 0，Run 482 → 482。P023 缺独立核源，未放行。安装发行号及 Multica 具名主体仍为 UNKNOWN。其余待验事项集中在[验收 Todo](../authorization/docs/acceptance.md#todo)。
 
 ### 2026-12-17 · 外部等待分级复查
 

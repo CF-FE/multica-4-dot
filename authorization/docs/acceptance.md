@@ -45,8 +45,34 @@ flowchart LR
 
 余额 1 → 1，可见登记 0 → 0。原卡 Run 480 → 481，新增 `01a282f1-eda3-7ab1-9cdb-5d9d7cddae94` 与[具名交办](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f1-ed57-791c-b5ff-5948502269dc)、[负责人回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282f2-de24-7573-ba5a-7fde93b8b873) 时间接近。归因 UNKNOWN，Todo 按原 Run 核触发来源、创建者或请求号。补证沿原记录读取，不为验收触发新执行。
 
+## 云端 Dot 新会话复验
+
+公子转回的 2026-12-17 验收回执，目标为 [Multica Backend Cloud 1.0.11 与 Decision Service Cloud 1.0.5](../../plugin/README.md)。本轮两份 Skill 内容通过，Guard 工具发现 6/6、正常调用 6/6。两份 Skill 均未自标版本，连接未返回实装发行号（UNKNOWN）。上一节 1.0.9 的调用与 Run 变化单独记账。
+
+- **multica-dot 通过。** 实读 SKILL.md、reconciliation.md 和 private-approval.md，要求核对 authority、source_id、source_revision、logical_id，按执行号对账。G8 不代领、代存或消费执行凭据。
+- **decision-service 通过。** 实读随包 SKILL.md，无随包参考链接。按精确修订和适用条件召回历史与反例，区分实际采用和结果反馈，不签发授权。另查 [API 合同](https://github.com/CF-FE/decision-service/blob/db08fab/docs/api-contract.md)。
+
+### 六项只读查询
+
+| 工具 | 云端实测 | 判定 |
+| --- | --- | --- |
+| `list_authorizations` | 仅命中 fanren.p023，L2、动作、状态筛选匹配，L3 为空。complete=true，after=null | PASS，单页 |
+| `get_authorization` | authority=multica，source_revision=1。L2 representative.register 仅限代表轮资格登记，额度与余额各 1。[批准原件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a278bd-bf16-77f3-b2f0-076000bea8b6)和[绑定回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a278c8-df4f-7b16-8b71-fb1dec48665d)均为修订 1，未删除 | PASS，同步时间 UNKNOWN |
+| `check_authorization` | independent_source_check_missing，授权状态 UNKNOWN，主责仍需执行前重验 | PASS，未放行 |
+| `get_authorization_receipt` | 不存在的执行号返回 receipt=UNKNOWN | PASS，仅无记录样本 |
+| `list_authorization_events` | 仅 1 条基线，北京时间 15:20:11.597 起，complete=true，after=null | PASS，完整撤销和拒绝历史 UNKNOWN |
+| `list_authorization_policies` | L2、path=enforced、independent=true | PASS，仅证明策略要求独审 |
+
+**隔离与副作用。** 腾讯 cloud-work 可见三个项目。Guard 共 16 次调用，10 次正常返回，6 次用可见的对照项目错配凡人原卡，六项全部按预期拒绝（scope_unavailable / INVALID_ARGUMENT）。本连接未暴露签发、消费、登记、撤销或改策略工具，样本未见敏感凭据。get_approval_connection 显示 G8 专用连接仅有答复见证和读取权限。余额 1 → 1，可见执行登记 0 → 0，Run 482 → 482。未写入、领用、录音或放行。
+
+**决策召回与对账。** 历史 not_met 反例和 P023 旧整轮登记均不授予当前代表轮资格。Decision Service 出现一次参数错误，另一次按 v2 引用查询返回 not_found，按 v2 登记读取成功。先核对象类型、版本与 ID，不能凭单个入口未命中认定原件不存在。[原卡负责人回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a282fe-036c-7b61-83d7-ad5e48bd1f3e)、MCP 和 Skill 口径一致。云端未读到专用看板，公子先前的浏览器验收单独保留。
+
 ## Todo
+
+- **连接维护方** 补两项实装发行号与 Multica 具名调用主体。两条巡查正文仍标 1.0.4，列为文案待对齐，本轮未改。不得用巡查文字、发行记录或 Skill 内容推定安装版本。
+- **网关与平台维护方** 有自然多页样本后核续页去重；补核 sync_at 和事件覆盖范围。查询时间不代替同步时间，空历史不能证明从未撤销。
+- **Decision Service 维护方** 核普通 MCP 未暴露新版只读召回入口的原因，明确 v1/v2 的引用和登记查询边界。**云端 Dot** 仅通过获准入口补验专用看板。
+- **凡人负责人** 有合法登记样本后核执行入口强制重验、真实回执和同号回程。不得为验收触发生产。
 
 - 凡人经办与独审按原件补核同版独听、采用、异议和时序。未满足不得登记。四槽、录音、整集发布与外部动作均未接入。
 - 当前本地 Codex 简答与云端 Dot 核收不能直接证明个人签名。管理员须先取得已有授权范围内可核验的证据，签发清单默认空。无合法样本前保留 Todo，禁止为验收制造授权。
-- 负责人后续按已有授权范围实际登记时按原执行号核回程。云端 Dot 新会话需实读新版随包 Skill 及连接版本。
