@@ -9,7 +9,7 @@ def sql():
     source = (root / "sources.sql").read_text()
     native = (root / "native_sources.sql").read_text()
     assert native.rstrip().endswith("COMMIT;")
-    yield native.rstrip().removesuffix("COMMIT;")
+    yield native.rstrip().removesuffix("COMMIT;").replace("BEGIN;", "BEGIN;\n" + (root / "native_answer.sql").read_text(), 1)
     yield """LOCK TABLE release_guard.origin,release_guard.ticket IN SHARE ROW EXCLUSIVE MODE;
     DO $guard$
     BEGIN

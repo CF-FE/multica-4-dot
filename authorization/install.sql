@@ -315,7 +315,8 @@ BEGIN
             AND (n#>>'{run,started_at}')::timestamptz<=(n->>'created_at')::timestamptz
             AND (n->>'updated_at')::timestamptz<=(n#>>'{run,completed_at}')::timestamptz
             AND (n#>>'{run,completed_at}')::timestamptz<=clock_timestamp()
-            AND n->>'content'='/note'||chr(10)||chr(10)||'QUALIFICATION-REVIEW/1 '||(cfg#>>'{formal,sha}'))
+            AND (n->>'created_at')::timestamptz >= (cfg->>'approved_at')::timestamptz
+            AND n->>'content'='/note'||chr(10)||chr(10)||'QUALIFICATION-REVIEW/1 '||(cfg->>'review_digest'))
       OR EXISTS(SELECT FROM jsonb_array_elements(fresh->'signals') ev, jsonb_array_elements_text(ev->2) sig(value)
          WHERE sig.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
            OR (cfg->'anchors') ? sig.value OR sig.value=ANY(ids::text[]))

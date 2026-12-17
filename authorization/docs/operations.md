@@ -38,7 +38,7 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
  for i in {1..45}; do docker exec "$id" pg_isready -h 127.0.0.1 -U multica && break; sleep 1; done
  docker exec "$id" createdb -U multica synthetic
  bindings=$(python3 -B -c 'import test_guard,json; print(json.dumps(test_guard.synthetic_rules()))')
- (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql; python3 -IB signed_fixture.py) |
+ (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql native_answer.sql native_sources.sql; python3 -IB signed_fixture.py) |
     docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -v readers='[]' -v bindings="$bindings" -d synthetic
  GUARD_SYNTHETIC=1 python3 -IB test_guard.py -v
 )
@@ -87,7 +87,34 @@ fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备
 
 2026-12-17 晚间腾讯更新 snapshot、bind 和证据规则前已核备份目录 /var/backups/guard-quality.s8QkDHqB 的数据库归档目录与服务代码。Mac 原策略位于私有配置备份 guard-review-V4qfneT8。回退先停受影响执行，保留用途次数阻断、当前用量与撤销记录，核清在途后恢复已验组件并轮换 epoch、challenge，复验连续性和旧票拒绝，禁止直接恢复旧库上线。
 
+## 原生资格登记
+
+工作区原生授权按实际成员身份与当前 owner/admin 权限判断。同一主体、权限与范围下，API Token、浏览器、桌面端、CLI 和 MCP 等效，渠道仅供审计，缺失记 UNKNOWN。限定问题的唯一直接简答只覆盖原范围。原生自动绑定不追加签名、逐笔运维见证或重复确认。保留原权限限制、业务独审、撤销重验和额度。普通成员与 Agent 须另有有效委托。
+
+本期覆盖工作区可见项目的 L2 `qualification.register` 及策略表中的 external_effect 动作。前者只登记资格，后者必须由对应写者消费，media.publish 按 L3 执行。首次启用时已有专用绑定的卡仍走原入口。P023 的 `representative.register` 已完成，禁止迁入或重发。原生问答走已有服务的 `/v2/authorization`，无新增公网入口。只有实际在办卡的当前受派 Agent 使用原生 Run。普通连接与 G8 无此写入能力。
+
+Guard 服务 code 目录需 guard_writer.py 核执行号。客户端同一目录部署 native_qualification.py、policy.py、reply_client.py、semantic.py、semantic.json、guard_writer.py、endpoint.json 与经核验的 cert.pem，另带 decision_loop 的 __init__、checkpoint、decision 模块。在有效 Run 内使用以下命令，变量来自原任务。question 仅输出待提问原文，须先核范围，按原任务发送一次。FROM 和 UNTIL 是 UTC 整秒，例如 2026-12-17T12:00:00Z，明确无截止才填 null。USES 是明确的正整数次数。PURPOSE 为可读用途码，限字母数字、点、短横线和下划线。不可借用途码变体重发许可。
+
+```bash
+python3 -IB native_qualification.py question "$SHA" "$PURPOSE" --terms "$REVIEWER" "$USES" "$FROM" "$UNTIL"
+# 原卡 owner/admin 对唯一原问题直接明确同意后才绑定，允许自然简答
+python3 -IB native_qualification.py bind "$SHA" "$PURPOSE"
+# 指定独审在同卡独立完成业务核实后，执行者使用原业务请求 ID
+python3 -IB native_qualification.py register "$SHA" "$PURPOSE" --intent "$REQUEST" --review "$COMMENT" "$RAW_SHA"
+python3 -IB native_qualification.py receipt "$SHA" "$PURPOSE" --intent "$REQUEST"
+```
+
+外部写者用 `question auto "$PURPOSE" --action "$ACTION" --subjects "$FILE" --terms "$REVIEWER" "$USES" "$FROM" "$UNTIL"` 生成问题。FILE 是实际受管写者的非敏感 subject 数组，含 operation_id、resource、version 及该写者实际使用的其他字段。仅可使用已核准在原卡呈现的资料，禁止放入密钥或私密正文。操作列表必须与写者生成内容一致，最多 64 个。只有明确单一候选 B 的样板或封面采用可在生成时加 `--option-b`。沿原题直接回「采用 B」只覆盖该采用动作。登记、领用、后续生产及发布均不继承。沿相同参数去掉 terms 和 option-b 调 bind。真实写者按原执行号验权。凭同一清单和执行号用 receipt 的 --intent 对账，writer_returned 只表示写者返回。
+
+bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答复，从主库取原生作者与成员角色。原生工作区成员记录须早于答复，首次绑定及执行前核当前权限。没有历史角色时间线时不推断过去角色。回复来源 actor_source 可缺。原件须未删除、未改版。歧义和附加条件交经办核原件，禁止截取肯定词。bound 和 unchanged 均未签票。指定独审核准时，在其本人 Run 发原生注记，内容为 `/note`、两个换行及 `QUALIFICATION-REVIEW/1 ` 加服务返回的 review_digest，保留原始字节摘要。Run 必须已完成。独审异议先停，禁止用格式正确代替实际独审。
+
+登记先读回执，按原请求、范围和候选生成稳定执行号。同号 unknown、未消费、在途先对账，不另选号。签票和消费重验原件、角色、独审、留痕及限额。明确停用可由原批准人、执行者或审核人在原卡发 AUTHZ-STOP/1 或 AUTHZ-PAUSE/1。变更、撤销、触发器断链或成员移除须核在途及旧票，禁止改原答复重置次数。
+
+**部署和恢复**　用已核本地镜像执行 `PG_IMAGE=镜像ID bash check-native-sources.sh`，只用隔离容器。升级前核实无在途，备份两个 Schema、函数定义、权限、触发器、运行目录及授权和用量快照。停 Guard 后用 `python3 -IB upgrade_sources.py` 生成 SQL，管理员以 psql -X -v ON_ERROR_STOP=1 事务执行。首次经批准启用工作区时在提交前以管理员身份 RESET ROLE 后执行 `SELECT guard_evidence.enable_native('工作区UUID');`。不逐笔建触发器。首次绑定建基线时短暂锁评论表，遇写入冲突返回 busy，沿原请求稍后复核。正常消费复用增量留痕并复查本卡同目标问题。升级后核 compatibility.py、触发器指纹、历史额度、实际拒绝和回执。回退先停受影响入口，冻结新绑定、轮换 epoch 并核在途，再恢复备份代码和对应函数。保留原件、留痕与已用额度，不能覆盖业务库或重新启用旧票。
+
 ## 独立核源与自动关联
+
+以下为既有 registration_proof 专项流程。
 
 1. 经办人关联原问题、实际答复、原生有权账号和同版对象。独立岗核原件、时序、范围与撤销，管理员在受信绑定的 registration_proof 指向审核过的原生 verification 评论，以 anchors 固定作者和原文摘要。既有批准依据可复用，原件换版或更改范围再核。不能凭聊天转述、连接身份、模型自报或任意见证自动签发。
 2. 当前负责人沿受管入口预检，核同版独审及其后实际采用。仅在没有实质未决异议时留 AUTHZ-NO-OBJECTION/1 注记，沿实际父帖并保留原字节。其他新评论改变挑战时重新核异议。核查挑战不能授予执行权。
@@ -95,3 +122,20 @@ fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备
 4. 更正或撤销时先暂停原授权、处置在途、核查独立原件和失效票，保留原核验历史。禁止靠删除单条核验记录撤销许可。失联、超时、不可读均不推定未消费。仅在原生实时核权、留痕完整且同范围没有票和登记时返回 not_registered，云端缺记录仍为 UNKNOWN。
 
 升级先核空闲、备份和数据库恢复。停 Guard 写者后用 python3 -IB upgrade_attestation.py 生成事务 SQL，经部署管理员 psql -X -v ON_ERROR_STOP=1 执行，实际脚本不读取凭据。迁移去掉 evidence_id 的单列唯一约束，保留复合主键，替换 snapshot、bind、receipt。服务和客户端同批恢复，核原有凭据失效、登记总数与原号回读。回退先停写、新旧核验记录对账并保留全部历史。已有同一来源多次核验时不能重建单列唯一约束，保持暂停，向前修复，勿覆盖当前账本。
+
+## 答复意图与回程
+
+在原任务执行环境运行 `python3 -IB native_qualification.py intent 场景 原答复UUID` 可核对原卡直接问答。执行任务和签发身份分开。只返回判断、范围、修订和摘要。调用方必须校验已知原问题及用途。单独调用诊断不改变授权。只在语义复杂且当前岗位有项目访问权时，使用现有 Decision Service v1 choice、recall=skip。没有同项目 DECISION_AGENT_TOKEN、不能安全提交完整问答、服务拒绝或答复变化时保留未知。稳定请求号按原件与场景生成，重复请求沿原号取结果。Decision Service 结果只作经办建议，不能替代实际独审、触发业务写入或恢复许可。
+
+| 场景 | 实际消费位置 | 限制 |
+| --- | --- | --- |
+| approval | Guard bind_source 取原卡直接答复并保存来源，独审后再由写者消费 | 「可以，按你的建议执行」限定原范围。附加条件不得截断 |
+| choice | decision_loop.reply choice 记录候选及原始引用，--read 重核 | 仅选项，禁止自动执行 |
+| adoption | sample.adopt 跨宿主挑战或 cover.adopt 受管执行号 | 候选必须与问题、对象和版本对应。真实宿主覆盖查入口矩阵 |
+| feedback | decision_loop.reply feedback 记录原件并可复核 | 「完整，清晰」只记反馈，不宣告整集通过 |
+| stop | 原生评论变更触发留痕，Guard 在签票与消费时阻止暂停、撤销和冲突 | 「可以，但先不要执行」暂停。同号核在途，不自动重批 |
+| continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 仅原负责人核既有封面交接回执，不新增领用或重派 |
+
+选择与反馈使用 `python -m decision_loop.reply choice --issue 原卡 --checkpoint 稳定检查点`，反馈改用 feedback。标准输入为 question_id、answer_id、question_revision、answer_revision、question_sha、answer_sha 六字段 JSON。摘要按原始 UTF-8 计算。--read 重新核对原件与检查点。使用现有岗位配置及私有检查点，旧决策恢复命令保持原用途。
+
+隔离验证调用 `python3 -IB test_semantic.py` 和在仓库根执行 `../decision-service/.venv/bin/python -IB authorization/test_semantic_contract.py`。后者使用真实应用路由和临时库，模拟模型供应商。新授权及六类原生问答的 PostgreSQL 联测需相邻 decision_loop 与 deployment/fanren-audio/qualification 目录，沿 check-native-sources.sh 运行。

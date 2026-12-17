@@ -1,11 +1,11 @@
--- Private verified issuer path. No public endpoint, no changes to existing scopes.
+-- Native owner/admin replies under explicit workspace policy. No public endpoint, no changes to existing scopes.
 BEGIN;
 SET LOCAL lock_timeout='1500ms';
 CREATE INDEX IF NOT EXISTS guard_issue_scope ON release_guard.origin(issue_id);
 CREATE TABLE IF NOT EXISTS guard_evidence.native_workspace (
  workspace_id uuid PRIMARY KEY, excluded uuid[] NOT NULL, fingerprint text NOT NULL);
 REVOKE ALL ON guard_evidence.native_workspace FROM PUBLIC;
-GRANT SELECT(role) ON public.member TO release_guard_owner;
+GRANT SELECT(id,role,created_at) ON public.member TO release_guard_owner;
 GRANT SELECT ON guard_evidence.native_workspace TO release_guard_owner;
 
 CREATE OR REPLACE FUNCTION release_guard.extra_identity(ws uuid) RETURNS text
@@ -43,88 +43,167 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION guard_evidence.enable_native(uuid) FROM PUBLIC;
 
--- Invoker privileges only. accept_verified remains a private sink, never an Agent credential.
-CREATE OR REPLACE FUNCTION guard_evidence.enroll_verified(doc jsonb,digest text,reviewer uuid) RETURNS text
-LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE p jsonb:=doc->'payload'; c jsonb:=doc->'confirmation'; k text:=doc->>'logical_id';
- ws uuid:=(p->>'workspace')::uuid; pid uuid:=(p->>'project')::uuid; iid uuid:=(p->>'issue')::uuid;
- actor uuid:=(p->>'agent')::uuid; owner_id uuid:=(p->>'approver')::uuid;
- qid uuid:=(c->>'question_id')::uuid; aid uuid:=(c->>'reply_id')::uuid;
- response text; cfg jsonb; former jsonb; shape jsonb; enrolled text; revision bigint:=(doc->>'revision')::bigint;
+CREATE OR REPLACE FUNCTION release_guard.conflicting_request(iid uuid,qid uuid,candidate text,purpose text,op text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT FROM public.comment c
+  WHERE c.issue_id=iid AND c.id<>qid AND c.type='comment'
+    AND starts_with(c.content,E'是否同意以下限定授权？\nAUTHZ-REQUEST/1 ')
+    AND CASE WHEN substr(c.content,length(E'是否同意以下限定授权？\nAUTHZ-REQUEST/1 ')+1) IS JSON OBJECT WITH UNIQUE KEYS
+       THEN substr(c.content,length(E'是否同意以下限定授权？\nAUTHZ-REQUEST/1 ')+1)::jsonb @>
+           jsonb_build_object('action',op,'candidate',candidate,'purpose',purpose)
+       ELSE true END)
+$$;
+REVOKE ALL ON FUNCTION release_guard.conflicting_request(uuid,uuid,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.conflicting_request(uuid,uuid,text,text,text) TO release_guard_owner;
+
+-- The server resolves the question and member reply. No caller-supplied author, role, level or quota.
+CREATE OR REPLACE FUNCTION release_guard.bind_source(token_digest text, task uuid, candidate text, purpose text,op text)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog SET lock_timeout='1s' AS $$
+DECLARE actor jsonb; ws uuid; pid uuid; iid uuid; holder uuid; reviewer uuid;
+ q public.comment; a public.comment; data jsonb; doc jsonb; cfg jsonb; k text; shape jsonb;
+ qid uuid; aid uuid; approval text; review_digest text; reason text; original text;
+ hits int:=0; role_now text; membership uuid; mode text:='unchanged'; start_time timestamptz; end_time timestamptz;
 BEGIN
- IF (p->>'action'='qualification.register' AND p->>'level'='2' AND p->'independent'='true'
-     AND c->>'channel'='multica' AND c->>'respondent'=owner_id::text AND c->>'meaning'='explicit_grant'
-     AND k='native_'||replace(aid::text,'-','') AND doc->>'source_id'=aid::text
-     AND actor<>reviewer AND actor<>owner_id AND reviewer<>owner_id AND qid<>aid
-     AND c->>'question_revision'='1' AND c->>'reply_revision'='1') IS NOT TRUE
- THEN RAISE EXCEPTION 'untrusted_scope'; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(k,78211));
- SELECT config INTO former FROM release_guard.origin WHERE scope=k FOR UPDATE;
- IF former IS NOT NULL AND (former->>'auto_bound' IS DISTINCT FROM 'true'
-         OR former->>'reviewer' IS DISTINCT FROM reviewer::text) THEN RAISE EXCEPTION 'binding_conflict'; END IF;
- shape:=jsonb_build_array(ws,pid,iid,p->'action',p->'candidate',p->'purpose');
- IF former IS NULL THEN
-   IF revision<>1 OR doc->>'state'<>'active' THEN RAISE EXCEPTION 'initial_state'; END IF;
-   IF NOT EXISTS(SELECT FROM guard_evidence.native_workspace WHERE workspace_id=ws AND iid<>ALL(excluded)
-                    AND fingerprint=release_guard.extra_identity(ws)) THEN RAISE EXCEPTION 'coverage_unavailable'; END IF;
-   -- Serialize first baseline only. A busy writer wins; import is safe to retry by original ID.
+ actor:=release_guard.context(token_digest,task);
+ IF actor IS NULL THEN RETURN NULL; END IF;
+ IF current_setting('transaction_isolation')<>'read committed' OR
+    candidate !~ '^[0-9a-f]{64}$' OR purpose !~ '^[a-zA-Z0-9._-]{1,128}$'
+ THEN RETURN jsonb_build_object('status','blocked','reason','invalid_request'); END IF;
+ ws:=(actor->>'workspace')::uuid; pid:=(actor->>'project')::uuid;
+ iid:=(actor->>'issue')::uuid; holder:=(actor->>'agent')::uuid;
+ IF NOT EXISTS(SELECT FROM guard_evidence.native_workspace WHERE workspace_id=ws AND iid<>ALL(excluded)
+                 AND fingerprint=release_guard.extra_identity(ws))
+ THEN RETURN jsonb_build_object('status','blocked','reason','coverage_unavailable'); END IF;
+ IF op IS NULL OR op NOT IN ('qualification.register','sample.adopt','recording.claim','recording.produce',
+       'recording.batch','recording.rework','recording.reuse','cover.claim','cover.adopt','cover.produce',
+       'episode.accept','media.publish','artifact.freeze')
+ THEN RETURN jsonb_build_object('status','blocked','reason','unsupported_action'); END IF;
+ shape:=jsonb_build_array(ws,pid,iid,op,candidate,purpose);
+ PERFORM pg_advisory_xact_lock(hashtextextended(shape::text,78211));
+ SELECT scope INTO k FROM release_guard.sources WHERE target=shape;
+ IF k IS NOT NULL THEN
+   SELECT config INTO STRICT cfg FROM release_guard.origin WHERE scope=k;
+   IF cfg->>'auto_bound' IS DISTINCT FROM 'true' OR cfg->>'agent' IS DISTINCT FROM holder::text
+   THEN RETURN jsonb_build_object('status','blocked','reason','binding_conflict'); END IF;
+ END IF;
+ -- Parse only native request markers, in the current issue. A second matching question is ambiguous.
+ FOR q IN SELECT * FROM public.comment WHERE issue_id=iid AND workspace_id=ws AND type='comment'
+               AND starts_with(content,E'是否同意以下限定授权？\nAUTHZ-REQUEST/1 ')
+ LOOP
+   original:=substr(q.content,length(E'是否同意以下限定授权？\nAUTHZ-REQUEST/1 ')+1);
+   IF NOT (original IS JSON OBJECT WITH UNIQUE KEYS) THEN
+      RETURN jsonb_build_object('status','blocked','reason','ambiguous_request'); END IF;
+   data:=original::jsonb;
+   IF data->>'candidate'=candidate AND data->>'purpose'=purpose AND data->>'action'=op THEN
+      hits:=hits+1; qid:=q.id; doc:=data;
+   END IF;
+ END LOOP;
+ IF hits<>1 THEN RETURN jsonb_build_object('status','blocked','reason',
+    CASE WHEN hits=0 THEN 'question_missing' ELSE 'ambiguous_request' END); END IF;
+ SELECT * INTO STRICT q FROM public.comment WHERE id=qid;
+ IF q.revision<>1 OR q.deleted_at IS NOT NULL OR doc->>'issue' IS DISTINCT FROM iid::text
+   OR doc->>'project' IS DISTINCT FROM pid::text OR doc->>'workspace' IS DISTINCT FROM ws::text
+   OR doc->>'agent' IS DISTINCT FROM holder::text OR NOT (doc ?& ARRAY['max_uses','valid_from','valid_until','reviewer'])
+   OR (doc-ARRAY['workspace','project','issue','agent','reviewer','action','purpose','candidate','max_uses','valid_from','valid_until','executions','subjects','option_label'])<>'{}'
+   OR jsonb_typeof(doc->'max_uses')<>'number' OR doc->>'max_uses' !~ '^[1-9][0-9]{0,8}$'
+   OR jsonb_typeof(doc->'candidate')<>'string' OR jsonb_typeof(doc->'purpose')<>'string'
+   OR (q.author_type='member' AND NOT EXISTS(SELECT FROM public.member WHERE workspace_id=ws AND user_id=q.author_id))
+   OR (q.author_type='agent' AND q.author_id<>holder)
+   OR (q.author_type='agent' AND NOT EXISTS(SELECT FROM public.agent_task_queue t WHERE t.id=q.source_task_id
+        AND t.agent_id=q.author_id AND t.issue_id=iid AND t.status IN ('running','completed')))
+   OR q.author_type NOT IN ('agent','member')
+ THEN RETURN jsonb_build_object('status','blocked','reason','scope_or_revision'); END IF;
+ IF (doc ? 'option_label' AND (op NOT IN ('sample.adopt','cover.adopt') OR doc->>'option_label' IS DISTINCT FROM 'B'))
+   OR (op='qualification.register' AND doc ?| ARRAY['executions','subjects'])
+ THEN RETURN jsonb_build_object('status','blocked','reason','unexpected_effect'); END IF;
+ IF op<>'qualification.register' THEN
+   IF jsonb_typeof(doc->'executions') IS DISTINCT FROM 'array' OR jsonb_typeof(doc->'subjects') IS DISTINCT FROM 'array'
+   THEN RETURN jsonb_build_object('status','blocked','reason','operations_missing'); END IF;
+   IF jsonb_array_length(doc->'executions') NOT BETWEEN (doc->>'max_uses')::int AND 64
+      OR jsonb_array_length(doc->'subjects')<>jsonb_array_length(doc->'executions')
+      OR (doc ? 'option_label' AND jsonb_array_length(doc->'executions')<>1)
+      OR (SELECT jsonb_agg(DISTINCT value ORDER BY value) FROM jsonb_array_elements_text(doc->'executions')) IS DISTINCT FROM doc->'executions'
+      OR EXISTS(SELECT FROM jsonb_array_elements_text(doc->'executions') WHERE value<>value::uuid::text)
+      OR encode(sha256(convert_to(replace((doc->'executions')::text,', ',','),'UTF8')),'hex')<>candidate
+   THEN RETURN jsonb_build_object('status','blocked','reason','operations_mismatch'); END IF;
+ END IF;
+ reviewer:=(doc->>'reviewer')::uuid;
+ start_time:=(doc->>'valid_from')::timestamptz;
+ end_time:=(doc->>'valid_until')::timestamptz;
+ IF start_time IS NULL OR start_time>clock_timestamp() OR doc->>'valid_from' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+   OR (end_time IS NULL AND doc->'valid_until' IS DISTINCT FROM 'null'::jsonb)
+   OR (end_time IS NOT NULL AND (doc->>'valid_until' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' OR end_time<=clock_timestamp()))
+ THEN RETURN jsonb_build_object('status','blocked','reason','outside_period'); END IF;
+ IF reviewer=holder OR NOT EXISTS(SELECT FROM public.agent WHERE id=reviewer AND workspace_id=ws AND archived_at IS NULL)
+ THEN RETURN jsonb_build_object('status','blocked','reason','independent_reviewer_missing'); END IF;
+ SELECT count(*),(array_agg(id))[1] INTO hits,aid FROM public.comment
+ WHERE parent_id=qid AND issue_id=iid AND workspace_id=ws AND author_type='member' AND type='comment'
+   AND release_guard.native_answer(content,op,doc->>'option_label')<>'neutral';
+ IF hits<>1 THEN RETURN jsonb_build_object('status','blocked','reason',
+   CASE WHEN hits=0 THEN 'answer_missing' ELSE 'ambiguous_answer' END); END IF;
+ SELECT * INTO STRICT a FROM public.comment WHERE id=aid;
+ SELECT role,id INTO role_now,membership FROM public.member WHERE workspace_id=ws AND user_id=a.author_id
+    AND created_at<=a.created_at FOR SHARE;
+ IF role_now IS NULL OR role_now NOT IN ('owner','admin')
+ THEN RETURN jsonb_build_object('status','blocked','reason','native_role_denied'); END IF;
+ IF a.deleted_at IS NOT NULL OR a.revision<>1 OR q.created_at>=a.created_at OR a.created_at>clock_timestamp()
+   OR EXISTS(SELECT FROM public.comment WHERE parent_id=aid AND author_type='member' AND release_guard.native_answer(content,op,NULL)<>'neutral')
+ THEN RETURN jsonb_build_object('status','blocked','reason','answer_unconfirmed'); END IF;
+ reason:=release_guard.native_answer(a.content,op,doc->>'option_label');
+ IF reason<>'yes' THEN
+   RETURN jsonb_build_object('status','blocked','reason','answer_unconfirmed','intent',reason,
+           'answer_id',a.id,'question_id',q.id,'execution_authorized',false);
+ END IF;
+ approval:=encode(sha256(convert_to(a.content,'UTF8')),'hex');
+ IF k IS NOT NULL AND (cfg->>'authorization_source'<>aid::text OR cfg->>'question'<>qid::text)
+ THEN RETURN jsonb_build_object('status','blocked','reason','binding_conflict'); END IF;
+ IF k IS NULL THEN
+   -- Lock only at the first baseline. Never wait behind a native writer.
    LOCK TABLE public.comment IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-   IF EXISTS(SELECT FROM release_guard.sources WHERE target=shape OR source_id=aid)
-      OR EXISTS(SELECT FROM guard_evidence.original WHERE original.revision=1 AND envelope#>>'{confirmation,channel}'='multica'
-        AND envelope#>>'{confirmation,question_id}'=qid::text)
-   THEN RAISE EXCEPTION 'duplicate_source'; END IF;
- END IF;
- IF doc->>'state'='active' THEN
-   IF NOT EXISTS(SELECT FROM public.issue i JOIN public.project pr ON pr.id=i.project_id AND pr.workspace_id=i.workspace_id
-    JOIN public.member m ON m.workspace_id=i.workspace_id AND m.user_id=owner_id AND m.role IN ('owner','admin')
-    JOIN public.agent a ON a.id=actor AND a.workspace_id=ws AND a.archived_at IS NULL
-    JOIN public.agent r ON r.id=reviewer AND r.workspace_id=ws AND r.archived_at IS NULL
-    WHERE i.id=iid AND i.workspace_id=ws AND i.project_id=pid AND i.assignee_type='agent' AND i.assignee_id=actor
-    AND i.status='in_progress' AND pr.visibility='workspace' AND pr.archived_at IS NULL)
-    THEN RAISE EXCEPTION 'native_membership_or_assignment'; END IF;
-   IF NOT EXISTS(SELECT FROM public.comment q JOIN public.comment a ON a.parent_id=q.id
-     WHERE q.id=qid AND a.id=aid AND q.issue_id=iid AND a.issue_id=iid AND q.workspace_id=ws AND a.workspace_id=ws
-      AND q.type='comment' AND a.type='comment' AND q.deleted_at IS NULL AND a.deleted_at IS NULL
-      AND q.revision=1 AND a.revision=1 AND q.created_at<a.created_at AND a.created_at<=clock_timestamp()
-      AND a.author_type='member' AND a.author_id=owner_id AND a.source_task_id IS NULL
-      AND a.content IN ('可以','同意','批准')
-      AND encode(sha256(convert_to(q.content,'UTF8')),'hex')=c->>'question_sha256'
-      AND encode(sha256(convert_to(a.content,'UTF8')),'hex')=c->>'reply_sha256')
-    OR EXISTS(SELECT FROM public.comment WHERE parent_id=qid AND id<>aid AND author_type='member')
-    OR EXISTS(SELECT FROM release_guard.fault WHERE issue_id=iid)
-    OR (p->>'valid_until')::timestamptz<=clock_timestamp()
-   THEN RAISE EXCEPTION 'missing_ambiguous_or_expired_answer'; END IF;
- END IF;
- response:=guard_evidence.accept_verified(doc,digest);
- IF response='unchanged' AND former IS NOT NULL THEN RETURN response; END IF;
- IF former IS NULL THEN
+   IF NOT EXISTS(SELECT FROM public.comment n WHERE n.id=qid AND to_jsonb(n)=to_jsonb(q))
+      OR NOT EXISTS(SELECT FROM public.comment n WHERE n.id=aid AND to_jsonb(n)=to_jsonb(a))
+      OR (SELECT count(*) FROM public.comment WHERE parent_id IN(qid,aid) AND author_type='member' AND release_guard.native_answer(content,op,NULL)<>'neutral')<>1
+      OR release_guard.conflicting_request(iid,qid,candidate,purpose,op)
+      OR release_guard.context(token_digest,task) IS DISTINCT FROM actor
+   THEN RETURN jsonb_build_object('status','blocked','reason','version_changed'); END IF;
+   k:='native_'||replace(aid::text,'-','');
+   review_digest:=encode(sha256(convert_to(jsonb_build_array(qid,q.content,aid,a.content,a.author_id)::text,'UTF8')),'hex');
    SELECT jsonb_object_agg(id::text,jsonb_build_array(author_type,author_id,encode(sha256(convert_to(content,'UTF8')),'hex')))
      INTO cfg FROM public.comment WHERE id IN(qid,aid);
-   cfg:=p||jsonb_build_object('id',k,'decision_id',k,'adapter','signed_qualification',
-     'auto_bound',true,'question',qid,'reviewer',reviewer,'require_lead',false,'ttl',120,
-     'references',jsonb_build_array('review'),'authorizers',jsonb_build_array(actor,owner_id,reviewer),
+   cfg:=doc||jsonb_build_object('id',k,'decision_id',k,'adapter',CASE WHEN op='qualification.register' THEN 'signed_qualification' ELSE 'external_effect' END,
+     'auto_bound',true,'question',qid,'approved_at',a.created_at,'membership',membership,'approver',a.author_id,'authorization_source',aid,
+     'channel',coalesce(nullif(to_jsonb(a)->>'actor_source',''),'UNKNOWN'),'review_digest',review_digest,
+     'level',CASE WHEN op='media.publish' THEN 3 ELSE 2 END,'independent',true,'policy',encode(sha256(convert_to(op||'/native/v1','UTF8')),'hex'),
+     'require_lead',false,'ttl',120,'references',jsonb_build_array('review'),
+     'authorizers',jsonb_build_array(holder,a.author_id,reviewer),
      'asset',NULL,'asset_sha256',NULL,'baseline_policy','current_then_journal','anchors',cfg,
-     'revokers',jsonb_build_array('member:'||owner_id,'agent:'||reviewer,'agent:'||actor),
+     'revokers',jsonb_build_array('member:'||a.author_id,'agent:'||reviewer,'agent:'||holder),
      'stop',jsonb_build_array('AUTHZ-STOP/1','AUTHZ-PAUSE/1'),'targeted',jsonb_build_array('AUTHZ-REVOKE/1'),
-     'withdrawal','(^|[。！;；，,[:space:]])(本人|我|请|现在|立即|该授权|本次授权|此授权|[[:space:]])*(撤回|撤销|作废|暂停|取消|收回|停止|终止|不同意)');
+     'withdrawal','(^|[。！;；，,[:space:]])(本人|我|请|现在|立即|该授权|本次授权|此授权|[[:space:]])*(撤回|撤销|作废|暂停|暂缓|取消|收回|停止|终止|不同意|不要执行|先不要执行|先别执行)');
    INSERT INTO release_guard.journal(scope,comment_id,event,after_image)
      SELECT k,id,'baseline',release_guard.image(n,cfg) FROM public.comment n WHERE issue_id=iid ORDER BY id;
    INSERT INTO release_guard.origin(scope,config,issue_id,started,baseline_sha256,trigger_identity,roots,rows)
      SELECT k,cfg,iid,clock_timestamp(),encode(sha256(convert_to(jsonb_agg(after_image ORDER BY comment_id)::text,'UTF8')),'hex'),
        release_guard.trigger_identity(),count(*) FILTER(WHERE after_image->>'parent' IS NULL),count(*)
        FROM release_guard.journal WHERE scope=k;
-   INSERT INTO release_guard.sources VALUES(k,k,aid,'guard_signed',revision,digest,shape);
- ELSE
-   cfg:=former;
-   UPDATE release_guard.sources SET revision=(doc->>'revision')::bigint,evidence=digest
-    WHERE scope=k AND source_id=aid AND authority='guard_signed' AND target=shape;
-   IF NOT FOUND THEN RAISE EXCEPTION 'binding_conflict'; END IF;
+   INSERT INTO release_guard.sources VALUES(k,k,aid,'multica',1,approval,shape);
+   mode:='bound';
  END IF;
- UPDATE release_guard.origin SET config=cfg||jsonb_build_object('formal',jsonb_build_object(
-   'id',aid,'revision',revision,'sha',digest)),epoch=gen_random_uuid(),challenge=gen_random_uuid() WHERE scope=k;
- RETURN response;
+ IF NOT EXISTS(SELECT FROM release_guard.origin WHERE scope=k AND intact AND NOT suspended
+     AND trigger_identity=release_guard.trigger_identity() AND boot=pg_postmaster_start_time())
+   OR EXISTS(SELECT FROM release_guard.fault WHERE issue_id=iid)
+   OR release_guard.proof(k)->>'valid' IS DISTINCT FROM 'true'
+   OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=k AND j.after_image->>'signals' IS NOT NULL)
+ THEN RETURN jsonb_build_object('status','blocked','reason','revoked_or_disputed'); END IF;
+ RETURN jsonb_build_object('status',mode,'scope',k,'source_id',aid,'review_digest',cfg->>'review_digest',
+        'channel',cfg->>'channel','execution_authorized',false);
+EXCEPTION WHEN lock_not_available THEN RETURN jsonb_build_object('status','blocked','reason','busy');
+ WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range
+ THEN RETURN jsonb_build_object('status','blocked','reason','invalid_request');
+ WHEN unique_violation THEN RETURN jsonb_build_object('status','blocked','reason','binding_conflict');
 END $$;
-REVOKE ALL ON FUNCTION guard_evidence.enroll_verified(jsonb,text,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION release_guard.bind_source(text,uuid,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.bind_source(text,uuid,text,text,text) TO release_guard_reader;
 
 -- Only the private ticket stamp uses the row generations, never a public response.
 CREATE OR REPLACE FUNCTION release_guard.native_generation(cfg jsonb)
@@ -144,23 +223,67 @@ SET LOCAL ROLE release_guard_owner;
 CREATE OR REPLACE FUNCTION release_guard.native_rules(token_digest text, task uuid, wanted text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  WITH active AS MATERIALIZED (SELECT release_guard.context(token_digest,task) AS a)
- SELECT coalesce(jsonb_agg(o.config ORDER BY o.scope),'[]'::jsonb) FROM active,release_guard.origin o
+ SELECT coalesce(jsonb_agg(
+   CASE WHEN o.config->>'adapter'='external_effect' THEN o.config||jsonb_build_object('review_ref',(
+      SELECT CASE WHEN count(*)=1 THEN (jsonb_agg(jsonb_build_object('id',c.id,'revision',1,
+           'sha',encode(sha256(convert_to(c.content,'UTF8')),'hex'))))->0 END
+      FROM public.comment c WHERE c.issue_id=o.issue_id AND c.workspace_id=(a->>'workspace')::uuid
+       AND c.author_type='agent' AND c.author_id=(o.config->>'reviewer')::uuid
+       AND c.type='comment' AND c.deleted_at IS NULL AND c.revision=1
+       AND c.content=('/note'||chr(10)||chr(10)||'QUALIFICATION-REVIEW/1 '||(o.config->>'review_digest'))
+   )) ELSE o.config END ORDER BY o.scope),'[]'::jsonb) FROM active,release_guard.origin o
  WHERE o.issue_id=(a->>'issue')::uuid AND o.config->>'project'=a->>'project'
    AND o.config->>'workspace'=a->>'workspace' AND o.config->>'agent'=a->>'agent'
    AND o.config->>'auto_bound'='true' AND (wanted='*' OR o.scope=wanted)
 $$;
 REVOKE ALL ON FUNCTION release_guard.native_rules(text,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION release_guard.native_rules(text,uuid,text) TO release_guard_reader;
+-- A native task may consult just one parent/reply pair on its own active issue.
+-- Never reachable through the board or the cloud read connection. No writes or permission result.
+CREATE OR REPLACE FUNCTION release_guard.reply_intent(token_digest text,task uuid,answer_id uuid,kind text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ WITH active AS MATERIALIZED (SELECT release_guard.context(token_digest,task) AS ctx)
+ SELECT jsonb_build_object('question_id',q.id,'answer_id',a.id,'question_revision',q.revision,
+   'answer_revision',a.revision,'workspace',q.workspace_id,'issue',q.issue_id,'project',ctx->>'project',
+   'kind',kind,'question',q.content,'answer',a.content,
+   'option',substring(a.content from '([A-Z])'),
+   'intent',CASE
+      WHEN kind IN ('choice','adoption') AND q.content ~ ('(^|[^A-Za-z])'||substring(a.content from '([A-Z])')||'([^A-Za-z]|$)')
+          AND a.content ~ '^[[:space:]　]*(采用|选择|选)?[[:space:]　]*[A-Z][。.!！[:space:]　]*$' THEN 'select'
+      WHEN kind='feedback' AND q.content ~ '(反馈|完整|清晰|听感|试听|验收)' AND a.content ~ '^完整[，,[:space:]]+清晰[。.!！]*$' THEN 'feedback'
+      WHEN kind='continuation' AND a.content ~ '^[[:space:]　]*(继续|请继续|继续推进|继续处理)[。！![:space:]　]*$'
+           AND q.content ~ '(继续|接续|跟进)' THEN 'yes'
+      ELSE release_guard.native_answer(a.content,kind,NULL) END)
+ FROM active JOIN public.comment a ON a.issue_id=(ctx->>'issue')::uuid AND a.workspace_id=(ctx->>'workspace')::uuid
+ JOIN public.comment q ON q.id=a.parent_id AND q.issue_id=a.issue_id AND q.workspace_id=a.workspace_id
+ JOIN public.member m ON m.workspace_id=a.workspace_id AND m.user_id=a.author_id
+ WHERE a.id=answer_id AND a.author_type='member' AND a.type='comment' AND q.type='comment'
+   AND a.deleted_at IS NULL AND q.deleted_at IS NULL AND a.created_at>q.created_at
+   AND a.revision=1 AND q.revision=1 AND m.created_at<=a.created_at AND m.role IN ('owner','admin')
+   AND q.author_type='agent' AND q.author_id=(ctx->>'agent')::uuid
+   AND EXISTS(SELECT FROM public.agent_task_queue t WHERE t.id=q.source_task_id
+       AND t.agent_id=q.author_id AND t.issue_id=q.issue_id AND t.status IN ('running','completed'))
+   AND octet_length(a.content)+octet_length(q.content)<=6000
+   AND NOT EXISTS(SELECT FROM public.comment c WHERE c.parent_id IN (a.id,q.id)
+      AND c.author_type='member' AND c.id<>a.id AND release_guard.native_answer(c.content,kind,NULL)<>'neutral')
+$$;
+REVOKE ALL ON FUNCTION release_guard.reply_intent(text,uuid,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.reply_intent(text,uuid,uuid,text) TO release_guard_reader;
+
 CREATE OR REPLACE FUNCTION release_guard.native_authority(cfg jsonb)
 RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
  SELECT EXISTS(SELECT FROM guard_evidence.native_workspace w JOIN public.member m ON m.workspace_id=w.workspace_id
     JOIN public.agent r ON r.workspace_id=w.workspace_id
     WHERE w.workspace_id=(cfg->>'workspace')::uuid AND w.fingerprint=release_guard.extra_identity(w.workspace_id)
       AND r.id=(cfg->>'reviewer')::uuid AND r.archived_at IS NULL
-      AND m.user_id=(cfg->>'approver')::uuid AND m.role IN ('owner','admin'))
+      AND m.user_id=(cfg->>'approver')::uuid AND m.id=(cfg->>'membership')::uuid AND m.role IN ('owner','admin'))
+    AND NOT release_guard.conflicting_request((cfg->>'issue')::uuid,(cfg->>'question')::uuid,cfg->>'candidate',cfg->>'purpose',cfg->>'action')
     AND NOT EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=cfg->>'id'
-        AND j.after_image->>'parent' IN (cfg->>'question',cfg#>>'{formal,id}') AND j.after_image->>'kind'='member'
-        AND j.comment_id<>(cfg#>>'{formal,id}')::uuid)
+        AND j.after_image->>'parent' IN (cfg->>'question',cfg->>'authorization_source') AND j.after_image->>'kind'='member'
+        AND j.comment_id<>(cfg->>'authorization_source')::uuid
+        AND NOT EXISTS(SELECT FROM public.comment c WHERE c.id=j.comment_id AND c.revision=1
+           AND encode(sha256(convert_to(c.content,'UTF8')),'hex')=j.after_image->>'sha'
+           AND release_guard.native_answer(c.content,'stop',NULL)='neutral'))
     AND NOT EXISTS(SELECT FROM jsonb_each(cfg->'anchors') a WHERE NOT EXISTS(
       SELECT FROM public.comment c WHERE c.id=a.key::uuid AND c.issue_id=(cfg->>'issue')::uuid
         AND c.workspace_id=(cfg->>'workspace')::uuid AND c.deleted_at IS NULL AND c.revision=1

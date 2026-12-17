@@ -1,6 +1,8 @@
 """Native Fanren cover handoff. Only a live, approved designer Run can consume a slot."""
 import argparse
 from functools import cached_property
+from hashlib import sha256
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -414,6 +416,45 @@ class Host:
         return dict(status="posted", dispatch=response["id"],
                     version=intent["data"]["context"]["next_version"], round=intent["round"])
 
+    def inspect_continuation(self, answer_id):
+        """Inspect only an existing handoff. Never repair, reserve, retry or post."""
+        slot = self.slots.get(self.source)
+        require(self.agent == self.policy["lead"] and slot and slot["dispatch"], "missing original handoff")
+        rows = self.thread.comments
+        dispatch = rows[slot["dispatch"]]
+        answer = rows[answer_id]
+        question = rows[answer["parent_id"]]
+        require(all(immutable(row) and self.thread.in_scope(row) and row.get("type") == "comment"
+                    and not row.get("resolved_at") and not row.get("content_truncated")
+                    for row in (dispatch, question, answer)), "invalid continuation thread")
+        require(dispatch["content"] == dispatch_text(self.policy, slot["data"], slot["round"])
+                and dispatch["source_task_id"] == slot["data"]["run"]
+                and dispatch["parent_id"] == slot["data"]["parent"]
+                and dispatch["author_type"] == question["author_type"] == "agent"
+                and dispatch["author_id"] == question["author_id"] == self.agent
+                and question["parent_id"] == dispatch["id"]
+                and question["content"].strip().rstrip("？?") == "是否继续核对本次封面交接回执"
+                and answer["author_type"] == "member"
+                and instant(dispatch["created_at"]) < instant(question["created_at"]) < instant(answer["created_at"]),
+                "unverified continuation question")
+        # Guard checks native member role and competing replies against current originals.
+        reply = continuation_reply(answer_id)
+        expected = dict(kind="continuation", task=self.run, agent=self.agent, issue=self.issue,
+                        workspace=self.policy["workspace"], project=self.policy["project"])
+        for key, row in (("question", question), ("answer", answer)):
+            expected[key+"_id"] = row["id"]
+            expected[key+"_revision"] = row["revision"]
+            expected[key+"_sha"] = sha256(row["content"].encode()).hexdigest()
+        require(isinstance(reply, dict) and reply.get("execution_authorized") is False
+                and all(reply.get(k) == v for k, v in expected.items()), "continuation receipt mismatch")
+        intent = reply.get("intent") if reply.get("source") == "native" else "unknown"
+        state = {"yes": "receipt_checked", "pause": "paused", "reject": "declined",
+                 "revoke": "withdrawn", "limited": "scope_review"}.get(intent, "unconfirmed")
+        result = dict(status=state, dispatch=dispatch["id"], answer=answer_id, execution_authorized=False)
+        if state == "receipt_checked":
+            result.update(ledger_state=slot["state"], delivery=slot["delivery"], returned=slot["returned"])
+        return result
+
     def reconcile(self, slot):
         body = dispatch_text(self.policy, slot["data"], slot["round"])
         found = [
@@ -511,6 +552,19 @@ class Host:
         return dict(status="delivered", comment=result["id"])
 
 
+def continuation_reply(answer_id):
+    path = Path("/Users/ghy/.config/authorization-guard/reply_client.py")
+    require(path.resolve(strict=True) == path, "unexpected reply client path")
+    spec = importlib.util.spec_from_file_location("reply_client", path)
+    client = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(client)
+        return client.classify("continuation", answer_id)
+    finally:
+        sys.path.remove(str(path.parent))
+
+
 def cli(root):
     from contextlib import closing, ExitStack
 
@@ -521,6 +575,8 @@ def cli(root):
     for name in ("after", "resume", "claim", "finish", "propose", "inspect"):
         sub = actions.add_parser(name)
         sub.add_argument("source", type=UUID)
+        if name == "inspect":
+            sub.add_argument("--continuation", type=UUID, help="Direct reply to receipt-check question")
         if name == "propose":
             sub.add_argument("--brief", type=UUID, required=True)
             sub.add_argument("--limit", type=int, required=True)
@@ -662,6 +718,8 @@ def cli(root):
 
         host = Host(root, runtime, policy, str(args.source), db, open_client)
         if args.action == "inspect":
+            if args.continuation:
+                return host.inspect_continuation(str(args.continuation))
             existing = host.slots.get(host.source)
             return host.reconcile(existing) if existing else {"status": "unreserved"}
         if args.action == "finish":

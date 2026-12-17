@@ -8,6 +8,7 @@ Authorization Guard 是自部署 Multica 的执行授权服务。它回答一个
 
 | 我想知道 | 从这里开始 |
 | --- | --- |
+| 原生账号如何一次答复并绑定 | [原生资格登记](docs/operations.md#原生资格登记) |
 | 谁可受托审批，怎样撤销 | [委托范围、接口与恢复](docs/delegation.md) |
 | Guard 怎样判定、扣额和登记 | [架构与执行时序](docs/architecture.md) |
 | 哪些动作需要验权、如何接入 | [授权适用范围](docs/authorization-scope.md) · [接入新动作](docs/authorization-scope.md#接入新动作) |

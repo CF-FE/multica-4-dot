@@ -159,7 +159,8 @@ def parse(req, *, extra=None):
     require(uuid(req["execution"]), "execution")
     fields.add("execution")
     if cfg["adapter"] == "external_effect":
-        check_effect(cfg)
+        if not cfg.get("auto_bound") or mode in ("prepare","consume"):
+            check_effect(cfg)
         require(req["execution"] in cfg["executions"], "wrong operation")
         if mode == "report":
             require(set(req) == fields, "report fields")

@@ -2,10 +2,14 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.13"
+  version: "1.0.14"
 ---
 
 # Authorization Guard
+
+工作区原生授权按实际成员身份与当前 owner/admin 权限判断。同一主体、权限与范围下，API Token、浏览器、桌面端、CLI 和 MCP 等效，渠道仅供审计，缺失记 UNKNOWN。限定问题的唯一直接简答只覆盖原范围。原生自动绑定不追加签名、逐笔运维见证或重复确认。保留原权限限制、业务独审、撤销重验和额度。普通成员与 Agent 须另有有效委托。在当前 Run 用 native_qualification.py 生成 question，原卡有明确直接答复后 bind，指定独审具名核实后才可 register。按相同 --intent 查 receipt，P023 不重绑。
+
+原卡完整简答先按原问题解释。批准、选择、样板采用、反馈、暂停撤销、接续分别核范围。「可以，但先不要执行」按暂停处理。「采用 B」只对对应候选有效。复杂答复按项目用 Decision Service choice、recall=skip 辅助判断，核原文和修订，建议不能签发、代审或替代执行回执。当前受派 Run 可用 native_qualification.py intent 场景 答复ID 查原件判读，场景为 approval、choice、adoption、feedback、stop、continuation。选择和反馈沿原问题保存并复核检查点。接续只核已交接回执。外部动作由真实写者固定，按原操作清单生成执行号。register 仅用于通用资格，样板采用另核候选，发布 L3 另核独审。
 
 按用途验收、按风险设限、按证据判定、按缺口阻塞。先说明本次动作实际改变什么。只要求能证明本阶段目标的证据，复用同版且可核验的原件，保留来源、身份、修订、时序与冲突检查。实质缺陷或必要证据不足只停相关步骤。非阻塞观察交下游并注明未验，不推定通过。同源不重复计证，格式等效不改变原文摘要。授权、撤销、独立核源、正式验收和防重复仍由相应入口强制执行。
 

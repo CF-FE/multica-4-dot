@@ -48,6 +48,8 @@ def query(params):
         script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
     elif len(params) == 3:
         script += "SELECT release_guard.native_rules(:'p0',:'p1'::uuid,:'p2');"
+    elif len(params)==6 and params[-1]=="reply_intent":
+        script += "SELECT release_guard.reply_intent(:'p0',:'p1'::uuid,:'p2'::uuid,:'p3');"
     elif len(params) == 4:
         script += f"""BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
         WITH s AS MATERIALIZED (SELECT release_guard.snapshot({args}) AS value)
@@ -56,6 +58,8 @@ def query(params):
         FROM s WHERE value IS NOT NULL; COMMIT;"""
     elif len(params) == 6 and params[-1] == "report":
         script += "BEGIN READ WRITE; SELECT release_guard.report(:'p0',:'p1'::uuid,:'p2',:'p4'::uuid); COMMIT;"
+    elif len(params)==6 and params[-1]=="bind_source":
+        script += "BEGIN READ WRITE; SELECT release_guard.bind_source(:'p0',:'p1'::uuid,:'p2',:'p3',:'p4');COMMIT;"
     elif len(params) == 5:
         script += "SELECT release_guard.receipt(:'p0',:'p1'::uuid,:'p2',:'p4'::uuid);"
     else:

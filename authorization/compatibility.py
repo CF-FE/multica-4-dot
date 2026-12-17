@@ -76,7 +76,7 @@ def main():
     if not columns:
         raise SystemExit("no native contracts found")
     checks = [f"SELECT {cols} FROM public.{table} LIMIT 0;" for cols, table in columns]
-    checks.append("SELECT role FROM public.member LIMIT 0;")
+    checks.append("SELECT id,role,created_at FROM public.member LIMIT 0;")
     sql(args.container, "\n".join(checks))
     names = {
         x.split("/")[-1].split(".up.sql")[0]

@@ -16,9 +16,11 @@ import native
 if any(rule["adapter"] == "business_qualification" for rule in p.RULES.values()):
     import business_qualification
 
-def signed_qualification(cfg, notes, actor, when, asset):
-    """A signed grant still requires an independent, completed native review."""
-    p.require("formal" in cfg and cfg["references"] == ["review"] and cfg["independent"]
+def validate_qualification(cfg, notes, actor, when, asset):
+    """Both sources require an independent completed business review."""
+    native_scope = cfg.get("auto_bound") is True
+    review_digest = cfg["review_digest"] if native_scope else cfg["formal"]["sha"]
+    p.require(cfg["references"] == ["review"] and cfg["independent"]
               and cfg["reviewer"] != cfg["agent"] and cfg["reviewer"] in cfg["authorizers"]
               and cfg["reviewer"] != cfg["approver"] and (cfg["action"] == "qualification.register" or cfg["adapter"] == "external_effect"),
               "bad formal qualification")
@@ -31,11 +33,12 @@ def signed_qualification(cfg, notes, actor, when, asset):
                   and run["issue_id"] == cfg["issue"] and run["workspace_id"] == cfg["workspace"]
                   and datetime.fromisoformat(run["started_at"]) <= datetime.fromisoformat(note["created_at"])
                   <= datetime.fromisoformat(run["completed_at"]) <= datetime.fromisoformat(when)
-                  and note["content"] == "/note\n\nQUALIFICATION-REVIEW/1 " + cfg["formal"]["sha"],
+                  and (not native_scope or datetime.fromisoformat(note["created_at"]) >= datetime.fromisoformat(cfg["approved_at"]))
+                  and note["content"] == "/note\n\nQUALIFICATION-REVIEW/1 " + review_digest,
                   "missing independent signoff")
 
 
-ADAPTERS = {"signed_qualification": signed_qualification, "external_effect": signed_qualification}
+ADAPTERS = {"signed_qualification": validate_qualification, "external_effect": validate_qualification}
 if "business_qualification" in sys.modules:
     ADAPTERS["business_qualification"] = business_qualification.validate
 
@@ -46,7 +49,7 @@ def decide(record, req, asset, *, extra=None):
     actor = data["actor"]
     origin = data["origin"]
     p.require(
-        origin["config"] == cfg
+        origin["config"] == ({k:v for k,v in cfg.items() if k!="review_ref"} if cfg.get("auto_bound") else cfg)
         and origin["scope"] == cfg["id"]
         and all(actor[k] == cfg[k] for k in ("workspace", "project", "issue", "agent"))
         and actor["task"] == req["task"]
@@ -172,17 +175,26 @@ def decide(record, req, asset, *, extra=None):
     )
 
 
-def enrolled(token, task, scope):
+def enrolled(token, task, scope, action=None):
     p.require(p.uuid(task) and (scope=="*" or re.fullmatch("native_[0-9a-f]{32}",scope)), "bad lookup")
     rows = native.query([p.digest(token.encode("ascii")),task,scope])
     found = {}
     for cfg in rows:
+        if action and cfg["action"]!=action:
+            continue
         key = cfg["id"]
-        p.require(cfg["auto_bound"] is True and key == "native_"+cfg["formal"]["id"].replace("-","")
+        p.require(cfg["auto_bound"] is True and key == "native_"+cfg["authorization_source"].replace("-","")
                   and cfg["decision_id"]==key and key not in p.RULES and key not in found
-                  and cfg["action"]=="qualification.register" and cfg["independent"] is True
-                  and cfg["references"]==["review"] and cfg["level"]==2, "unexpected enrollment")
+                  and cfg["adapter"] in ("signed_qualification","external_effect") and cfg["independent"] is True
+                  and cfg["references"]==["review"] and cfg["level"]==p.policy.minimum(cfg["action"]), "unexpected enrollment")
         p.policy.route(cfg["action"], cfg)
+        if cfg["adapter"]=="external_effect":
+            from guard_writer import operation
+            subjects = cfg["subjects"]
+            p.require(all(all(s.get(k+"_id",cfg[k])==cfg[k] for k in ("workspace","project","issue"))
+                          for s in subjects) and
+                      sorted(operation(cfg["action"],s,cfg["project"]) for s in subjects)==cfg["executions"],
+                      "wrong native operations")
         found[key] = cfg
     return found
 
@@ -196,8 +208,8 @@ def resolve(req, token):
         return None
     matching = [c for c in p.RULES.values() if c["action"] == action
                 and all(c[k] == actor[k] for k in ("workspace","project","agent","issue"))]
-    if action == "qualification.register":
-        matching.extend(enrolled(token,req["task"],"*").values())
+    if action == "qualification.register" or spec.adapter=="external_effect":
+        matching.extend(enrolled(token,req["task"],"*",action).values())
     # Only return operation coordinates to the verified task. The ledger remains authoritative.
     keys = ("id","action","level","executions","review_ref","adapter","candidate","policy",
             "decision_id","agent","workspace","project","issue","purpose","max_uses")
@@ -206,7 +218,26 @@ def resolve(req, token):
                 bindings=[{k:c[k] for k in keys if k in c} for c in matching])
 
 
+def source_request(req):
+    if req.get("mode")=="reply_intent":
+        p.require(set(req)=={"mode","task","answer_id","kind"} and p.uuid(req["task"]) and p.uuid(req["answer_id"])
+                  and req["kind"] in ("approval","choice","adoption","feedback","stop","continuation"), "bad reply request")
+        return
+    p.require(set(req)=={"mode","task","action","purpose","candidate"} and p.uuid(req.get("task"))
+              and req["action"] in p.policy.ACTIONS and p.policy.ACTIONS[req["action"]].adapter in ("signed_qualification","external_effect") and p.is_hash(req["candidate"])
+              and re.fullmatch("[a-zA-Z0-9._-]{1,128}",req["purpose"]), "bad source request")
+
+
 def authorize(req, token):
+    if req.get("mode") in ("bind_source","reply_intent"):
+        source_request(req)
+        context = [p.digest(token.encode("ascii")), req["task"]]
+        actor = native.query(context)
+        if not actor or not native.allowed(token,actor):
+            return None
+        if req["mode"]=="reply_intent":
+            return native.query(context+[req["answer_id"],req["kind"],"none","reply_intent"])
+        return native.query(context+[req["candidate"],req["purpose"],req["action"],"bind_source"])
     if req.get("mode") == "resolve":
         return resolve(req,token)
     extra = None
@@ -322,7 +353,9 @@ class Handler(BaseHTTPRequestHandler):
             req = p.decode(self.rfile.read(int(length)))
             if not isinstance(req,dict):
                 return self.reply(400)
-            if req.get("mode") == "resolve":
+            if req.get("mode") == "bind_source":
+                source_request(req)
+            elif req.get("mode") == "resolve":
                 if not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:
                     return self.reply(400)
             elif req.get("scope") in p.RULES:
@@ -331,9 +364,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             else:
                 # Validate the wire shape before doing any task-scoped lookup.
-                placeholder = dict(action="qualification.register", level=2, adapter="signed_qualification",
-                                   anchors={}, references=["review"])
-                p.parse(req,extra={req["scope"]:placeholder})
+                if req.get("mode")=="report":
+                    p.require(set(req)=={"mode","task","scope","execution"} and p.uuid(req["execution"]), "report")
+                else:
+                    shape = dict(action="qualification.register",level=2,adapter="signed_qualification",
+                                 anchors={}, references=["review"])
+                    fields = dict(req)
+                    if "nonce" in fields:
+                        p.require(req.get("mode") in ("prepare","consume") and p.is_hash(fields.pop("nonce")), "nonce")
+                    p.parse(fields,extra={req["scope"]:shape})
         except (ValueError, TypeError, KeyError, RecursionError):
             return self.reply(400)
         try:

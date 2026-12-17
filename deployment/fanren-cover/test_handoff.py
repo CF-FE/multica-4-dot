@@ -253,6 +253,41 @@ class Handoff(unittest.TestCase):
         h._open_client.assert_called_once()
         self.guard.assert_not_called()
 
+    def test_read_only_continuation(self):
+        self.approve()
+        h = self.h
+        dispatch = self.comments[h.attempt()["dispatch"]]
+        dispatch["type"] = "comment"
+        before = h.slots.get(h.source)
+        q = self.note(uid(300), self.lead, "是否继续核对本次封面交接回执？")
+        q.update(type="comment", parent_id=dispatch["id"], created_at="2026-02-01T04:04:00Z")
+        a = self.note(uid(301), h.policy["approver"], "可以。")
+        a.update(type="comment", parent_id=q["id"], author_type="member", created_at="2026-02-01T04:05:00Z")
+        receipt = dict(kind="continuation", task=h.run, agent=self.lead, issue=h.issue,
+                       workspace=h.policy["workspace"], project=h.policy["project"],
+                       execution_authorized=False, question_id=q["id"], answer_id=a["id"],
+                       question_revision=1, answer_revision=1, source="native", intent="yes",
+                       question_sha=sha256(q["content"].encode()).hexdigest(),
+                       answer_sha=sha256(a["content"].encode()).hexdigest())
+        with patch("cover_cycle.continuation_reply", return_value=receipt) as call:
+            self.assertEqual(h.inspect_continuation(a["id"])["status"], "receipt_checked")
+            call.return_value = dict(receipt, source="advisory")
+            self.assertEqual(h.inspect_continuation(a["id"])["status"], "unconfirmed")
+            call.return_value = dict(receipt, intent="pause")
+            self.assertEqual(h.inspect_continuation(a["id"])["status"], "paused")
+            for bad in (dict(project=uid(302)), dict(answer_sha="0"*64), dict(task=uid(303)),
+                        dict(execution_authorized=True), dict(kind="approval")):
+                call.return_value = dict(receipt, **bad)
+                with self.assertRaises(ValueError):
+                    h.inspect_continuation(a["id"])
+            call.reset_mock()
+            q["content"] = "是否开始返工？"
+            with self.assertRaises(ValueError):
+                h.inspect_continuation(a["id"])
+            call.assert_not_called()
+        self.assertEqual(h.slots.get(h.source), before)
+        self.guard.assert_not_called()
+
     def test_lost_post_response_reconciled(self):
         self.approve()
         post = self.h.post
