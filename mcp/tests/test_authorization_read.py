@@ -93,8 +93,10 @@ class ReadTests(unittest.TestCase):
             self.assertNotIn("secret", json.dumps(result))
         self.assertEqual(self.native.get_issue.call_count, 6)
         check = self.call("check_authorization", action="representative.register")
-        self.assertEqual(check["blockers"], ["independent_source_check_missing",
-                                             "revocation_signal_needs_scope_check", "quota_exhausted"])
+        self.assertEqual(check["blockers"], ["revocation_signal_needs_scope_check", "quota_exhausted"])
+        self.assertEqual(check["current_attestation"], "absent")
+        self.assertIn("exact_attestation_refs",check["unchecked"])
+        self.assertTrue(check["requires_owner_recheck"])
         self.fetch.return_value["flags"]["purpose_unverified"] = True
         self.assertIn("purpose_or_limit_unverified",
                       self.call("check_authorization", action="representative.register")["blockers"])

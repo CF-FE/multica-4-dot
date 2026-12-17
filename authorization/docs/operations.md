@@ -20,7 +20,7 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
 - 部署根目录为 `/opt/multica-guard`，容器将发布目录的 `./code` 挂载到 `/code`。先按挂载布局准备代码、绑定与策略，不能直接把源码目录当成已装配发布包。
 - 核对镜像摘要、网络、证书、访问范围及数据库备份。私钥和数据库凭据保留在受控宿主的 `/etc/multica-guard`。客户端只分发经核对的公开证书。
 - 将首接模块 business_qualification.py 与同版 p023_representative_policy.py 放在部署根目录。在 /opt/multica-guard 放置清单中的 SQL、compose.yaml、compatibility.py 和部署脚本。code/ 按本次发布清单装配服务端代码、策略、读取配置和 SQL，逐项核对引用及摘要，移除旧版专属模块。看板 board-code/ 还需 coverage.json、readers.json 与页面。首次安装一并执行 board_access.sql 与 read_api.sql。仅分发公有证书 cert.pem 到受管客户端目录和原网关 /opt/multica-backend/guard.pem。私钥及数据库凭据留在腾讯。看板独立执行 provision-board.sh，参见[看板部署](board.md)。
-- 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。仅管理员可根据独审档案录入当前版本的证明。不得根据 challenge 自动生成。数据库信任受控运维岗，没有独立验证档案内容。暂停或恢复后重新核验。
+- 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。管理员维护可信来源及适用范围。仅凭 challenge 不能授权。独立岗形成判断后，运行时按已核验的绑定自动衔接，不逐笔人工插表。暂停或恢复后重新核验。
 - 安装后核对实际生效的绑定、触发器、数据库权限及授权服务可达性。用获准身份只读验证。隔离试验与真实业务放行分别留证。
 
 通用客户端安装 guard_writer.py、受管实例定位 endpoint.json 和固定服务公有证书 cert.pem。凡人资格登记业务入口另从 deployment/fanren-audio/qualification 安装 qualify.py 和 p023_representative_policy.py，服务端首接模块 business_qualification.py 与同版业务核验文件一并部署。跨端采用还需 dispatch.cer。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
@@ -86,3 +86,12 @@ fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备
 - 回退时先核在途，逐端移除本次两项，保留后续无关变更。仅当当前配置相对备份只差这两项时可复用原备份。腾讯为 /var/backups/easytier-pre-clou172.toml，Win 为 %ProgramData%/HerdrNetwork/guard172-backup/pre-clou172.toml。重载后核两端连接、Mac 和 Vultr 既有访问及 Win 拒绝。停用诊断包不影响语音桥。
 
 2026-12-17 晚间腾讯更新 snapshot、bind 和证据规则前已核备份目录 /var/backups/guard-quality.s8QkDHqB 的数据库归档目录与服务代码。Mac 原策略位于私有配置备份 guard-review-V4qfneT8。回退先停受影响执行，保留用途次数阻断、当前用量与撤销记录，核清在途后恢复已验组件并轮换 epoch、challenge，复验连续性和旧票拒绝，禁止直接恢复旧库上线。
+
+## 独立核源与自动关联
+
+1. 经办人关联原问题、实际答复、原生有权账号和同版对象。独立岗核原件、时序、范围与撤销，管理员在受信绑定的 registration_proof 指向审核过的原生 verification 评论，以 anchors 固定作者和原文摘要。既有批准依据可复用，原件换版或更改范围再核。不能凭聊天转述、连接身份、模型自报或任意见证自动签发。
+2. 当前负责人沿受管入口预检，核同版独审及其后实际采用。仅在没有实质未决异议时留 AUTHZ-NO-OBJECTION/1 注记，沿实际父帖并保留原字节。其他新评论改变挑战时重新核异议。核查挑战不能授予执行权。
+3. Guard 复核原生权限、核源岗独立性、原件及 Run、审批范围、时效、余额和变更完整性。prepare 在同一事务按 scope、epoch、challenge、changes、refs 保存核验记录和短票。只读请求不落账。consume 锁定对应记录并重验，成功才消费。无需逐笔写表或在原生 Run 内等待管理员。同号重放只查账。过期未用票若更换 Run，须重验新挑战，只允许替换 clearance，其他证据、范围与代次保持不变，旧票不复活。
+4. 更正或撤销时先暂停原授权、处置在途、核查独立原件和失效票，保留原核验历史。禁止靠删除单条核验记录撤销许可。失联、超时、不可读均不推定未消费。仅在原生实时核权、留痕完整且同范围没有票和登记时返回 not_registered，云端缺记录仍为 UNKNOWN。
+
+升级先核空闲、备份和数据库恢复。停 Guard 写者后用 python3 -IB upgrade_attestation.py 生成事务 SQL，经部署管理员 psql -X -v ON_ERROR_STOP=1 执行，实际脚本不读取凭据。迁移去掉 evidence_id 的单列唯一约束，保留复合主键，替换 snapshot、bind、receipt。服务和客户端同批恢复，核原有凭据失效、登记总数与原号回读。回退先停写、新旧核验记录对账并保留全部历史。已有同一来源多次核验时不能重建单列唯一约束，保持暂停，向前修复，勿覆盖当前账本。

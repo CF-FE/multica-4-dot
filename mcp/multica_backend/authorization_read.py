@@ -146,8 +146,10 @@ def project(data, name, args, card):
         flags = data["flags"]
         if flags.get("purpose_unverified") is True:
             blockers.append("purpose_or_limit_unverified")
-        if flags["attestation_present"] is not True:
-            blockers.append("independent_source_check_missing")
+        # A later comment rotates the current challenge even after a successful registration.
+        # This projection never proves that the independent source itself is absent.
+        current = flags["attestation_present"]
+        attestation = "present" if current is True else "absent" if current is False else "unknown"
         if flags["signal_present"] is not False:
             blockers.append("revocation_signal_needs_scope_check")
         if baseline["status"] != "active":
@@ -156,7 +158,7 @@ def project(data, name, args, card):
             blockers.append("quota_exhausted")
         if now < instant(info["valid_from"]) or (info["valid_until"] and now >= instant(info["valid_until"])):
             blockers.append("outside_period")
-        return dict(result, baseline=baseline, blockers=blockers, requires_owner_recheck=True,
+        return dict(result, baseline=baseline, blockers=blockers, current_attestation=attestation, requires_owner_recheck=True,
                     unchecked=["live_run", "revocation", "business_evidence", "independent_review", "exact_attestation_refs"])
     if name == "get_authorization_receipt":
         matches = [e for e in events if e["execution_id"] == args["execution_id"].lower()]

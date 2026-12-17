@@ -63,11 +63,11 @@ python3 -IB "$guard" --register --execution "$EXECUTION_ID" --ab "$AB_PATH" \
 
 客户端内部通过 HTTPS POST /v2/authorization 先按原生活动 Run 解析身份与项目，再执行 prepare 和 consume，120 秒一次性短票只在进程内传递。服务端重验后原子消费、扣额、登记并留回执。仅接受同一范围、决定、执行号的 registered 结果。外部动作另需幂等和对账。
 
-超时或换班先查原号。registered 沿用，unknown 继续对账，unconsumed、expired 或 retired 查明在途和原授权有效性后才考虑同号重验。避免换号重试或重复扣额。只回报必要范围、原件编号、执行号、时间、状态和缺口。禁止向评论、提示、日志、记忆或看板输出任务令牌、短票、凭据摘要、核查挑战或敏感正文。
+超时或换班先查原号。仅本人有效 Run 的受管回执 not_registered 证明该范围当时未登记；not_readable 表示身份或范围不可读，unknown 表示结果不确定。registered 沿用，unknown 继续对账，unconsumed、expired 或 retired 查明在途和原授权有效性后才考虑同号重验。避免换号重试或重复扣额。只回报必要范围、原件编号、执行号、时间、状态和缺口。禁止向评论、提示、日志、记忆或看板输出任务令牌、短票、凭据摘要或敏感正文。原生核查挑战只随规定注记提交，其他回程不用复述。
 
 ## 管理员
 
-本轮 P023 由运维独立核对原件并留存核验记录 UUID。部署管理员在受限 release_guard.attestation 绑定 scope、epoch、challenge、changes 及按 review、adoption、clearance 排序的引用。缺失时 independent_source_check_missing，由经办补齐，不请公子重复审批。
+独立岗核原件及异议，管理员核验受信绑定及其变化。执行岗用当前原生 Run 留限定注记，评论触发沿真实父帖回复。服务在受管 prepare 时自动校验已登记的独立回件，和短票同事务记录本次核验，consume 再核。无需等管理员逐笔写表。缺有效独立回件时由原岗补，不能从挑战或执行人自述生成许可。
 
 按仓库 authorization/README.md 和 docs/multica-upgrade-checklist.md 核对服务绑定、数据库角色、连续性、版本与实际写者。升级前暂停消费并隔离演练备份恢复，恢复后核旧票失效、撤销留痕和原生权限。无法证明连续性则保持暂停。区分隔离正反例、实际只读接入和生产执行证据。
 

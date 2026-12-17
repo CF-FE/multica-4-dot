@@ -27,11 +27,15 @@ Authorization Guard 是自部署 Multica 的执行授权服务。它回答一个
 | 看到的结果 | 下一步 |
 | --- | --- |
 | `independent_source_check_missing` | 由具备独立性的核验者核对同版原件及来源。经办方补证，不要求公子重复审批。 |
+| `not_registered` | 有效原生身份在当前范围内未查到对应票据或登记，执行前仍须重验。 |
+| `not_readable` / `unknown` | 身份或范围不可读 / 结果未知。保持原执行号并查证，不自动重做。 |
 | `registered` | 核对执行号、范围和决定，沿用回执，禁止重复登记 |
 | `version_changed`、`anchor_changed` | 重读原件和版本，确认变化是否影响原授权 |
 | `revoked_or_ambiguous`、`continuity_gap` | 停止相关动作，核撤销来源和历史连续性，不能靠重新取票消除缺口 |
 | `quota_exhausted` | 查已消费的执行回执，不能换执行号继续尝试 |
 | 超时、未知或服务不可用 | 先查原执行号并核实实际状态，未确认前保持停止 |
+
+[独立核源自动衔接与恢复](docs/operations.md#独立核源与自动关联) · [样板登记复盘](docs/acceptance.md#一次样板登记闭环)
 
 ## 升级与恢复
 
