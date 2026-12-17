@@ -5,7 +5,7 @@
 
 ## 背景
 
-交办链路需要在并发、超时和重启后找回同一张 Issue，并独立核对是否触发了预期 Run。Issue、工作流和 Run 由 Multica 持有。原信箱任务、结果版本与读确认沿用 Task Mailbox。CLOU-21 曾在回报原件时转入 `in_review`，额外触发项目复审。[实单记录](../workflow-reporting.md) · [跨端回程](004-reporting-and-recovery.md)
+交办链路需要在并发、超时和重启后找回同一张 Issue，并独立核对是否触发了预期 Run。Issue、工作流和 Run 由 Multica 持有。原信箱任务、结果版本与读确认沿用 Task Mailbox。CLOU-21 曾在回报原件时转入 `in_review`，额外触发项目复审。[实单记录](../archive/工作流与接续/workflow-reporting.md) · [跨端回程](004-reporting-and-recovery.md)
 
 ## 决策提案
 

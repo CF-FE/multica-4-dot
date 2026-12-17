@@ -20,24 +20,19 @@
 
 ## 2. 两条协作路径
 
-```mermaid
-flowchart TD
-    U["有权人"] -->|"原问题与明确答复"| M["Multica 原卡与项目负责人"]
-    M -->|"需要比较时，提供场景与约束"| D["Decision Service · 决策召回与经验沉淀"]
-    D <-->|"按项目检索，按来源留存"| H["Hindsight · 项目记忆"]
-    D -->|"建议、证据与反例"| M
-    M -->|"岗位接手"| A{"执行入口按动作分类"}
-    A -->|"L0 / L1，原生权限满足"| B["业务执行与结果"]
-    A -->|"L2 / L3，已接入的受保护动作"| G["Authorization Guard · 核权、重验、扣额"]
-    G -->|"条件满足，限绑定动作"| B
-    G -->|"拒绝或不明，交还缺项"| M
-    B -->|"产物、结果及验收"| M
-    M -->|"反馈实际采用和业务结果"| D
-    G -.->|"异步只读同步，限已接入范围"| D
-    M <-->|"有跨端委托时"| T["Task Mailbox 与受管 Worker"]
-```
+![从原卡交办到交付验收。Multica 按需调用决策召回和跨端交接，执行入口按策略分流，受管动作经 Guard 重验，产物回原卡验收。](share-doc/service-flow.svg)
+
+[查看大图与可编辑图源](share-doc/service-flow.svg)
 
 图中箭头表示责任和证据流向。部分步骤由经办人或现有工作流衔接，不代表服务之间均有自动调用。
+
+### 谁负责判级
+
+- **接入时**，业务入口维护者把具体操作映射到可信动作。[ACTIONS](../authorization/policy.py#L12) 定义最低等级，项目的[服务端绑定](../authorization/bindings.json)指定实际动作、等级和附加条件。绑定不能降低最低等级。
+- **办理时**，经办人或 Agent 把请求拆成具体动作，执行入口按策略选择办理路径。调用方不能自报低等级来放行。[Guard 协议校验](../authorization/protocol.py#L104)调用 [route()](../authorization/policy.py#L26) 校验受管绑定。未知动作、缺少必要绑定、适配器不匹配或审批条件不符时，Guard 拒绝办理。
+- **写入前**，接入的实际写者强制重验。Multica 原生工作流没有统一拦截所有外部工具。未接入的入口仍由原系统管控，详见[统一分级与自主执行](../authorization/docs/authorization-scope.md#统一分级与自主执行)。
+
+例如，同一张卡中，记录选择 `decision.record` 为 L1，登记代表轮资格 `representative.register` 为 L2，发布成品 `media.publish` 为 L3。当前 P023 绑定只覆盖代表轮登记。
 
 ### 决策与经验
 
@@ -85,6 +80,6 @@ flowchart TD
 | 授权与执行 | [适用范围](../authorization/docs/authorization-scope.md) · [架构](../authorization/docs/architecture.md) · [执行规范](../skills/authorization-guard/SKILL.md) | 有效授权、缺授权、撤销并发、额度耗尽、重试不重复扣额 |
 | 跨端交接与查看 | [T5 受管交接](deploy/t5-workspace-from-scratch.md) · [原线程契约](v2-handoff-contract.md) · [只读看板](../authorization/docs/board.md) | 签收可追溯、越权不可见、只读不产生业务动作 |
 
-同一主题只维护一份现行操作说明。旧方案含独立证据或仍有引用时，在原页标出适用期和替代入口，归入[历史资料](../README.md#历史资料)。重复说明改为链接。删除前核对引用、锚点、脚本依赖和独有证据。
+同一主题只维护一份现行操作说明。旧方案含独立证据或仍有引用时，按主题移入 `docs/archive/`，标出适用期和替代入口，更新引用并归入[历史资料](../README.md#历史资料)。重复说明改为链接。删除前核对引用、锚点、脚本依赖和独有证据。
 
 图解可参考 [4+1 架构视图](share-doc/v2/README.md)。阅读历史资料时，区分受管请示中保存的审批答复、Guard 管理的执行许可和业务系统中的实际结果。

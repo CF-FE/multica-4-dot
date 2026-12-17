@@ -1,6 +1,6 @@
 # 腾讯云 Multica Run 终态补报
 
-补报器每分钟检查已登记的具体 Run。发现 `failed`、`cancelled` 或 `completed` 时，它向 Task Mailbox 的原任务时间线写入一条带原生证据的 `task/activity`。协调员可据此回查交付物，再沿原 job 发布结果。[汇报约定](workflow-reporting.md) · [采纳的 ADR](https://github.com/CF-FE/task-mailbox-mcp/blob/main/docs/decisions/001-task-collaboration-platform.md)
+补报器每分钟检查已登记的具体 Run。发现 `failed`、`cancelled` 或 `completed` 时，它向 Task Mailbox 的原任务时间线写入一条带原生证据的 `task/activity`。协调员可据此回查交付物，再沿原 job 发布结果。[汇报约定](archive/工作流与接续/workflow-reporting.md) · [采纳的 ADR](https://github.com/CF-FE/task-mailbox-mcp/blob/main/docs/decisions/001-task-collaboration-platform.md)
 
 ## 本轮试点与实测
 

@@ -4,7 +4,7 @@
 
 ## 问题和证据
 
-CLOU-21 中，G8 从原会话投件，操作者建卡并指派，Mike 在真实 Run 内读取已存决定并回原 job。随后转入 `in_review` 意外触发项目既有复审。G8 缺少独立建卡和核对派发副作用的入口。工作区没有周期收信的 Autopilot，腾讯云的一分钟轮询用于已登记 Run 的异常补报。Vultr 到腾讯云私网的 `/health` 已返回 200，无凭据请求 `/api/me` 返回 401；云端 G8 专属身份的写入仍需取证。[实单记录](../workflow-reporting.md) · [补报器](../tencent-run-reporter.md)
+CLOU-21 中，G8 从原会话投件，操作者建卡并指派，Mike 在真实 Run 内读取已存决定并回原 job。随后转入 `in_review` 意外触发项目既有复审。G8 缺少独立建卡和核对派发副作用的入口。工作区没有周期收信的 Autopilot，腾讯云的一分钟轮询用于已登记 Run 的异常补报。Vultr 到腾讯云私网的 `/health` 已返回 200，无凭据请求 `/api/me` 返回 401；云端 G8 专属身份的写入仍需取证。[实单记录](../archive/工作流与接续/workflow-reporting.md) · [补报器](../tencent-run-reporter.md)
 
 ## 决策
 

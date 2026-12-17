@@ -1,6 +1,6 @@
 # 分阶段验证方案 · v0.1
 
-> [只读归档](../README.md#历史资料) · 插件 v0.1。现行验收与回退见 [MCP 部署手册](../deployment/multica-backend/README.md)。
+> [只读归档](../../../README.md#历史资料) · 插件 v0.1。现行验收与回退见 [MCP 部署手册](../../../deployment/multica-backend/README.md)。
 
 | 阶段 | 内容 | 放行门槛 |
 |---|---|---|

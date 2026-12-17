@@ -296,7 +296,7 @@ Vultr 从 `0.1.0-wake-074fc5835666` 切换至 `0.1.0-thread-232b90daa34d`。发�
 上游 Web/API/Daemon 有独立版本。更新腾讯云后要核 MCP 契约。日常按以下顺序处理。
 
 1. **发现候选。** 在仓库根目录执行 `python3 scripts/check_multica_release.py`。报告列出上游正式版、部署比较基线和各候选的官方变更链接。[发行检查工作流](../../.github/workflows/check-multica-release.yml)在默认分支且 Actions 启用时，计划每天北京时间 09:23 检查，也支持手动运行。
-2. **验证影响。** 对比 [兼容清单](../../compatibility/candidate_versions.json) 和发布说明。在具备隔离 Docker 环境的工作机运行 `python3 scripts/check_multica_candidate.py --isolated`，或手动运行 [GitHub 候选版检查](../../.github/workflows/check-multica-candidate.yml)。看 JSON 的逐项结果及退出码，`2` 表示证据或前置条件不足。账号归属、跨工作区拒绝、静默评论与触发 Run 是关键回归项。源码比对、原生测试路由和实际发行镜像要分别留证。[候选版验证](../../docs/multica-backend-candidate.md)
+2. **验证影响。** 对比 [兼容清单](../../compatibility/candidate_versions.json) 和发布说明。在具备隔离 Docker 环境的工作机运行 `python3 scripts/check_multica_candidate.py --isolated`，或手动运行 [GitHub 候选版检查](../../.github/workflows/check-multica-candidate.yml)。看 JSON 的逐项结果及退出码，`2` 表示证据或前置条件不足。账号归属、跨工作区拒绝、静默评论与触发 Run 是关键回归项。源码比对、原生测试路由和实际发行镜像要分别留证。[候选版验证](../../docs/archive/插件与升级/multica-backend-candidate.md)
 3. **升级腾讯云。** 按[腾讯云升级手册](../../docs/tencent-upgrade.md)核镜像及 Compose，停写后备份 **Multica PG17 和上传卷**，验证可恢复后再执行目标版迁移。回切前核实数据库迁移兼容性。镜像切回无法撤销已执行的数据库迁移。Task Mailbox 使用的 win-work PostgreSQL 18.7 独立维护。
 4. **从调用方复验。** 从 Vultr 核专属 PAT、项目、Issue 与 Run。从 Dot 验工具和目标对象，再按影响范围核写动作、腾讯云补报和原信箱回程。将镜像版本、适配器发行号、时间及实际通过的能力记入对应回执。2026-11-20 的记录里，腾讯云镜像为 `v0.11.0`，`v0.11.1` 为已发现的候选。[已记录的版本差距](../../docs/multica-backend-tasks.md#当前发行差距)
 

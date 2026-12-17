@@ -92,7 +92,7 @@ py=../decision-service/.venv/bin/python
 
 ## 从现有项目迁移与新项目接入
 
-见[分期规划](../../docs/production-continuation-plan.md)与[凡人原件验收](../../docs/production-continuation-acceptance.md)。通用包使用 Python 3.11+ 标准库，安装到本项目自己的发行目录，避免改变旧进程和其他项目的 Python 模块解析。Mac 上仍沿用原登记器和适配器。导出不携带任何项目的场景表、凭据、模型、生产入口、数据库或媒体。
+见[分期规划](../../docs/archive/工作流与接续/production-continuation-plan.md)与[凡人原件验收](../../docs/archive/工作流与接续/production-continuation-acceptance.md)。通用包使用 Python 3.11+ 标准库，安装到本项目自己的发行目录，避免改变旧进程和其他项目的 Python 模块解析。Mac 上仍沿用原登记器和适配器。导出不携带任何项目的场景表、凭据、模型、生产入口、数据库或媒体。
 
 ```sh
 py=../decision-service/.venv/bin/python

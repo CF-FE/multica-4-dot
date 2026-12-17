@@ -27,7 +27,7 @@
 ## 职责与后果
 
 1. 自部署 Multica 管理项目、状态、受理人、原卡讨论、Run、原生唤醒和可观察的派发结果。现有 CLI 与 Web 用于配置和取证。新增状态、外部编排器和 Multica Cloud 功能均不作为前置。
-2. 质量团队核候选版本和独立性，按原卡维护 `review_submission` 与 `review_loop` 的分工。原执行者修正，指定验收人签认。业务取舍沿[项目原入口](../decision-recall-loop.md)办理。保留[已移除自动待决策交接的决定](../workflow-reporting.md)，不因状态库中仍有 `started_2` 就重新启用。
+2. 质量团队核候选版本和独立性，按原卡维护 `review_submission` 与 `review_loop` 的分工。原执行者修正，指定验收人签认。业务取舍沿[项目原入口](../decision-recall-loop.md)办理。保留[已移除自动待决策交接的决定](../archive/工作流与接续/workflow-reporting.md)，不因状态库中仍有 `started_2` 就重新启用。
 3. 沿用 [ADR-007](007-unblock-route-selection.md) 的阻塞处理和 [ADR-009](009-native-continuation-and-shadow-checkpoint.md) 的原卡接续。原生队列修复能减少部分误派，无法证明原委托已兑现。原信箱回件、请求对账、解阻和补报继续各负其责。只有在同一失败条件下验证替代覆盖，才单独提出精简。
 4. 新模式若造成一次越权完成、错派、重复业务动作或证据丢失，就停止受影响流程的新交接，核对已派动作，按工作流恢复原说明及固定去向。若原生机制将来能约束允许的目标、恢复原执行者或执行验收条件，再复核本选择。
 

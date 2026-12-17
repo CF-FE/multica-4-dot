@@ -29,7 +29,7 @@
 | 原收件人读确认 | 原 Dot 从交办回执获得 `job_id`，显式 `get_result(job_id, version)`，核读正文及 SHA-256 后调 `ack_result_read(job_id, event_id, version, result_hash)`，并以匹配的 `RESULT_READ_ACKNOWLEDGED` 事件对账。历史 ACK 事件只保存版本与摘要，真实 Dot 收件验收还需其原生会话证据。只看 `recipient=cloud-dot` 会漏掉发给协调员的 job 的全部回程事件。自动通知需要验证实际送达时间及 Dot 主动读回。 |
 | 项目验收 | 指定验收人在原项目记录对应 Issue、Run、产物版本与业务结论。仅在委托或生效工作流要求独立复审时转入 `in_review`。聚合查询分别显示原生运行、已回报、信箱持久化、已读与业务验收，缺证据的维度保留未知。 |
 
-信箱读写沿既有 OAuth 和工具合同。MCP 可在分别获准读取各来源时展示引用、状态和检查时间；来源不可用或无权读取时附原因。Decision Service 提供获准的有限选项建议，Hindsight 提供历史证据检索，GitHub Projects 按已有正式关联显示验收看板。原生项目和原件仍各自持有正式记录。[结果与 ACK 实现](https://github.com/CF-FE/task-mailbox-mcp/blob/55217ff344021c34d227ac26fe38de61826bc3e3/mailbox_store.py#L304-L375) · [汇报实例](../workflow-reporting.md#2026-11-20-实施核对)
+信箱读写沿既有 OAuth 和工具合同。MCP 可在分别获准读取各来源时展示引用、状态和检查时间；来源不可用或无权读取时附原因。Decision Service 提供获准的有限选项建议，Hindsight 提供历史证据检索，GitHub Projects 按已有正式关联显示验收看板。原生项目和原件仍各自持有正式记录。[结果与 ACK 实现](https://github.com/CF-FE/task-mailbox-mcp/blob/55217ff344021c34d227ac26fe38de61826bc3e3/mailbox_store.py#L304-L375) · [汇报实例](../archive/工作流与接续/workflow-reporting.md#2026-11-20-实施核对)
 
 ## 新增与重跑的 Run 如何进入补报范围
 
@@ -48,7 +48,7 @@
 | CLOU-20 | `multica-mike-dot-20261120-01` 的收件字段为 `cloud-dot`。首轮 OMP 缺信箱 OAuth，补齐后在原卡用新 Run 得到 v1。`get_result(..., 1)` 的 SHA-256 与游标 26 的报告及游标 27 的 ACK 相同。原 G8 在验收提示后对正文做了实际复述并签收。另有首轮 Run `01a1f707-2114-79b6-807a-16702268b29a` 的 `completed` 原生观测，信箱观测游标 278，14:09 自然周期沿用原回执。 |
 | CLOU-21 | `g8-to-workspace-coordinator-20261120-01` 的收件字段为 `multica-workspace-coordinator`。G8 投件后，获授权操作者将其绑定原卡并交 Mike。游标 29 与独立 `get_result(..., 1)` 读回一致。按 `recipient=cloud-dot` 只查到 CLOU-20；按协调员收件字段能看到本件投件和 v1。当前事件流未见本件原 G8 的精确 ACK。Mike 转入 `in_review` 意外触发额外复审，复核方在额外 Run 派发前取消，原 Mike Run 已完成。 |
 
-[现场记录](../workflow-reporting.md#2026-11-20-实施核对) · [信箱验证记录](https://github.com/CF-FE/task-mailbox-mcp/blob/55217ff344021c34d227ac26fe38de61826bc3e3/docs/verification.md) · [独立补报试点](../tencent-run-reporter.md#本轮试点与实测)
+[现场记录](../archive/工作流与接续/workflow-reporting.md#2026-11-20-实施核对) · [信箱验证记录](https://github.com/CF-FE/task-mailbox-mcp/blob/55217ff344021c34d227ac26fe38de61826bc3e3/docs/verification.md) · [独立补报试点](../tencent-run-reporter.md#本轮试点与实测)
 
 | 开发验收场景 | 可观察的通过条件 |
 |---|---|

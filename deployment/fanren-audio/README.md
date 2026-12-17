@@ -131,7 +131,7 @@ CLOU-125 的只读复测 Run 01a264bc-ad19-76ac-8b47-8986373a2f47 从 eb6515e9-6
 
 ## 停顿修复与自动转听
 
-2026-12-12。原件与结果见[停顿修复验收](../../docs/production-continuation-acceptance.md#停顿修复发行与验证)。在 [接续引擎](../production_cycle/README.md#发布和回退) 发布，原业务目录和 Win 台账不迁移。
+2026-12-12。原件与结果见[停顿修复验收](../../docs/archive/工作流与接续/production-continuation-acceptance.md#停顿修复发行与验证)。在 [接续引擎](../production_cycle/README.md#发布和回退) 发布，原业务目录和 Win 台账不迁移。
 
 ### 正常入口
 

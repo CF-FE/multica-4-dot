@@ -75,7 +75,7 @@
 ## 4. Vultr Multica Backend MCP
 
 - [ ] 对照目标版涉及的 REST 路由、响应字段和权限语义，跑仓库契约测试，并在目标 Multica 部署上通过已部署 MCP 读回项目、Issue 和指定 Run。
-- [ ] 如果兼容性核对通过，记录现有 MCP 发行与已验证的 Multica 版本即可。如果契约变化或需支持已获准的新能力，先在隔离环境验证受影响的写入、对账和回执，再按手册换版。切换后读回 MCP 发行、入口及项目、Issue 和 Run。[候选版隔离验证](multica-backend-candidate.md) · [MCP 升级与回退](../deployment/multica-backend/README.md#升级与回退)
+- [ ] 如果兼容性核对通过，记录现有 MCP 发行与已验证的 Multica 版本即可。如果契约变化或需支持已获准的新能力，先在隔离环境验证受影响的写入、对账和回执，再按手册换版。切换后读回 MCP 发行、入口及项目、Issue 和 Run。[候选版隔离验证](archive/插件与升级/multica-backend-candidate.md) · [MCP 升级与回退](../deployment/multica-backend/README.md#升级与回退)
 
 ## 5. Multica Backend Cloud 云端插件
 

@@ -37,7 +37,7 @@ PYTHONPATH=mcp python3 -B -m unittest discover -s mcp/tests -q
 python3 -B -m unittest discover -s tests -q
 ```
 
-版本更新时可运行[发行检查](../scripts/check_multica_release.py)，再按[只读契约检查器](../scripts/check_multica_contract.py)和[候选版演练](../docs/multica-backend-candidate.md)取证。启动、打包和恢复步骤见[部署手册](../deployment/multica-backend/README.md)。真实云端 OAuth、写入和原件签收须分别核对原生回执。
+版本更新时可运行[发行检查](../scripts/check_multica_release.py)，再按[只读契约检查器](../scripts/check_multica_contract.py)和[候选版演练](../docs/archive/插件与升级/multica-backend-candidate.md)取证。启动、打包和恢复步骤见[部署手册](../deployment/multica-backend/README.md)。真实云端 OAuth、写入和原件签收须分别核对原生回执。
 
 ## 维护工作区 Docs
 

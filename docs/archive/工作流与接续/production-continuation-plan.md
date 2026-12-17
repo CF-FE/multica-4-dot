@@ -1,8 +1,8 @@
 # 生产任务通用接续与项目继承规划
 
-> [只读归档](../README.md#历史资料) · 2026-12-12 分期计划。当前部署和接入查[生产接续手册](../deployment/production_cycle/README.md)。
+> [只读归档](../../../README.md#历史资料) · 2026-12-12 分期计划。当前部署和接入查[生产接续手册](../../../deployment/production_cycle/README.md)。
 
-2026-12-12 · 实施依据为 [ADR-009](decisions/009-native-continuation-and-shadow-checkpoint.md)。本文件记录实施次序和验收边界。现场版本、实测数字和例外另见[验收记录](production-continuation-acceptance.md)。
+2026-12-12 · 实施依据为 [ADR-009](../../decisions/009-native-continuation-and-shadow-checkpoint.md)。本文件记录实施次序和验收边界。现场版本、实测数字和例外另见[验收记录](production-continuation-acceptance.md)。
 
 ## 一、要解决的问题
 

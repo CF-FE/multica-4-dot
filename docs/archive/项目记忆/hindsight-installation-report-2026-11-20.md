@@ -1,6 +1,6 @@
 # Multica 两台工作机的 Hindsight 安装与验收报告
 
-> [只读归档](../README.md#历史资料) · 2026-11 两台工作机安装快照。当前接入查[宿主手册](win-work-hindsight.md)和[发布流程](../deployment/hindsight/README.md)。
+> [只读归档](../../../README.md#历史资料) · 2026-11 两台工作机安装快照。当前接入查[宿主手册](../../win-work-hindsight.md)和[发布流程](../../../deployment/hindsight/README.md)。
 
 2026-11-18 至 11-20（北京时间），win-work 的 OMP、DSH、Hermes、Kimi，以及 mac-work 的 Kimi，均已在真实 Multica 任务中验证了**首轮自动召回**和**读取获准的其他项目 bank**。Hermes 和两端 Kimi 均有当前项目脱敏经验的实际写入及原 ID 读回回执。OMP 和 DSH 的验收只做了读取。公子已决定暂缓 mac-work Kimi 的后续处理。[项目总卡 CLOU-11](http://10.207.56.3:3000/cloud-work/issues/CLOU-11)
 
@@ -20,13 +20,13 @@
 
 - **项目路由。** Multica 会话依据 Daemon 托管标记、workspace 和项目 ID 确认当前 bank。五个入口均关闭整段会话自动留存。Hermes 和两端 Kimi 的未绑定场景验证了禁用自动召回及写入，跨库写探针在本地被拒。真实写入仅针对本项目的脱敏经验。[Hermes 实施卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-12) · [Windows Kimi 实施卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-14) · [Mac Kimi 实施卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-13)
 - **Kimi 的两条调用路径。** 两端在真实 Multica 首轮均能靠 hook 取得项目记忆。模型工具表缺少 `mcp__hindsight__*` 时，已验证的显式读取入口是 `kimi-project-memory`。Windows 验收时从 Multica 取回同版 Skill 脚本，从原任务目录启动，以保留项目绑定。[Windows 验收卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-18) · [Mac 验收卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-17)
-- **两次容易误判的结果。** 11-18 的 Hermes 回执来自本机 CLI，11-20 的 CLOU-16 才证实 Multica 派发的真实 ACP 路径。Mac Kimi 在 13:00 唤醒时复用了上午的会话，去重机制跳过自动注入。14:06 使用 `--fresh` 后，会话 ID、去重标记和首轮回执均为新值。首次召回也可能漏掉具体案例细节，精确结论应核对原文档。[历史接入与验收](win-work-hindsight.md#验收) · [CLOU-17](http://10.207.56.3:3000/cloud-work/issues/CLOU-17)
+- **两次容易误判的结果。** 11-18 的 Hermes 回执来自本机 CLI，11-20 的 CLOU-16 才证实 Multica 派发的真实 ACP 路径。Mac Kimi 在 13:00 唤醒时复用了上午的会话，去重机制跳过自动注入。14:06 使用 `--fresh` 后，会话 ID、去重标记和首轮回执均为新值。首次召回也可能漏掉具体案例细节，精确结论应核对原文档。[历史接入与验收](../../win-work-hindsight.md#验收) · [CLOU-17](http://10.207.56.3:3000/cloud-work/issues/CLOU-17)
 
 ## 原始回执索引
 
 ### 11 月 20 日晚的 Windows Kimi 共享配置
 
-软件实现工程师、研究分析师和默认模型验证角色共用 `~/.kimi-code`，三个角色均已挂载 `hindsight-memory`。Kimi 的 `mcp.json` 中 `mcpServers.hindsight.enabled` 为 `false`，原有 `UserPromptSubmit` hook 继续负责首轮召回。显式查询从任务工作目录执行 `~/.kimi-code/skills/hindsight-memory/scripts/win_kimi_memory.py`，由受限代理校验项目与操作。维护时同步 Windows 共享 Skill 与 Multica 已发布的同版内容。[Windows 调用脚本](../deployment/hindsight/win_kimi_memory.py)
+软件实现工程师、研究分析师和默认模型验证角色共用 `~/.kimi-code`，三个角色均已挂载 `hindsight-memory`。Kimi 的 `mcp.json` 中 `mcpServers.hindsight.enabled` 为 `false`，原有 `UserPromptSubmit` hook 继续负责首轮召回。显式查询从任务工作目录执行 `~/.kimi-code/skills/hindsight-memory/scripts/win_kimi_memory.py`，由受限代理校验项目与操作。维护时同步 Windows 共享 Skill 与 Multica 已发布的同版内容。[Windows 调用脚本](../../../deployment/hindsight/win_kimi_memory.py)
 
 win-work 晚间实际可执行文件为 Kimi 2.7.2。普通 Git 目录的 origin 只用于识别项目。要获得普通 checkout 的写权，还需宿主登记相应根目录与写入 bank。软件实现工程师用于过渡验证的独立 home 已撤下。[权限修复 CLOU-14](http://10.207.56.3:3000/cloud-work/issues/CLOU-14) · [工程师验收 CLOU-29](http://10.207.56.3:3000/cloud-work/issues/CLOU-29) · [研究员验收 CLOU-30](http://10.207.56.3:3000/cloud-work/issues/CLOU-30)
 

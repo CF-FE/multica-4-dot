@@ -29,16 +29,17 @@
 
 ## 历史资料
 
-已退役的清单和提案链接到固定提交。仍有手册或 ADR 引用的资料在原路径只读归档。新操作按上面的现行入口办理。
+已退役的清单和提案链接到固定提交。其余历史资料在 [docs/archive](docs/archive/) 按主题只读归档。新操作按上面的现行入口办理。
 
 | 时期 | 保留依据 |
 | --- | --- |
-| 插件 v0.1 | [能力范围](https://github.com/CF-FE/multica-4-dot/blob/7a3f27e4fa6232db9727b532448355b3c7ae0da4/docs/plugin-inventory.md) · [初期验证门槛](docs/validation-plan.md) |
-| 2026-11 | [v0.11 工作流与旧桥退役](docs/workflow-reporting.md) · [候选版隔离验证](docs/multica-backend-candidate.md) · [两台工作机记忆安装报告](docs/hindsight-installation-report-2026-11-20.md) |
+| 插件 v0.1 | [能力范围](https://github.com/CF-FE/multica-4-dot/blob/7a3f27e4fa6232db9727b532448355b3c7ae0da4/docs/plugin-inventory.md) · [初期验证门槛](docs/archive/插件与升级/validation-plan.md) |
+| 2026-11 | [v0.11 工作流与旧桥退役](docs/archive/工作流与接续/workflow-reporting.md) · [候选版隔离验证](docs/archive/插件与升级/multica-backend-candidate.md) · [两台工作机记忆安装报告](docs/archive/项目记忆/hindsight-installation-report-2026-11-20.md) |
+| 2026-11-29 至 12-02 | [旧决策自动交接的上线与退役](docs/archive/工作流与接续/decision-handoff.md) |
 | 2026-12-03 | [补报与接续提案](https://github.com/CF-FE/multica-4-dot/blob/7a3f27e4fa6232db9727b532448355b3c7ae0da4/docs/decision-reporting-and-run-continuation-proposal.md) · [私聊批准试验](https://github.com/CF-FE/multica-4-dot/blob/7a3f27e4fa6232db9727b532448355b3c7ae0da4/docs/g8-private-approval-proposal.md) |
-| 2026-12-12 | [生产接续分期规划](docs/production-continuation-plan.md) · [当期验收](docs/production-continuation-acceptance.md) |
+| 2026-12-12 | [生产接续分期规划](docs/archive/工作流与接续/production-continuation-plan.md) · [当期验收](docs/archive/工作流与接续/production-continuation-acceptance.md) |
 
-本地 `docs/v2/` 的早期方案和演练材料不随仓库分发。仍被引用的脚本与配置按各自手册维护。
+本地历史资料和回放脚本按主题存于 `docs/archive/本地/`，从其中的 README 查阅。仅迁移测试依赖的三个入口保留在 `docs/v2/`。这两处本地内容均不随仓库分发。
 
 ## 本地 Multica CLI 升级
 

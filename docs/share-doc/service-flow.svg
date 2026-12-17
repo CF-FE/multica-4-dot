@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="958" viewBox="0 0 960 958" role="img" aria-labelledby="title desc">
+  <title id="title">从原卡交办到交付验收</title>
+  <desc id="desc">Multica 原卡按需连接决策召回和跨端委托。常规动作按原生权限执行，已接入的受保护动作由 Authorization Guard 重验。授权不明时暂停该动作。执行结果回原卡验收并反馈给决策服务。</desc>
+  <style>
+    text { font-family: "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; text-anchor: middle; fill: #223650; font-size: 18px }
+    .title { font-size: 28px; font-weight: 700 }
+    .name { font-weight: 600; font-size: 23px }
+    .note { font-size: 16px }
+    .blue { fill: #184e93 }
+    .teal { fill: #046956 }
+    .violet { fill: #6745a1 }
+    .amber { fill: #8b480b }
+    rect { stroke-width: 1.5 }
+    .task { fill: #eaf3ff; stroke: #709fda }
+    .memory { fill: #e8f8f3; stroke: #77bcac }
+    .mail { fill: #f3effd; stroke: #ab97d7 }
+    .guard { fill: #fff4e4; stroke: #d7a45b }
+  </style>
+  <rect width="960" height="958" rx="20" fill="#fff"/>
+  <text class="title" x="480" y="44">从原卡交办到交付验收</text>
+  <g transform="translate(246 0)">
+    <rect class="memory" x="-212" y="72" width="424" height="78" rx="13"/>
+    <text class="name teal" y="104">Hindsight</text>
+    <text y="132">项目记忆 · 原件与反例</text>
+    <text class="teal" y="178">↕ 按项目召回与留存</text>
+    <rect class="memory" x="-212" y="194" width="424" height="78" rx="13"/>
+    <text class="name teal" y="226">Decision Service</text>
+    <text y="254">比较方案 · 记录实际采用与结果</text>
+    <text class="teal" y="302">↑ 场景与约束　 ↓ 建议与证据</text>
+  </g>
+  <g transform="translate(714 0)">
+    <rect class="mail" x="-212" y="72" width="424" height="78" rx="13"/>
+    <text class="name violet" y="104">Task Mailbox</text>
+    <text y="132">跨端委托 · 原号与回程</text>
+    <text class="violet" y="178">↕ 受管请示沿原号对账</text>
+    <rect class="mail" x="-212" y="194" width="424" height="78" rx="13"/>
+    <text class="name violet" y="226">T5 Worker</text>
+    <text y="254">受管单唯一写者 · 转达与签收</text>
+    <text class="violet" y="302">↑ 跨端请示　 ↓ 原帖回件</text>
+  </g>
+  <rect class="task" x="34" y="320" width="892" height="110" rx="14"/>
+  <text class="name blue" x="480" y="355">Multica · 项目原卡</text>
+  <text x="480" y="386">负责人交办与核收　／　原生身份、批准原件、工作流与 Run</text>
+  <text class="note" x="480" y="412">协作入口　 本地 Codex · 云端 Dot · 岗位 Agent</text>
+  <text class="blue" x="480" y="462">↓　经办人识别动作 · 执行入口按预设策略分流 · Guard 核对受管绑定</text>
+  <path d="M480 472 V482 H246 V499" fill="none" stroke="#4278bc" stroke-width="2"/>
+  <path d="M480 482 H714 V499" fill="none" stroke="#b8701a" stroke-width="2"/>
+  <path d="M239 496 h14 l-7 10Z" fill="#4278bc"/>
+  <path d="M707 496 h14 l-7 10Z" fill="#b8701a"/>
+  <g transform="translate(246 0)">
+    <rect class="task" x="-212" y="512" width="424" height="136" rx="14"/>
+    <text class="blue" y="541">L0 / L1 · 常规动作</text>
+    <text class="name" y="575">Multica 原生权限</text>
+    <text y="605">范围内读取 · 可逆操作</text>
+    <text class="note" y="631">核实身份和项目权限</text>
+    <text class="blue" y="678">↓ 原生权限满足</text>
+  </g>
+  <g transform="translate(714 0)">
+    <rect class="guard" x="-212" y="512" width="424" height="136" rx="14"/>
+    <text class="amber" y="541">L2 / L3 · 已接入的受保护动作</text>
+    <text class="name" y="575">Authorization Guard</text>
+    <text y="605">有权人授权 → 唯一账本</text>
+    <text class="note" y="631">重验来源、撤销、额度及独审要求</text>
+    <text class="amber" y="678">↓ 仅允许已核准的动作</text>
+  </g>
+  <rect x="34" y="695" width="892" height="76" rx="13" fill="#f4f7fb" stroke="#9bafc6"/>
+  <text class="name" x="480" y="727">业务执行系统</text>
+  <text x="480" y="754">按执行号防重 · 产物与实际结果留证</text>
+  <text class="blue" x="480" y="799">↓ 回原卡核对产物与验收范围</text>
+  <rect class="task" x="34" y="814" width="892" height="76" rx="13"/>
+  <text class="name blue" x="480" y="846">Multica · 负责人核收</text>
+  <text x="480" y="874">指定验收人核证　／　实际采用与业务结果回传 Decision Service</text>
+  <text class="note amber" x="480" y="918">↩ 授权不足或不明，暂停该动作并回原卡补证</text>
+  <text class="note teal" x="480" y="944">Guard → Decision Service　异步只读同步登记回执，限已接入范围</text>
+</svg>

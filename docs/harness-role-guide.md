@@ -24,7 +24,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 
 **当前绑定与证据**　2026-11-20 回读为 win-work OMP，模型配置 `cli-proxy-chat/gpt-6.2-sol`，允许工作区成员调用，并发 3。CLOU-4 的原卡及回合记录显示，Mike 汇总了多个运行时的结果，指出待补的验收证据，并按公子确认的标准回报结项。建议沿用这位协调员及其原有绑定。Hermes 的记忆与跨会话分诊、DSH 的流程工具可由专项岗位使用。
 
-**能力评估**　Mike 已有内建 Chief of Staff 系统指令和 Multica CLI 操作指引。2026-11-20 已增量挂载 `multica-backend`，任务归属、按 Run 取证、对账和唤醒规则均以该技能为准。工作区 `task-mailbox` HTTP MCP 已分配给 Mike，配置读回为启用。CLOU-20 补齐授权后，Mike 用 OMP 经 MCP 读取身份、按原 job 取件并发布了 v1。信箱已保存相同版本与摘要的独立读确认。OMP 的 Shell 权限还受 Windows 宿主账户影响，现有配置缺少强制工作区写入隔离的证明。[后端技能](../skills/multica-backend/SKILL.md) · [跨端汇报方案](workflow-reporting.md)
+**能力评估**　Mike 已有内建 Chief of Staff 系统指令和 Multica CLI 操作指引。2026-11-20 已增量挂载 `multica-backend`，任务归属、按 Run 取证、对账和唤醒规则均以该技能为准。工作区 `task-mailbox` HTTP MCP 已分配给 Mike，配置读回为启用。CLOU-20 补齐授权后，Mike 用 OMP 经 MCP 读取身份、按原 job 取件并发布了 v1。信箱已保存相同版本与摘要的独立读确认。OMP 的 Shell 权限还受 Windows 宿主账户影响，现有配置缺少强制工作区写入隔离的证明。[后端技能](../skills/multica-backend/SKILL.md) · [跨端汇报方案](archive/工作流与接续/workflow-reporting.md)
 
 ## cloud-work 新增专业角色（2026-11-20）
 
@@ -45,7 +45,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 
 **知识管理员按原卡使用项目记忆。** 专属启动器在任务私有配置中加载四个 Hindsight 工具。每次读写均以当前 Run 身份向 Multica 核对原 Issue、工作区和项目 UUID，再查 win-work 现有项目登记。默认读本库，显式跨库沿用获准只读范围，留存仅写原卡项目库。同一主题先召回、再按稳定 ID 读原文；已覆盖就引用，有出处的遗漏追加到原 ID。异步提交按原操作号查询，最后按原文档 ID 核对正文与摘要。角色依公子选择继续使用共享 Windows 账号，该约束在角色的正常记忆工具入口执行。[接入、复验及回退](win-work-hindsight.md#知识管理员按原卡读写)
 
-**已退役的 win-work Hermes 验证智能体。** 2026-11-20 17:53（北京时间），按公子要求归档「Hermes 默认模型验证（win-work）」，并核对其已从工作区活动列表移除。旧 ID `ea0882b6-f4b7-45be-91ab-7993f2df28cc` 的 6 个历史 Run 仍可读取（4 完成、1 失败、1 取消）。CLOU-4、12、16、19、23 均已结项，相关 Issue 没有启用中的唤醒。CLOU-16 曾验证正常 ACP 首轮记忆注入、按 ID 读取及本库留存，CLOU-19 的单行留存已在长度限制内重交并读回。CLOU-4 在 daemon 重启后自动重试，原任务未能交付；后来成功的是单独新开的会话。升级后仍需受控验证中断恢复，并复核 CLOU-12 的三处源码适配及备份。[故障原卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-4) · [接入验收](hindsight-installation-report-2026-11-20.md)
+**已退役的 win-work Hermes 验证智能体。** 2026-11-20 17:53（北京时间），按公子要求归档「Hermes 默认模型验证（win-work）」，并核对其已从工作区活动列表移除。旧 ID `ea0882b6-f4b7-45be-91ab-7993f2df28cc` 的 6 个历史 Run 仍可读取（4 完成、1 失败、1 取消）。CLOU-4、12、16、19、23 均已结项，相关 Issue 没有启用中的唤醒。CLOU-16 曾验证正常 ACP 首轮记忆注入、按 ID 读取及本库留存，CLOU-19 的单行留存已在长度限制内重交并读回。CLOU-4 在 daemon 重启后自动重试，原任务未能交付；后来成功的是单独新开的会话。升级后仍需受控验证中断恢复，并复核 CLOU-12 的三处源码适配及备份。[故障原卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-4) · [接入验收](archive/项目记忆/hindsight-installation-report-2026-11-20.md)
 
 ## 从角色要交付的结果开始
 
@@ -57,7 +57,7 @@ Mike 当前挂载四项 Skill：`workspace-coordination` 管交接与回程，`m
 | 结构化重构、交互调试 · `software_implementation` | **win-work OMP** 是工具匹配的候选。AST、LSP 和 DAP 可提供结构匹配、引用及断点证据。 | 确认目标语言服务和调试器可用。该岗位目前有固定版本架构依据，项目历史案例覆盖的是宿主运维。 |
 | Windows 运维工程师 · `workspace_runtime` | **win-work OMP**。可使用本机 PowerShell、Windows 管理工具和 MCP 服务，已验证提升后的进程身份和工具结果。 | 普通工作区维护可复用 DSH。修改系统文件、安装服务或使用凭据时，按任务给出目标、授权范围、恢复方法及验收证据。 |
 | Multica 系统管理员 | **win-work OMP + `multica-backend`**。适合查实例、核对 Run、使用任务内 CLI 回报。 | 涉及 workspace owner 能力时，分别核验操作者与普通 Run 的身份、调用范围和一项可恢复操作。技能、宿主管理员、平台令牌各有独立作用。 |
-| 项目知识维护 · `workspace_knowledge` | **win-work Hermes** 已用真实 Multica ACP 任务验证首轮项目记忆和获准的跨库读取。OMP 和 DSH 也有各自的派发与读取回执。 | 需要在宿主中断后无人值守续跑的岗位，仍须单独验证恢复。引用具体历史结论时按原文档核查。[五端安装与验收报告](hindsight-installation-report-2026-11-20.md) |
+| 项目知识维护 · `workspace_knowledge` | **win-work Hermes** 已用真实 Multica ACP 任务验证首轮项目记忆和获准的跨库读取。OMP 和 DSH 也有各自的派发与读取回执。 | 需要在宿主中断后无人值守续跑的岗位，仍须单独验证恢复。引用具体历史结论时按原文档核查。[五端安装与验收报告](archive/项目记忆/hindsight-installation-report-2026-11-20.md) |
 
 有可复用角色时，先看它能否交付样本、是否接触过待审产物、权限是否覆盖任务。统一使用一种运行时可减少插件和升级维护，但 Windows 服务、独立审查与特定工具各有自己的验收条件。只有任务确实受数据位置、权限边界、工具或独立性约束时，才值得增加一个组合。以下判断有对应案例，速度、成本和模型质量尚无同题对照数据。
 
@@ -174,7 +174,7 @@ dsh-ssh --stdio
 
 **结构。** CLI、ACP 及可选的常驻 Gateway 共用 Python 的 `AIAgent`。核心循环在预算内调用模型、经工具注册表选择处理器，把结果送回下一轮。Gateway 另管入口、会话路由和结果投递。运行时把原始会话与消息放在本机 SQLite，内置 Memory 保存短事实，Skills 按需加载操作方法，外部 Hindsight 提供项目经验。对跨日交接而言，这意味着原始会话可查证、已有经验可召回、操作方法可单独维护。[0.19 对应发布线的官方架构](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/website/docs/developer-guide/architecture.md) · [工具注册与筛选](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/tools/registry.py#L530-L565)
 
-**选型取舍。** Hermes 适合跨会话故障分诊、交接和知识维护。11-18 的 win-work CLI 新会话首轮注入 15 条记忆。11-20 的 CLOU-16 进一步验证了 Multica 派发：Hermes 0.23.2 的新 ACP 会话在首个业务工具前收到 21 条项目记忆，并按 ID 读回本库和获准外库的文档，显式召回各 7 条。自动注入可能遗漏具体结论，需以实际模型上下文和原件核对。运维涉及本机会话历史、profile、外部 bank 及工具后端，local 终端权限来自宿主账户。Gateway 常驻、故障后自动恢复和后台形成 Skills 各需专门验证。[ACP 验收原卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-16) · [各端接入报告](hindsight-installation-report-2026-11-20.md) · [原生后台复盘的工具范围](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/agent/background_review.py#L809-L833)
+**选型取舍。** Hermes 适合跨会话故障分诊、交接和知识维护。11-18 的 win-work CLI 新会话首轮注入 15 条记忆。11-20 的 CLOU-16 进一步验证了 Multica 派发：Hermes 0.23.2 的新 ACP 会话在首个业务工具前收到 21 条项目记忆，并按 ID 读回本库和获准外库的文档，显式召回各 7 条。自动注入可能遗漏具体结论，需以实际模型上下文和原件核对。运维涉及本机会话历史、profile、外部 bank 及工具后端，local 终端权限来自宿主账户。Gateway 常驻、故障后自动恢复和后台形成 Skills 各需专门验证。[ACP 验收原卡](http://10.207.56.3:3000/cloud-work/issues/CLOU-16) · [各端接入报告](archive/项目记忆/hindsight-installation-report-2026-11-20.md) · [原生后台复盘的工具范围](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/agent/background_review.py#L809-L833)
 
 **周期任务与经验复用。** 固定发布线中的后台复盘要累积到配置阈值、能使用技能管理工具，并取得完整且未被中断的回复，才有机会创建或修订 Skill。可重复的巡检、历史分诊、个人稳定偏好、跨渠道交接各有收益。临时故障只有经过再次复现才适宜固化成步骤。Gateway 投递账本可重投已完成的回复，必要时以业务 ID 去重。创建 Skill、下次加速、任务完成、消息送达需要各自的证据。[发布线复盘实现](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/agent/turn_finalizer.py) · [官方 Cron](https://hermes-agent.nousresearch.com/docs/user-guide/features/cron) · [结果投递账本](https://github.com/NousResearch/hermes-agent/blob/3ef6bbd201263d354fd83ec55b3c306ded2eb72a/gateway/delivery_ledger.py)
 
@@ -347,7 +347,7 @@ win-work 的 Kimi 2.7.2 会话可在任务目录 `.kimi/skills/<名称>/SKILL.md
 
 **决策 MCP 优先级：低（研究分析师、运维工程师、Multica 系统管理员）。** 三个岗位优先交付本职任务。已有依据和明确步骤时直接执行；职责内有多个可行方案，且选择会明显影响交付或风险时，才按需调用。涉及项目方向或跨团队资源取舍时，沿原卡把证据和建议交给项目负责人或工作区协调员。后续适配和专项复验优先保障负责人、协调员；这三个岗位遇到实际任务受阻时再跟进。
 
-以下为 2026-11-21 的 Windows 验收记录。研究分析师（当时使用 Kimi 2.7.2）、运维工程师和 Multica 系统管理员（OMP 19.0.1）的工作区均启用 `decision-service-agent`，三个角色各有一个服务端 `multica-agent-<Agent UUID>`。2026-11-21 核实三者的项目清单均含「Multica 运行时验证」与 `fanren-work`，独立决策身份的检索 bank 数为 0。以下实单只在验证项目执行，使用 `recall=skip`。平台账号和原生 MCP 的调用身份分别核对。[角色与项目授权](workflow-reporting.md#决策服务的项目与-agent-授权)
+以下为 2026-11-21 的 Windows 验收记录。研究分析师（当时使用 Kimi 2.7.2）、运维工程师和 Multica 系统管理员（OMP 19.0.1）的工作区均启用 `decision-service-agent`，三个角色各有一个服务端 `multica-agent-<Agent UUID>`。2026-11-21 核实三者的项目清单均含「Multica 运行时验证」与 `fanren-work`，独立决策身份的检索 bank 数为 0。以下实单只在验证项目执行，使用 `recall=skip`。平台账号和原生 MCP 的调用身份分别核对。[角色与项目授权](archive/工作流与接续/workflow-reporting.md#决策服务的项目与-agent-授权)
 
 **OMP。** 两个岗位都在首个新会话直接使用已启用的工作区 HTTP 条目。OMP 的工具轨迹可能显示为 `read`、`write` 或 `eval`。先通过 `xd://` 查决策工具及 schema，再由动态工具调用 `get_decision`、`evaluate_decision` 和 `record_decision_feedback`。验收时核目标工具、实际请求号和服务端 caller。两个角色均沿用原运行时配置。
 
@@ -369,7 +369,7 @@ win-work 的 Kimi 2.7.2 会话可在任务目录 `.kimi/skills/<名称>/SKILL.md
 
 ### 新角色先领身份，再接运行时
 
-1. 取新 Agent、工作区和目标项目的原生 UUID。在角色上启用工作区条目 `decision-service-agent`，挂载 `decision-service` Skill。管理员从能列全项目的身份预览授权同步范围，再按批准范围应用。服务端应读回唯一 `multica-agent-<Agent UUID>`、完整项目 UUID 清单和该身份的 bank 权限（本批为 0）。`DECISION_AGENT_TOKEN` 随本角色的 Run 注入。新增项目按项目登记流程再同步。配置与交接材料只写变量引用。[授权同步与撤销](workflow-reporting.md#决策服务的项目与-agent-授权)
+1. 取新 Agent、工作区和目标项目的原生 UUID。在角色上启用工作区条目 `decision-service-agent`，挂载 `decision-service` Skill。管理员从能列全项目的身份预览授权同步范围，再按批准范围应用。服务端应读回唯一 `multica-agent-<Agent UUID>`、完整项目 UUID 清单和该身份的 bank 权限（本批为 0）。`DECISION_AGENT_TOKEN` 随本角色的 Run 注入。新增项目按项目登记流程再同步。配置与交接材料只写变量引用。[授权同步与撤销](archive/工作流与接续/workflow-reporting.md#决策服务的项目与-agent-授权)
 2. 在自定义 prompt 写明岗位可以决定什么。质量审查员可选补测顺序，按原件判定质量。辩证复核专员交建议和异议，由负责人决定采纳。知识管理员可选索引编排，冲突事实与正式合并由有权者裁定。直做、查证、按需决策及反馈遵循同一协作规则。[岗位决策规则](../skills/workspace-coordination/SKILL.md#主动推进与按需决策)
 3. 按相应 harness 完成下方接入，保留该角色其余 MCP、模型和记忆配置。迁移的角色停用自己的旧 `decision-service-dsh` 或 `decision-service-hermes`。读回 workspace 分配、角色同名配置和 prompt，再以该角色启动新会话验收。
 
