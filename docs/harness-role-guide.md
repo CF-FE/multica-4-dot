@@ -134,6 +134,10 @@ mac-work 有经过返工复审验证的审查链路。win-work 上的工具、�
 
 **长期运行与安全。** 上游有桌面及 Web 组合，Web Host 可以挂载 Schedule，Teams 是否启用由会话配置决定。本机 Job 可以跨回合继续，所属 Agent 或 Job 服务销毁时才进入相应取消与回收流程。安装后需要长期存活的服务应明确独立的服务所有者和生命周期。审批事件能帮助审计一次调用，Windows 文件沙箱的部分约束、网络和进程可见性仍要分别考虑。通过这些机制无法直接推出企业合规结论。[Job 生命周期](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/packages/jobs/jobs-local/README.md#L53-L67) · [定时投递](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/docs/subsystems/schedule.md#L118-L133) · [团队模式](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.3/docs/subsystems/agent-team.md#L78-L82)
 
+#### win-work DSH 通用临时目录
+
+2026-12-17 起，受管 Multica 和 SSH 启动器为新 DSH 进程提供专用 Python 3.11 入口。标准库临时目录工作优先核对实际解释器和原岗探针，再直接运行原脚本。无需业务脚本替换临时目录工厂。项目锁定的其他 Python 不自动适配。不要通过放宽工作区、改系统 Python 或向共享目录追加权限解决此类问题。[CLOU-171 部署、验证与回退](../deployment/dsh-ops/python/README.md)
+
 #### win-work DSH SSH 直启故障案例
 
 **现象与定位。** 2026-11-30，win-work 的 DSH 为 `0.2.3-alpha.2`。原 `dsh-ops 0.5.5` 因宿主版本不兼容而被跳过，升级到 `0.5.7` 后已验证 `ops_read_files`。但同机从 SSH 直接用桌面版 CLI 启动 DSH 时，`ops_bash` 和 `pwsh` 在 `workspace-write` 下都无命令输出，退出码为 `3221225794`（`0xC0000142`，`STATUS_DLL_INIT_FAILED`）。探针移到 Multica 工作区所在目录下仍复现，给 SSH 分配终端也未恢复。进程探针显示旧入口启动的 `DeepSeek Harness.exe` 未附着 Windows 控制台，新入口的 `node.exe` 在普通 SSH 会话中成功附着。这个对照与上游对受限子进程控制台继承的说明一致。遇到同一错误，先核实际启动进程、控制台和原始退出码，再决定改哪一路。[dsh-ops 兼容范围](https://github.com/T-Auto/dsh-ops/releases/tag/v0.5.7) · [DSH Windows ACL 与控制台](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/sandbox/sandbox-windows-acl/README.md#verified-boundaries)
