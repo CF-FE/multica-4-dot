@@ -10,6 +10,10 @@ BEGIN
     (E'　同意，\n 就按这个办！\t','episode.accept',NULL,'yes'),
     ('批准！','media.publish',NULL,'yes'),
     ('采用 B','sample.adopt','B','yes'),
+    ('B 比较自然，就用 B。','sample.adopt','B','yes'),
+    ('B比较自然就用B','recording.produce','B','unclear'),
+    ('B比较自然就用B，只限试听','sample.adopt','B','unclear'),
+    ('可以，但只在内部验收','sample.adopt','B','limited'),
     ('自然，采用Ｂ。','cover.adopt','B','yes'),
     ('采用 B','sample.adopt','A','unclear'),
     ('采用 B','cover.adopt',NULL,'unclear'),
@@ -45,5 +49,36 @@ BEGIN
    WHERE release_guard.native_answer(body,action_name,option_label) IS DISTINCT FROM expected
  LOOP
    RAISE EXCEPTION 'native answer mismatch: %', mismatch;
+ END LOOP;
+END $test$;
+
+DO $test$
+DECLARE mismatch record;
+BEGIN
+ FOR mismatch IN
+   SELECT * FROM (VALUES
+    ('选方案一还是方案二？','采用第二种','choice','select','方案二'),
+    ('选择 A 或 B？','采用第二种','choice','select','B'),
+    ('选择 B 或 A？','采用第二种','choice','unclear',NULL),
+    ('是否继续核查？','按你的建议继续推进','continuation','yes',NULL),
+    ('是否新增授权？','按你的建议继续推进','approval','unclear',NULL),
+    ('选方案一还是方案二？','方案二','choice','select','方案二'),
+    ('方案二十还是方案一？','方案二','choice','unclear',NULL),
+    ('选方案一还是方案二？','方案二，但先不要执行','choice','unclear',NULL),
+    ('采用 A 还是 B？','B 比较自然，就用 B。','adoption','select','B'),
+    ('采用 A 还是 B？','B比较自然就用A','choice','unclear',NULL),
+    ('采用 A 还是 C？','B比较自然就用B','choice','unclear',NULL),
+    ('采用 A 还是 B？','B比较自然就用B','approval','unclear',NULL),
+    ('试听反馈如何？','整体完整，清晰，尾音完整。','feedback','feedback',NULL),
+    ('试听反馈如何？','完整，但不清晰','feedback','unclear',NULL),
+    ('是否继续核对？','好，继续推进。','continuation','yes',NULL),
+    ('是否继续核对？','可以，但只限一次。','continuation','limited',NULL),
+    ('是否暂停操作？','同意','stop','pause',NULL),
+    ('是否撤销许可？','可以','stop','revoke',NULL)
+   ) cases(question,body,kind,intent,label)
+   WHERE release_guard.reply_meaning(question,body,kind) IS DISTINCT FROM
+         jsonb_build_object('intent',intent,'option',label)
+ LOOP
+   RAISE EXCEPTION 'reply meaning mismatch: %', mismatch;
  END LOOP;
 END $test$;

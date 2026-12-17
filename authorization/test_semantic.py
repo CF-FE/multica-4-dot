@@ -10,6 +10,7 @@ from uuid import uuid4
 root = Path(__file__).resolve().parent
 sys.path[:0] = [str(root), str(root.parent)]
 import semantic as s
+import reply_client as reply
 
 
 def suggestion(body):
@@ -50,6 +51,28 @@ class Semantics(unittest.TestCase):
         self.assertEqual(a["recall"],"skip")
         self.assertNotIn("not on wire", json.dumps(a))
         self.assertEqual(a["context"]["answer"],"可以，但先不要执行")
+
+    def test_complex_feedback_is_only_advisory(self):
+        def evaluate(body):
+            self.assertFalse({"approve","select"} & {c["candidate_id"] for c in body["choices"]})
+            return suggestion(body) | dict(candidate_id="feedback", answer=dict(type="choice", choice="feedback"))
+        self.evaluate.side_effect = evaluate
+        actor = dict(workspace=self.context["workspace"], agent=os.environ["MULTICA_AGENT_ID"],
+                     project=self.project, issue=self.context["issue"], task=str(uuid4()))
+        pair = dict(self.context, actor=actor, project=self.project, kind="feedback", question="试听如何？",
+                    answer="声音挺舒服，尤其开头那句。", intent="unclear")
+        with patch.object(reply.client,"native_identity",return_value=(actor["task"],"fixture")), patch.object(
+                reply.client,"request",return_value=pair) as req:
+            def read():
+                return reply.classify("feedback", pair["answer_id"])
+            result = read()
+            self.assertEqual((result["intent"], result["source"]), ("feedback","advisory"))
+            self.assertFalse(result["execution_authorized"])
+            req.side_effect = [pair,dict(pair, intent="revoke"),dict(pair,answer_revision=2)]
+            self.assertEqual(read()["intent"],"unknown")
+            self.assertEqual(read()["intent"],"unknown")
+            self.assertEqual(self.evaluate.call_count,2)
+            self.assertEqual(self.evaluate.call_args_list[0],self.evaluate.call_args_list[1])
 
     def test_denial_and_stale_result(self):
         for corruption in [dict(project_id=str(uuid4())),dict(input_digest="stale"),dict(candidate_id="approve"),

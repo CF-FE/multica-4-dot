@@ -36,12 +36,14 @@ def record_reply(cp, kind, original, classify, *, read=False):
     if cp.caller_scope != "multica-agent-" + agent or str(UUID(agent)) != agent:
         raise ValueError("missing native lead")
     expected = dict(original, agent=agent, workspace=cp.workspace_id, project=cp.project_id, issue=cp.issue_id)
+    if isinstance(result, dict) and result.get("kind",kind) != kind:
+        raise ValueError("different question kind")
     if (not isinstance(result, dict) or result.get("execution_authorized") is not False
             or any(type(result.get(k)) is not type(v) or result[k] != v for k, v in expected.items())):
         raise ValueError("unverified original reply")
     option = result.get("option")
     if (result.get("source") != "native" or result.get("intent") != INTENTS[kind]
-            or (kind == "choice" and (not isinstance(option, str) or not re.fullmatch("[A-Z]", option)))
+            or (kind == "choice" and (not isinstance(option, str) or not re.fullmatch("[A-Z]|方案[一二三四五六七八九十1-9]", option)))
             or (kind == "feedback" and option is not None)):
         return {"status": "needs_review", "execution_authorized": False}
     # Reclassification precedes every replay. Conflicts cannot overwrite a prior choice.

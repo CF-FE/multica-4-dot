@@ -13,4 +13,4 @@ bindings=$(python3 -B -c 'import test_guard,json; print(json.dumps(test_guard.sy
 for pass in 1 2;do
  python3 -IB upgrade_sources.py |docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -d synthetic
 done
-GUARD_SYNTHETIC=1 python3 -IB test_native_sources.py -v
+GUARD_SYNTHETIC=1 python3 -IB test_http.py -v

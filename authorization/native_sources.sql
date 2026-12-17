@@ -245,15 +245,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
  WITH active AS MATERIALIZED (SELECT release_guard.context(token_digest,task) AS ctx)
  SELECT jsonb_build_object('question_id',q.id,'answer_id',a.id,'question_revision',q.revision,
    'answer_revision',a.revision,'workspace',q.workspace_id,'issue',q.issue_id,'project',ctx->>'project',
-   'kind',kind,'question',q.content,'answer',a.content,
-   'option',substring(a.content from '([A-Z])'),
-   'intent',CASE
-      WHEN kind IN ('choice','adoption') AND q.content ~ ('(^|[^A-Za-z])'||substring(a.content from '([A-Z])')||'([^A-Za-z]|$)')
-          AND a.content ~ '^[[:space:]　]*(采用|选择|选)?[[:space:]　]*[A-Z][。.!！[:space:]　]*$' THEN 'select'
-      WHEN kind='feedback' AND q.content ~ '(反馈|完整|清晰|听感|试听|验收)' AND a.content ~ '^完整[，,[:space:]]+清晰[。.!！]*$' THEN 'feedback'
-      WHEN kind='continuation' AND a.content ~ '^[[:space:]　]*(继续|请继续|继续推进|继续处理)[。！![:space:]　]*$'
-           AND q.content ~ '(继续|接续|跟进)' THEN 'yes'
-      ELSE release_guard.native_answer(a.content,kind,NULL) END)
+   'kind',kind,'question',q.content,'answer',a.content) || release_guard.reply_meaning(q.content,a.content,kind)
  FROM active JOIN public.comment a ON a.issue_id=(ctx->>'issue')::uuid AND a.workspace_id=(ctx->>'workspace')::uuid
  JOIN public.comment q ON q.id=a.parent_id AND q.issue_id=a.issue_id AND q.workspace_id=a.workspace_id
  JOIN public.member m ON m.workspace_id=a.workspace_id AND m.user_id=a.author_id

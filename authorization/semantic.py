@@ -49,9 +49,13 @@ def classify(question: str, answer: str, project: str, context: dict) -> str:
         service = DecisionServiceREST(cfg["service"], os.environ["DECISION_AGENT_TOKEN"],
                                       caller_scope=f"multica-agent-{agent}", timeout=4)
         exchange = dict(kind=kind, question=question, answer=answer)
-        body = dict(schema_version=1, kind="choice", project_id=project, question=PROMPT, choices=CHOICES,
+        choices = CHOICES
+        if kind == "feedback":
+            choices = [choice for choice in CHOICES if choice["candidate_id"] not in ("approve", "select")]
+            choices.append(dict(candidate_id="feedback", description="仅说明体验、质量或验收反馈，不是执行许可", parameters={}))
+        body = dict(schema_version=1, kind="choice", project_id=project, question=PROMPT, choices=choices,
                     context=exchange, subject_ref=ref, recall="skip", expects_application=False,
-                    snapshot=dict(state_digest=_digest(exchange), candidate_digest=_digest(CHOICES)))
+                    snapshot=dict(state_digest=_digest(exchange), candidate_digest=_digest(choices)))
         body["request_id"] = "reply-v1-" + _digest(body)
         record = service.evaluate(body)
         if (record.get("project_id") != project or record.get("request_id") != body["request_id"]

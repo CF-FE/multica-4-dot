@@ -220,6 +220,9 @@ def resolve(req, token):
                 bindings=[{k:c[k] for k in keys if k in c} for c in matching])
 
 
+SOURCE_MODES = frozenset({"bind_source", "reply_intent"})
+
+
 def source_request(req):
     if req.get("mode")=="reply_intent":
         p.require(set(req)=={"mode","task","answer_id","kind"} and p.uuid(req["task"]) and p.uuid(req["answer_id"])
@@ -231,7 +234,7 @@ def source_request(req):
 
 
 def authorize(req, token):
-    if req.get("mode") in ("bind_source","reply_intent"):
+    if req.get("mode") in SOURCE_MODES:
         source_request(req)
         context = [p.digest(token.encode("ascii")), req["task"]]
         actor = native.query(context)
@@ -358,10 +361,10 @@ class Handler(BaseHTTPRequestHandler):
             req = p.decode(self.rfile.read(int(length)))
             if not isinstance(req,dict):
                 return self.reply(400)
-            if req.get("mode") == "bind_source":
+            if req.get("mode") in SOURCE_MODES:
                 source_request(req)
             elif req.get("mode") == "resolve":
-                if not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:
+                if set(req)!={"mode","task","action"} or not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:
                     return self.reply(400)
             elif req.get("scope") in p.RULES:
                 p.parse(req)

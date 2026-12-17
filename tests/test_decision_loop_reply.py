@@ -36,6 +36,16 @@ class Reply(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.record(option="C")
 
+    def test_numbered_choice_and_revocation(self):
+        event = self.record(option="方案二")
+        self.assertEqual(event["option"], "方案二")
+        self.assertEqual(self.record(option="方案二",read=True), dict(event,status="verified"))
+        self.assertEqual(self.record(intent="revoke",option=None,read=True)["status"], "needs_review")
+        self.refs["answer_revision"] += 1
+        with self.assertRaises(ValueError):
+            self.record(option="方案二")
+        self.assertEqual(len(self.cp.entries("reply-choice")), 1)
+
     def test_feedback(self):
         result = self.record("feedback", intent="feedback", option=None)
         self.assertEqual(result["status"], "recorded")

@@ -61,7 +61,7 @@ class Business(unittest.TestCase):
             terms = [self.peer, "1", self.payload["valid_from"], self.payload["valid_until"]]
             body = cli.run(["question", *args, "--terms", *terms, "--option-b"])
             sql(f"UPDATE comment SET content=$q${body}$q$ WHERE id='{self.qid}';"
-                f"UPDATE comment SET content='采用 B。' WHERE id='{self.aid}'")
+                f"UPDATE comment SET content='B 比较自然，就用 B。' WHERE id='{self.aid}'")
             binding = cli.run(["bind", *args])
             self.assertEqual(binding["status"], "bound", binding)
             with self.assertRaises(PermissionError):
@@ -143,7 +143,7 @@ class Business(unittest.TestCase):
                                           in_scope=lambda r: r["issue_id"] == self.card and r["workspace_id"] == self.ws)
 
         with patch.object(cover, "continuation_reply", side_effect=lambda aid: cli.reply_client.classify("continuation", aid)):
-            for answer, expected in (("继续。", "receipt_checked"), ("可以，但先不要执行", "paused"),
+            for answer, expected in (("按你的建议继续推进", "receipt_checked"),("继续。", "receipt_checked"), ("可以，但先不要执行", "paused"),
                                      ("不同意", "declined"), ("只批准一次", "scope_review")):
                 sql(f"UPDATE comment SET content='{answer}' WHERE id='{self.aid}'")
                 reload_thread()

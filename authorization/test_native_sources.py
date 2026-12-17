@@ -54,7 +54,7 @@ class Enrollment(unittest.TestCase):
         self.assertEqual(sql("select current_database()"), "synthetic")
         self.ws, self.proj, self.card, self.agent, self.owner, self.peer, self.task, self.qid, self.aid = (
             uid() for _ in range(9))
-        self.token = "fixture-" + uid()
+        self.token = "mat_" + digest(uid())[:40]
         self.key = "native_" + UUID(self.aid).hex
         now = datetime.now(timezone.utc)
 
@@ -167,6 +167,10 @@ class Enrollment(unittest.TestCase):
             for kind,prompt,answer,label in [
                 ("approval","是否同意限定授权？","可以。","yes"),
                 ("feedback","试听是否完整清晰？","完整，清晰","feedback"),
+                ("feedback","试听反馈如何？","整体完整，清晰，尾音完整。","feedback"),
+                ("choice","选方案一还是方案二？","采用第二种","select"),
+                ("choice","选方案一还是方案二？","方案二","select"),
+                ("choice","选 A 还是 B？","B 比较自然，就用 B","select"),
                 ("choice","选择 A 或 B？","采用 B","select"),
                 ("continuation","是否继续核对？","继续","yes"),
                 ("stop","是否停止？","撤销","revoke"),
@@ -191,7 +195,7 @@ class Enrollment(unittest.TestCase):
                         event=record_reply(cp,kind,refs,cli.reply_client.classify)
                         self.assertEqual(event["status"],"recorded")
                         self.assertEqual(event["operation_id"],record_reply(cp,kind,refs,cli.reply_client.classify,read=True)["operation_id"])
-                        self.assertEqual(event["option"],"B" if kind=="choice" else None)
+                        self.assertEqual(event["option"], ("方案二" if "方案" in prompt else "B") if kind=="choice" else None)
             sql(f"UPDATE comment SET revision=2 WHERE id='{self.aid}'")
             self.assertEqual(cli.run(["intent","approval",self.aid])["intent"],"unknown")
 
