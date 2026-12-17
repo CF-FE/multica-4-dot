@@ -29,6 +29,7 @@ class ReadTests(unittest.TestCase):
         self.native = reader.start().return_value
         self.addCleanup(reader.stop)
         fetch = patch.object(ar, "fetch")
+        self.live_fetch = ar.fetch
         self.fetch = fetch.start()
         self.addCleanup(fetch.stop)
         self.eid = str(uuid4())
@@ -94,6 +95,9 @@ class ReadTests(unittest.TestCase):
         check = self.call("check_authorization", action="representative.register")
         self.assertEqual(check["blockers"], ["independent_source_check_missing",
                                              "revocation_signal_needs_scope_check", "quota_exhausted"])
+        self.fetch.return_value["flags"]["purpose_unverified"] = True
+        self.assertIn("purpose_or_limit_unverified",
+                      self.call("check_authorization", action="representative.register")["blockers"])
         self.assertEqual(self.call("get_authorization_receipt", execution_id=str(uuid4()))["receipt"], "UNKNOWN")
         self.assertEqual(self.call("get_authorization_receipt", execution_id=self.eid)["receipt"]["status"], "registered")
 
@@ -113,11 +117,11 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(current["baseline"]["authority"], "guard_signed")
         for row in self.fetch.return_value["events"]:
             row["authority"]="decision_service"
-        self.assertIn("error", self.call())
+        self.assertEqual(self.call()["diagnostic"]["code"], "invalid_response")
         self.assertEqual(current["applicability"]["scope"], self.scope)
         self.assertNotEqual(current["as_of"], current["sync_at"])
         self.fetch.return_value["events"][0]["source_id"] = {"token": "secret"}
-        self.assertIn("error", self.call())
+        self.assertEqual(self.call()["diagnostic"]["code"], "invalid_response")
 
     def test_no_implicit_inheritance(self):
         self.config.write_text(json.dumps([dict(self.grant, connector=[])]))
@@ -129,7 +133,7 @@ class ReadTests(unittest.TestCase):
     def test_multiple_scopes(self):
         self.config.write_text(json.dumps([self.grant,dict(self.grant,scope="second")]))
         original = self.fetch.return_value
-        def fetch(instance, scope):
+        def fetch(instance, scope, trace):
             return dict(original, events=[dict(row,scope=scope,event_id=scope+row["event_id"])
                                          for row in original["events"]])
         self.fetch.side_effect = fetch
@@ -160,4 +164,49 @@ class ReadTests(unittest.TestCase):
         self.fetch.return_value["events"][1]["project_id"] = str(uuid4())
         self.assertIn("error", self.call())
         self.fetch.side_effect = TimeoutError("secret")
-        self.assertEqual(self.call()["error"]["code"], "authorization_unavailable")
+        self.assertEqual(self.call()["diagnostic"]["code"], "timeout")
+
+    def test_failure_categories_and_redaction(self):
+        name = "list_authorization_policies"
+        for exc, code, retryable in [
+            (TimeoutError("secret"), "timeout", True),
+            (ConnectionError("secret"), "upstream_unavailable", True),
+            (ar.ResponseStatus(503), "upstream_unavailable", True),
+            (ar.ResponseStatus(504), "timeout", True),
+            (ar.ResponseStatus(502), "invalid_response", False),
+            (ar.ResponseStatus(500), "internal_error", False),
+            (PermissionError("secret"), "configuration_error", False),
+            (RuntimeError("secret"), "internal_error", False),
+        ]:
+            self.fetch.side_effect = exc
+            with self.assertLogs(ar.__name__, level="WARNING") as logs:
+                result = self.call(name)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["authorization"], "UNKNOWN")
+            self.assertNotIn("items", result)
+            diag = result["diagnostic"]
+            self.assertEqual((diag["code"],diag["retryable"]), (code,retryable))
+            self.assertIn(diag["trace_id"], logs.output[0])
+            self.assertNotIn("secret", str((logs.output,result)))
+        self.fetch.side_effect = None
+        self.fetch.return_value = {"events": [{"body": "secret"}]}
+        self.assertEqual(self.call(name)["diagnostic"]["code"], "invalid_response")
+        self.native.get_issue.side_effect = MulticaAPIError("issue","timeout")
+        self.assertEqual(self.call(name)["diagnostic"]["stage"], "native")
+        self.native.get_issue.side_effect = MulticaAPIError("issue","forbidden",http_status=403)
+        self.assertEqual(self.call(name)["error"]["code"], "scope_unavailable")
+        self.assertEqual(self.call(name, since="2027-02-01T00:00:00Z", until="2026-01-01T00:00:00Z")
+                         ["error"]["code"],"invalid_arguments")
+
+    def test_guard_http_status(self):
+        with patch.object(ar.ssl, "SSLContext"), patch.object(ar, "HTTPSConnection") as client:
+            response = client.return_value.getresponse.return_value.__enter__.return_value
+            for status in (401,403,404):
+                response.status = status
+                with self.assertRaises(ar.Denied):
+                    self.live_fetch(self.g.instances["tencent"], self.scope, "a"*32)
+            response.status = 503
+            with self.assertRaises(ar.ResponseStatus):
+                self.live_fetch(self.g.instances["tencent"], self.scope, "a"*32)
+            self.assertEqual(client.return_value.request.call_args.args[3]["X-Guard-Trace"], "a"*32)
+            response.read.assert_not_called()

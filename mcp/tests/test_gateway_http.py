@@ -101,6 +101,24 @@ def serve_loopback(app):
 
 
 class GatewayHttpTests(unittest.TestCase):
+    def test_guard_unknown_is_a_read_diagnostic_not_bad_arguments(self):
+        gateway = GatewayFixture()
+        name = "list_authorization_policies"
+        tools = [dict(TOOLS[0], name=name)]
+        with serve_loopback(build_app(gateway, tools, LoopbackOAuth())) as client:
+            for body, is_error in [
+                ({"ok":False, "read_status":"unavailable", "authorization":"UNKNOWN",
+                  "diagnostic":{"stage":"guard","code":"timeout","retryable":True,"trace_id":"a"*32}}, False),
+                ({"error":{"code":"invalid_arguments"}}, True),
+                ({"error":{"code":"scope_unavailable"}}, True),
+            ]:
+                with patch.object(gateway, "call", return_value=body):
+                    response = request(client, "tools/call", {"name":name,"arguments":{}}, bearer="fixture-read")
+                result = response.json()["result"]
+                self.assertEqual(result["isError"], is_error)
+                self.assertEqual(result["structuredContent"], body)
+                self.assertEqual(json.loads(result["content"][0]["text"]), body)
+
     def test_streamable_http_auth_discovery_and_read_write_scope(self):
         gateway = GatewayFixture()
         with serve_loopback(build_app(gateway, TOOLS, LoopbackOAuth())) as client:

@@ -19,7 +19,6 @@ from .native_dispatch import MulticaDispatch
 from .native_http import NativeHTTP
 from .native_operations import DOC_NATIVE_TOOLS, NativeOperations, NativeOperationError, OPERATION_TOOLS
 from .t5_routing import Binding, StandardGrant
-from http.client import HTTPException
 from . import authorization_read as guard_read
 from .wakeup_read import WAKEUP_READ_TOOLS, read_wakeup
 from .wakeup_write import FOCUS, WRITE as WAKEUP_WRITES, dispatch_with_gate, write_wakeup
@@ -392,14 +391,8 @@ class Gateway:
         if not _TOOLS[name]["readOnly"] and name not in instance.enabled_writes:
             raise GatewayError("write_capability_disabled")
         if name in guard_read.DESCRIPTIONS:
-            try:
-                cards = guard_read.routes(instance_id, instance, args)
-                return guard_read.query(instance, cards, name, args,
-                                        self._reader(instance, workspace_id, project_id))
-            except PermissionError:
-                raise GatewayError("scope_unavailable") from None
-            except (OSError, ValueError, TypeError, KeyError, IndexError, HTTPException):
-                raise GatewayError("authorization_unavailable") from None
+            return guard_read.read(instance_id, instance, name, args,
+                                   lambda: self._reader(instance, workspace_id, project_id))
         if name in WAKEUP_READ_TOOLS | WAKEUP_WRITES:
             ops = self._operations(instance, instance_id, coordinator_ids={workspace_id: workspace.coordinator_id})
             if name in WAKEUP_READ_TOOLS:

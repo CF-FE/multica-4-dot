@@ -1,10 +1,14 @@
 """Read-only projection for the single enrolled Tencent connector."""
 from contextlib import closing
 from datetime import datetime, timezone
-from http.client import HTTPSConnection
+from http.client import HTTPSConnection, HTTPException
+import logging
+from time import monotonic
 import json
 import ssl
-from uuid import UUID
+from uuid import UUID, uuid4
+
+from .multica_api import MulticaAPIError
 
 from pathlib import Path
 
@@ -13,7 +17,7 @@ READERS = Path("/opt/multica-backend/readers.json")
 
 def routes(instance_id, instance, args):
     if len(instance.principals) != 1:
-        raise PermissionError()
+        raise Denied()
     selected = []
     for row in json.loads(READERS.read_bytes()):
         if (row["instance_id"] != instance_id or not isinstance(row["connector"], list)
@@ -23,7 +27,7 @@ def routes(instance_id, instance, args):
             continue
         selected.append(row)
     if not selected or len({r["scope"] for r in selected}) != len(selected):
-        raise PermissionError()
+        raise Denied()
     return selected
 
 
@@ -37,17 +41,26 @@ DESCRIPTIONS = {
 }
 
 
-def fetch(instance, scope):
+class Denied(Exception):
+    """Uniform denial for invisible objects and failed identity checks."""
+
+
+class ResponseStatus(Exception):
+    def __init__(self, status):
+        self.status = status
+
+
+def fetch(instance, scope, trace):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations("/opt/multica-backend/guard.pem")
     with closing(HTTPSConnection("10.207.56.3", 18443, timeout=10, context=context)) as conn:
         conn.request("POST", "/v1/authorization/read", json.dumps({"viewer": instance.expected_user_id, "scopes": [scope]}),
-                     {"Authorization": "Bearer " + instance.token, "Content-Type": "application/json"})
+                     {"Authorization": "Bearer " + instance.token, "Content-Type": "application/json", "X-Guard-Trace": trace})
         with conn.getresponse() as r:
             if r.status in (401, 403, 404):
-                raise PermissionError()
+                raise Denied()
             if r.status != 200:
-                raise ValueError()
+                raise ResponseStatus(r.status)
             raw = r.read(1048577)
             if len(raw) > 1048576 or r.length:
                 raise ValueError()
@@ -70,7 +83,7 @@ def delegation(flags, scope):
     if not isinstance(row, dict) or row.get("state") != "recorded":
         return {"state": "UNKNOWN"}
     if row.get("scope") != scope:
-        raise PermissionError()
+        raise Denied()
     keys = ("state", "scope", "scope_kind", "principal", "delegate", "approver", "revision",
             "request_revision", "request_id", "decision", "status", "impact")
     if (row.get("scope_kind") not in ("issue", "project", "workspace")
@@ -88,7 +101,7 @@ def project(data, name, args, card):
     events = []
     for row in data["events"]:
         if row["scope"] != card["scope"] or any(row[k] != card[k] for k in ("workspace_id", "project_id", "issue_id")):
-            raise PermissionError()
+            raise Denied()
         event = {k: row[k] for k in ("event_id", "scope", "workspace_id", "project_id", "issue_id",
                                     "at", "level", "action", "purpose", "kind", "execution_id",
                                     "status", "reason", "remaining")}
@@ -108,7 +121,10 @@ def project(data, name, args, card):
     baseline, = [e for e in events if e["kind"] == "baseline"]
     info = {k: data["binding"][k] for k in ("decision_id", "agent", "candidate", "independent",
                                           "max_uses", "valid_from", "valid_until")}
-    if any(isinstance(v, (list, dict)) for v in info.values()):
+    if (any(isinstance(v, (list, dict)) for v in info.values())
+            or type(info["independent"]) is not bool or type(info["max_uses"]) is not int
+            or type(baseline["remaining"]) is not int or baseline["level"] not in ("L2", "L3")
+            or not isinstance(baseline["action"], str) or not baseline["action"]):
         raise ValueError()
     now = datetime.now(timezone.utc)
     result = dict(as_of=now.isoformat(), authorization="UNKNOWN", coverage_start=baseline["at"],
@@ -121,13 +137,15 @@ def project(data, name, args, card):
             raise ValueError()
         result[key] = baseline[key]
     if args.get("action", baseline["action"]) != baseline["action"] and not name.startswith("list_"):
-        raise PermissionError()
+        raise Denied()
     if name == "get_authorization":
         return dict(result, binding=info, baseline=baseline, delegation=delegation(data["flags"], card["scope"]),
                     source_ids=[str(UUID(str(i))) for i in data["sources"]])
     if name == "check_authorization":
         blockers = []
         flags = data["flags"]
+        if flags.get("purpose_unverified") is True:
+            blockers.append("purpose_or_limit_unverified")
         if flags["attestation_present"] is not True:
             blockers.append("independent_source_check_missing")
         if flags["signal_present"] is not False:
@@ -154,11 +172,78 @@ def project(data, name, args, card):
     return dict(result, items=rows)
 
 
-def query(instance, cards, name, args, reader):
-    # Never combine authority, coverage or quota across scopes.
-    for card in cards:
-        reader.get_issue(card["issue_id"])
-    results = [project(fetch(instance, card["scope"]), name, args, card) for card in cards]
+def read(instance_id, instance, name, args, make_reader):
+    if name.startswith("list_"):
+        try:
+            bounds = [instant(args[k]) for k in ("since", "until") if k in args]
+            if len(bounds) == 2 and bounds[0] >= bounds[1]:
+                raise ValueError()
+        except (TypeError, ValueError, OverflowError):
+            return {"error": {"code": "invalid_arguments"}}
+    trace = uuid4().hex
+    start = monotonic()
+    stage = "configuration"
+    status = None
+    code = "internal_error"
+    try:
+        cards = routes(instance_id, instance, args)
+        reader = make_reader()
+        stage = "native"
+        for card in cards:
+            reader.get_issue(card["issue_id"])
+        results = []
+        for card in cards:
+            stage = "guard"
+            data = fetch(instance, card["scope"], trace)
+            stage = "projection"
+            results.append(project(data, name, args, card))
+        return combine(results, name, args)
+    except Denied:
+        return {"error": {"code": "scope_unavailable"}}
+    except MulticaAPIError as exc:
+        if exc.http_status in (401, 403, 404) or exc.code in {
+            "forbidden", "unauthenticated", "identity_mismatch", "scope_mismatch", "not_found_or_hidden"
+        }:
+            return {"error": {"code": "scope_unavailable"}}
+        status = exc.http_status
+        if exc.code == "timeout" or status in (408, 504):
+            code = "timeout"
+        elif exc.code in {"schema_drift", "response_too_large", "invalid_json"}:
+            code = "invalid_response"
+        elif exc.code in {"http_error", "transport_error", "rate_limited"}:
+            code = "upstream_unavailable"
+    except ResponseStatus as exc:
+        status = exc.status
+        if status in (408, 504):
+            code = "timeout"
+        elif status == 502:
+            code = "invalid_response"
+        elif status == 429 or (status >= 503 and status < 600):
+            code = "upstream_unavailable"
+        elif status != 500:
+            code = "invalid_response"
+    except TimeoutError:
+        code = "timeout"
+    except (FileNotFoundError, PermissionError, ssl.SSLCertVerificationError):
+        code = "configuration_error"
+    except (OSError, HTTPException):
+        code = "configuration_error" if stage == "configuration" else "upstream_unavailable"
+    except (ValueError, KeyError, IndexError, TypeError, OverflowError, RecursionError):
+        code = "configuration_error" if stage == "configuration" else "invalid_response"
+    except Exception:
+        # Never attach native bodies, credentials, arguments or exception messages.
+        code = "internal_error"
+    retryable = code in ("timeout", "upstream_unavailable")
+    logging.getLogger(__name__).warning(
+        "guard_read trace=%s tool=%s stage=%s code=%s status=%s elapsed_ms=%d",
+        trace, name, stage, code, status, (monotonic() - start) * 1000,
+    )
+    # A valid diagnostic read with no trustworthy answer must never look like an empty list.
+    return {"ok": False, "read_status": "unavailable", "authorization": "UNKNOWN",
+            "diagnostic": {"code": code, "stage": stage, "trace_id": trace, "retryable": retryable}}
+
+
+def combine(results, name, args):
     if not name.startswith("list_"):
         result, = results
         return result
