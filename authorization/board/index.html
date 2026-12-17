@@ -40,8 +40,13 @@ summary{list-style:none;padding:15px 20px;overflow-wrap:anywhere}
 summary::-webkit-details-marker{display:none}
 summary:before{content:"";width:7px;height:7px;flex:none;border:solid #687e90;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-right:2px}
 details[open]>summary:before{transform:rotate(45deg)}
-.group>summary{background:#f9fbfd}
-.group strong{font-size:16px}
+#rail{display:flex;align-items:center;gap:6px;margin-top:12px}
+#tabs{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;flex:1;padding:5px}
+#tabs button{display:flex;align-items:center;gap:8px;max-width:100%}
+#tabs button span:first-child{overflow:hidden;text-overflow:ellipsis}
+#tabs [aria-selected=true]{background:#08665f;color:white;border-color:#08665f}
+#tabs [aria-selected=true] .count{background:#ffffff25;color:white}
+#rail>button{font-size:20px;line-height:1}
 .count{border-radius:15px;background:#e4efef;color:#215e62;padding:0 9px;font-size:13px}
 .event>summary,.cols{display:grid;grid-template-columns:12px 146px minmax(160px,1.5fr) 70px minmax(130px,1fr) 98px 94px 64px;gap:12px;border-top:1px solid #e3e9ef}
 .cols{padding:9px 20px;color:#607489;font-size:12px}
@@ -80,8 +85,6 @@ h1{font-size:22px}
 form{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:9px}
 label:first-child{grid-column:span 2}
 #reset{grid-column:span 2}
-.group>summary{flex-wrap:wrap;gap:8px}
-.group>summary .muted{width:100%;padding-left:19px}
 summary{padding:12px}
 dl{padding:12px;grid-template-columns:76px minmax(0,1fr);font-size:13px}
 .title{gap:5px}
@@ -105,8 +108,13 @@ input,select{font-size:13px;padding:6px 4px}
 </form>
 <div id="notice" role="status"></div>
 <div class="title"><strong>项目记录</strong><b id="total" aria-live="polite"></b><span class="muted push">按最新事件排序 · 点击记录查看详情</span></div>
+<div id="rail" hidden>
+<button id="left" aria-label="向左滚动项目">‹</button>
+<div role="tablist" aria-label="项目" id="tabs"></div>
+<button id="right" aria-label="向右滚动项目">›</button>
+</div>
 <div id="empty" class="box" role="status">正在核对可见范围…</div>
-<div id="groups"></div>
+<div id="groups" role="tabpanel" tabindex="0"></div>
 <nav hidden><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></nav>
 <footer><p id="source"></p><p>每 60 秒自动刷新。仅展示当前身份可读取的已采集记录。L0、L1 通常由 Multica 原生权限处理，不计入本看板。剩余额度按当前状态计算。准备票据或登记资格不代表已执行录音、发布等外部动作。</p></footer>
 </main>
@@ -127,7 +135,7 @@ const short=id=>id.length>12?id.slice(0,6)+'…'+id.slice(-5):id;
 const link=/^http:\/\/10\.207\.56\.3:3000\/cloud-work\/issues\/(?:CLOU-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
 const node=(tag,txt='',cls='')=>{const n=document.createElement(tag);n.textContent=txt;n.className=cls;return n};
 const span=(txt,cls)=>node('span',txt,cls);
-const collapsed=new Set(),opened=new Set();
+const opened=new Set();
 let data=null,page=1,controller,timeoutId;
 function options(id,items){
  const el=$(id),old=el.value;
@@ -152,38 +160,88 @@ function item(e){
  root.open=opened.has(event(e));root.ontoggle=()=>{if(root.isConnected)root.open?opened.add(event(e)):opened.delete(event(e))};
  root.append(head,body);return root;
 }
+const tabs=$('tabs');
+function overflow(){
+ const max=tabs.scrollWidth-tabs.clientWidth;
+ $('left').hidden=$('right').hidden=max<=1;
+ $('left').disabled=tabs.scrollLeft<=1;
+ $('right').disabled=tabs.scrollLeft>=max-1;
+}
+new ResizeObserver(overflow).observe(tabs);
+tabs.onscroll=overflow;
+$('left').onclick=()=>tabs.scrollBy(-tabs.clientWidth*.8,0);
+$('right').onclick=()=>tabs.scrollBy(tabs.clientWidth*.8,0);
+tabs.onwheel=e=>{
+ if(e.ctrlKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+ const before=tabs.scrollLeft;
+ tabs.scrollLeft+=e.deltaY*(e.deltaMode===1?16:1);
+ if(before!==tabs.scrollLeft)e.preventDefault();
+};
+tabs.onkeydown=e=>{
+ const n=tabs.children.length,i=[...tabs.children].indexOf(e.target);
+ const dest=new Map([['ArrowLeft',(i+n-1)%n],['ArrowRight',(i+1)%n],['Home',0],['End',n-1]]);
+ if(dest.has(e.key)){e.preventDefault();tabs.children[dest.get(e.key)].click()}
+};
+function drawTabs(matches){
+ const selected=$('project').value,focus=tabs.contains(document.activeElement);
+ const counts=new Map(),names=new Map(),duplicates=new Set();
+ for(const e of matches)counts.set(project(e),(counts.get(project(e))||0)+1);
+ for(const e of data.events){
+   if(names.has(project(e)))continue;
+   names.set(project(e),e.project_name);
+   counts.set(project(e),counts.get(project(e))||0);
+ }
+ const seen=new Set();
+ for(const name of names.values()){if(seen.has(name))duplicates.add(name);seen.add(name)}
+ $('rail').hidden=!names.size;tabs.replaceChildren();
+ for(const [key,count] of [['',matches.length],...counts]){
+   const tab=node('button'),active=key===selected,name=names.get(key);
+   tab.id='project-'+tabs.children.length;
+   tab.setAttribute('role','tab');tab.setAttribute('aria-controls','groups');
+   tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
+   tab.title=key?name+' · '+key:'全部项目';
+   const text=key?(duplicates.has(name)?name+' · '+key.split('/').map(short).join('/'):name):'全部项目';
+   tab.append(span(text),span(count,'count'));
+   tab.onclick=()=>{tab.focus({preventScroll:true});$('project').value=key;page=1;render()};
+   tabs.append(tab);
+   if(active)$('groups').setAttribute('aria-labelledby',tab.id);
+ }
+ const active=tabs.querySelector('[aria-selected=true]');
+ if(focus)active.focus({preventScroll:true});
+ overflow();
+ const delta=active.getBoundingClientRect().left-tabs.getBoundingClientRect().left;
+ if(delta<0||delta+active.offsetWidth>tabs.clientWidth)tabs.scrollLeft+=delta-(tabs.clientWidth-active.offsetWidth)/2;
+}
 function render(){
  if(!data)return;
  const value=id=>$(id).value.trim().toLowerCase();
  const q=value('issue'),x=value('execution'),start=value('start'),end=value('end');
- const records=data.events.filter(e=>{
+ const matches=data.events.filter(e=>{
    const date=local(e.at).slice(0,10);
-   return (!$('project').value||$('project').value===project(e))&&['level','action','status'].every(k=>!$(k).value||$(k).value===e[k])&&
+   return ['level','action','status'].every(k=>!$(k).value||$(k).value===e[k])&&
     (e.issue_key+' '+e.issue_title).toLowerCase().includes(q)&&(e.execution_id||'').toLowerCase().includes(x)&&(!start||date>=start)&&(!end||date<=end);
  });
- const groups=new Map();
- for(const row of records){
-   if(!groups.has(project(row)))groups.set(project(row),[]);
-   groups.get(project(row)).push(row);
- }
- $('total').textContent=groups.size+' 个项目 · '+records.length+' 条';
+ drawTabs(matches);
+ const records=$('project').value?matches.filter(e=>project(e)===$('project').value):matches;
+ $('total').textContent=new Set(records.map(project)).size+' 个项目 · '+records.length+' 条';
  const pages=Math.max(1,Math.ceil(records.length/size));page=Math.min(page,pages);
  $('groups').replaceChildren();$('empty').hidden=!!records.length;
  $('empty').textContent=start&&end&&start>end?'开始日期不能晚于结束日期。':/^L[01]$/.test($('level').value)?'该等级通常由原生流程处理，当前范围没有采集记录。':data.events.length?'没有匹配的记录，请调整筛选条件。':'当前可见范围暂无记录。';
- let offset=0;
- for(const [key,rows] of groups){
-   const slice=rows.slice(Math.max(0,(page-1)*size-offset),Math.max(0,page*size-offset));
-   offset+=rows.length;if(!slice.length)continue;
-   const e=rows[0],group=node('details','','box group'),head=node('summary'),cols=node('div','','cols');
-   head.append(node('strong',e.project_name),span(rows.length+' 条','count'),span('工作区 '+short(e.workspace_id)+' / 项目 '+short(e.project_id),'muted push'));
+ if(records.length){
+   const cols=node('div','','cols'),group=node('div','','box');
    for(const col of ['','时间 · 北京','任务','等级','动作','类型','状态','剩余额度'])cols.append(span(col));
-   group.open=!collapsed.has(key);group.ontoggle=()=>{if(group.isConnected)group.open?collapsed.delete(key):collapsed.add(key)};
-   group.append(head,cols,...slice.map(item));$('groups').append(group);
+   const slice=records.slice((page-1)*size,page*size);
+   for(const e of slice){
+     const row=item(e);
+     if(!$('project').value)row.querySelector('.issue').append(span(e.project_name,'task muted'));
+     group.append(row);
+   }
+   group.prepend(cols);$('groups').append(group);
  }
  nav.hidden=pages===1;$('page').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;
 }
 function clear(message){
- data=null;collapsed.clear();opened.clear();page=1;
+ data=null;tabs.replaceChildren();$('rail').hidden=true;opened.clear();page=1;
  $('groups').replaceChildren();$('empty').hidden=false;$('empty').textContent=message;nav.hidden=true;
  for(const id of ['total','notice','source','page'])$(id).textContent='';
  for(const id of ['action','project'])options(id,[]);
@@ -198,7 +256,7 @@ function show(payload){
  }
  payload.events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||cmp(subms(b.at),subms(a.at))||cmp(event(a),event(b)));
  for(const key of opened)if(!ids.has(key))opened.delete(key);
- for(const key of collapsed)if(!names.has(key))collapsed.delete(key);
+
  data=payload;
  options('project',[...names].sort((a,b)=>cmp(a[1],b[1])));options('action',[...actions].sort());
  $('source').textContent='来源 · '+payload.source;
@@ -235,7 +293,7 @@ function hide(){clearTimeout(timeoutId);controller?.abort();controller=null;clea
 for(const [value,label] of labels)$('status').add(new Option(label,value));
 form.onsubmit=e=>e.preventDefault();
 form.oninput=()=>{page=1;render()};
-form.onreset=()=>queueMicrotask(()=>{page=1;collapsed.clear();opened.clear();render()});
+form.onreset=()=>queueMicrotask(()=>{page=1;opened.clear();render()});
 $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
 $('refresh').onclick=refresh;
 document.addEventListener('visibilitychange',()=>document.hidden?hide():refresh());

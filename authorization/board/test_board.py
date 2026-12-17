@@ -36,6 +36,7 @@ def example(n):
 
 def check(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 940})
+    page.set_default_timeout(3500)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     rows = [example(n) for n in reversed(range(37))]
@@ -65,7 +66,7 @@ def check(browser, width):
     page.goto("http://localhost/")
     page.wait_for_selector(".event")
     query = page.locator
-    assert query(".group").count() == 2
+    assert query("[role=tab]").count() == 3
     assert query(".key").first.inner_text() == "CLOU-83"
     query(".event summary").first.click()
     assert query(".event").first.locator("a").count() == 0
@@ -75,7 +76,7 @@ def check(browser, width):
     query("#next").click()
     keys += query(".key").all_text_contents()
     assert len(keys) == len(set(keys)) == 39
-    assert keys[:4] == ["CLOU-83", "CLOU-1", "CLOU-3", "CLOU-5"]
+    assert keys[:4] == ["CLOU-83", "CLOU-80", "CLOU-0", "CLOU-2"]
     query("#project").select_option("worksp-1/project1")
     query("#issue").fill("隔离")
     query("#level").select_option("L3")
@@ -97,6 +98,30 @@ def check(browser, width):
         query("#refresh").click()
         page.wait_for_function("!document.getElementById('refresh').disabled")
 
+    query("#reset").click()
+    response["json"]["events"] = rows + [
+        dict(example(i), project_id=f"proj-{i}", project_name=f"测试项目 {i}")
+        for i in range(101,121)]
+    refresh()
+    query("#right").click()
+    assert query("#tabs").evaluate("e=>e.scrollLeft") > 0
+    query("#tabs").hover()
+    page.mouse.wheel(0, 9000)
+    page.wait_for_function("document.querySelector('#right').disabled")
+    query("#left").click()
+    tab = query("[aria-selected=true]")
+    tab.press("End")
+    last = tab.inner_text()
+    assert len(query(".key").all_text_contents())==1
+    refresh()
+    assert tab.inner_text()==last
+    tab.press("Home")
+    tab.press("ArrowRight")
+    assert query("#project").input_value()=="worksp-1/project1"
+    assert tab.locator(".count").inner_text()=="19"
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.screenshot(path=screen / f"tabs-{width}.png")
+    query("#reset").click()
     response["json"]["events"] = [example(3)]
     refresh()
     assert "project0" not in query("body").text_content()
