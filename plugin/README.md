@@ -26,6 +26,12 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-17 · 外部等待接续
+
+[Multica Backend Cloud 1.0.6](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2339fee3b48191829fa3fc43547cbe`。两份清单、原 App 绑定及三份 Skill 文件已核对，保留 USER / PRIVATE。G8 新会话实际加载待验。未修改巡查和个人自定义指令。
+
+cloud-work 按原 ID 发布 [36d5b3f](https://github.com/CF-FE/multica-4-dot/commit/36d5b3fb256b2c3f97973b72d2b242472adc5488) 的 workspace-coordination 1.27.0（修订 64）和 multica-backend 0.16.3（修订 38）。正文及附件已读回，19 位 Agent 的挂载未变。平台读回脚本与云端连接均查到 [CLOU-170 的同一条规则](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)，Mike 为回收人，触发次数为 0。首次自然触发及结果回收待验。
+
 ### 2026-12-16 · 共享发布、简短确认和自然观察
 
 [Multica Backend Cloud 1.0.5](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b225a4a61708191a827fc536bd43d6a`。两份清单、原 App 绑定和三份 Skill 文件已读回，保留 USER / PRIVATE。云端连接实读 [CLOU-169](http://10.207.56.3:3000/cloud-work/issues/CLOU-169) 为 backlog，音频和封面均在等待，无可办项。G8 新会话加载版本待验，原巡查及个人自定义指令未改。
