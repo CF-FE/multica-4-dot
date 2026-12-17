@@ -1,0 +1,7 @@
+#!/bin/sh
+# Local fixed command for an approved issuer transport. Only signed input on stdin.
+set -eu
+[ "$#" -eq 0 ] && [ "$(/usr/bin/id -u)" = 0 ] || exit 64
+umask 077
+cd /opt/multica-guard/evidence
+exec /usr/bin/env -i PATH=/opt/multica-guard/evidence:/usr/bin:/bin /usr/bin/python3 -IB /opt/multica-guard/evidence/authority.py

@@ -44,6 +44,9 @@ BEGIN
    INTO rev,sha,valid FROM guard_evidence.grant_record g
    WHERE g.logical_id=s.logical_id AND g.source_id::text=s.source_id::text;
  END IF;
+ IF cfg->>'auto_bound'='true' THEN
+   valid:=valid AND release_guard.native_authority(cfg);
+ END IF;
  RETURN jsonb_build_object('authority',s.authority,'logical_id',s.logical_id,'source_id',s.source_id,
    'source_revision',rev,'valid',coalesce(valid AND rev=s.revision AND sha=s.evidence,false),'sha',sha);
 END $$;

@@ -146,10 +146,10 @@ def check_effect(cfg):
 RULES = bindings(Path(__file__).with_name("bindings.json"))
 
 
-def parse(req):
+def parse(req, *, extra=None):
     require(isinstance(req, dict) and uuid(req.get("task")), "task")
     scope = req["scope"]
-    cfg = RULES[scope]
+    cfg = RULES[scope] if extra is None else extra[scope]
     policy.route(cfg["action"], cfg)
     mode = req["mode"]
     fields = {"scope", "mode", "task"}

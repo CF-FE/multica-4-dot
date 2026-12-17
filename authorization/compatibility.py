@@ -76,6 +76,7 @@ def main():
     if not columns:
         raise SystemExit("no native contracts found")
     checks = [f"SELECT {cols} FROM public.{table} LIMIT 0;" for cols, table in columns]
+    checks.append("SELECT role FROM public.member LIMIT 0;")
     sql(args.container, "\n".join(checks))
     names = {
         x.split("/")[-1].split(".up.sql")[0]
@@ -94,6 +95,8 @@ def main():
         sorted(applied - names)[-10:],
     )
     if args.installed:
+        if sql(args.container, "SELECT count(*) FROM guard_evidence.native_workspace WHERE fingerprint IS DISTINCT FROM release_guard.extra_identity(workspace_id);") != "0":
+            raise SystemExit("Guard native workspace capture changed")
         report = json.loads(sql(args.container, (HERE / "audit.sql").read_text()))
         print(json.dumps(report, ensure_ascii=False))
         if not report or not all(s["consistent"] and s["enabled"] for s in report):

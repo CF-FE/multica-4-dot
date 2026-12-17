@@ -40,8 +40,8 @@ if "business_qualification" in sys.modules:
     ADAPTERS["business_qualification"] = business_qualification.validate
 
 
-def decide(record, req, asset):
-    cfg, ids = p.parse(req)
+def decide(record, req, asset, *, extra=None):
+    cfg, ids = p.parse(req,extra=extra)
     data = record["data"]
     actor = data["actor"]
     origin = data["origin"]
@@ -144,7 +144,7 @@ def decide(record, req, asset):
         reasons.add("version_changed")
     return dict(
         scope=cfg["id"],
-        actor=actor,
+        actor={k:v for k,v in actor.items() if k!='membership_generation'},
         mode=req["mode"],
         version=version,
         action=cfg["action"],
@@ -172,6 +172,21 @@ def decide(record, req, asset):
     )
 
 
+def enrolled(token, task, scope):
+    p.require(p.uuid(task) and (scope=="*" or re.fullmatch("native_[0-9a-f]{32}",scope)), "bad lookup")
+    rows = native.query([p.digest(token.encode("ascii")),task,scope])
+    found = {}
+    for cfg in rows:
+        key = cfg["id"]
+        p.require(cfg["auto_bound"] is True and key == "native_"+cfg["formal"]["id"].replace("-","")
+                  and cfg["decision_id"]==key and key not in p.RULES and key not in found
+                  and cfg["action"]=="qualification.register" and cfg["independent"] is True
+                  and cfg["references"]==["review"] and cfg["level"]==2, "unexpected enrollment")
+        p.policy.route(cfg["action"], cfg)
+        found[key] = cfg
+    return found
+
+
 def resolve(req, token):
     p.require(set(req) == {"mode","task","action"} and p.uuid(req["task"]), "invalid context")
     action = req["action"]
@@ -181,6 +196,8 @@ def resolve(req, token):
         return None
     matching = [c for c in p.RULES.values() if c["action"] == action
                 and all(c[k] == actor[k] for k in ("workspace","project","agent","issue"))]
+    if action == "qualification.register":
+        matching.extend(enrolled(token,req["task"],"*").values())
     # Only return operation coordinates to the verified task. The ledger remains authoritative.
     keys = ("id","action","level","executions","review_ref","adapter","candidate","policy",
             "decision_id","agent","workspace","project","issue","purpose","max_uses")
@@ -192,7 +209,12 @@ def resolve(req, token):
 def authorize(req, token):
     if req.get("mode") == "resolve":
         return resolve(req,token)
-    cfg, ids = p.parse(req)
+    extra = None
+    if req["scope"] not in p.RULES:
+        extra = enrolled(token,req["task"],req["scope"])
+        if req["scope"] not in extra:
+            return None
+    cfg, ids = p.parse(req, extra=extra)
     if not native.allowed(token, cfg):
         return None
     args = [p.digest(token.encode("ascii")), req["task"], cfg["id"], ",".join(ids)]
@@ -207,7 +229,7 @@ def authorize(req, token):
     if not record:
         return None
     material = native.asset(token, cfg) if cfg.get("asset") else None
-    answer = decide(record, req, material)
+    answer = decide(record, req, material, extra=extra)
     if answer["result"] == "pending":
         p.require(p.is_hash(record["stamp"]), "bad server stamp")
         bound = native.query(
@@ -303,8 +325,15 @@ class Handler(BaseHTTPRequestHandler):
             if req.get("mode") == "resolve":
                 if not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:
                     return self.reply(400)
-            else:
+            elif req.get("scope") in p.RULES:
                 p.parse(req)
+            elif not p.uuid(req.get("task")) or not re.fullmatch("native_[0-9a-f]{32}",req.get("scope","")):
+                return self.reply(400)
+            else:
+                # Validate the wire shape before doing any task-scoped lookup.
+                placeholder = dict(action="qualification.register", level=2, adapter="signed_qualification",
+                                   anchors={}, references=["review"])
+                p.parse(req,extra={req["scope"]:placeholder})
         except (ValueError, TypeError, KeyError, RecursionError):
             return self.reply(400)
         try:

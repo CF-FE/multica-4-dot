@@ -151,6 +151,10 @@ BEGIN
    AND i.assignee_id=holder AND i.assignee_type='agent' AND i.status='in_progress'
    AND p.id=proj AND p.workspace_id=ws AND (cfg->>'require_lead'='false' OR (p.lead_id=holder AND p.lead_type='agent'))
    AND p.visibility='workspace' AND p.archived_at IS NULL;
+ IF cfg->>'auto_bound'='true' THEN
+   actor:=actor || jsonb_build_object('membership_generation',release_guard.native_generation(cfg));
+   IF actor->>'membership_generation' IS NULL THEN RETURN NULL; END IF;
+ END IF;
  RETURN (
  WITH notes AS (
   SELECT c.id,c.issue_id,c.author_id,c.author_type,c.source_task_id,c.revision,c.created_at,
@@ -250,6 +254,12 @@ BEGIN
  END IF;
  IF cfg->>'adapter'='external_effect' AND NOT coalesce((cfg->'executions') ? execution_id::text,false)
    THEN RETURN NULL; END IF;
+ IF cfg->>'auto_bound'='true' THEN
+   PERFORM FROM public.member m JOIN public.agent r ON r.workspace_id=m.workspace_id
+    WHERE m.workspace_id=(cfg->>'workspace')::uuid AND r.id=(cfg->>'reviewer')::uuid
+      AND m.user_id=(cfg->>'approver')::uuid FOR SHARE OF m,r NOWAIT;
+   IF NOT FOUND THEN RETURN NULL; END IF;
+ END IF;
  IF cfg ? 'formal' THEN
    PERFORM FROM guard_evidence.grant_record WHERE logical_id=decision FOR SHARE NOWAIT;
    IF NOT FOUND THEN RETURN NULL; END IF;
@@ -296,6 +306,21 @@ BEGIN
  SELECT (cfg->>'max_uses')::int-count(*) INTO available FROM release_guard.ticket
    WHERE scope=binding AND decision_id=decision AND used_at IS NOT NULL;
  IF available IS NULL OR available<=0 THEN RETURN NULL; END IF;
+ IF cfg->>'auto_bound'='true' THEN
+   IF cardinality(ids)<>1 OR jsonb_array_length(fresh->'notes')<>1
+      OR NOT EXISTS(SELECT FROM jsonb_array_elements(fresh->'notes') n
+         WHERE n->>'id'=ids[1]::text AND n->>'author_type'='agent' AND n->>'author_id'=cfg->>'reviewer'
+            AND n->>'revision'='1' AND n->>'deleted_at' IS NULL AND n->>'source_task_id'=n#>>'{run,id}'
+            AND n#>>'{run,status}'='completed' AND n#>>'{run,agent_id}'=cfg->>'reviewer'
+            AND (n#>>'{run,started_at}')::timestamptz<=(n->>'created_at')::timestamptz
+            AND (n->>'updated_at')::timestamptz<=(n#>>'{run,completed_at}')::timestamptz
+            AND (n#>>'{run,completed_at}')::timestamptz<=clock_timestamp()
+            AND n->>'content'='/note'||chr(10)||chr(10)||'QUALIFICATION-REVIEW/1 '||(cfg#>>'{formal,sha}'))
+      OR EXISTS(SELECT FROM jsonb_array_elements(fresh->'signals') ev, jsonb_array_elements_text(ev->2) sig(value)
+         WHERE sig.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           OR (cfg->'anchors') ? sig.value OR sig.value=ANY(ids::text[]))
+    THEN RETURN NULL; END IF;
+ END IF;
  IF (cfg->'references') ? 'clearance' THEN
    -- Recheck the enrolled sources under the origin lock. Domain verdicts remain in the adapter.
    IF cardinality(ids)<>jsonb_array_length(cfg->'references')
@@ -327,17 +352,18 @@ BEGIN
            ids,version_sha,generation,clock_timestamp()+make_interval(secs=>(cfg->>'ttl')::int))
      ON CONFLICT (execution) DO UPDATE SET
        previous=release_guard.ticket.previous || jsonb_build_object('task',release_guard.ticket.task_id,
-       'version',release_guard.ticket.version,'expired',release_guard.ticket.expires_at,'refs',release_guard.ticket.refs),
-       refs=excluded.refs,
+       'version',release_guard.ticket.version,'expired',release_guard.ticket.expires_at,'refs',release_guard.ticket.refs,'epoch',release_guard.ticket.epoch),
+       refs=excluded.refs,epoch=excluded.epoch,
        secret_sha=excluded.secret_sha,task_id=excluded.task_id,snapshot_sha=excluded.snapshot_sha,
        version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at
      WHERE release_guard.ticket.scope=excluded.scope AND release_guard.ticket.decision_id=excluded.decision_id
-       AND release_guard.ticket.epoch=excluded.epoch
+       AND ((cfg->>'auto_bound'='true' AND release_guard.ticket.epoch<>excluded.epoch)
+          OR (release_guard.ticket.epoch=excluded.epoch
        AND (release_guard.ticket.refs=excluded.refs OR (
             (cfg->'references') ? 'clearance' AND cardinality(release_guard.ticket.refs)=cardinality(ids)
             AND NOT EXISTS (SELECT FROM generate_subscripts(ids,1) AS r(i)
               WHERE cfg->'references'->>(i-1) <> 'clearance'
-                AND release_guard.ticket.refs[i] IS DISTINCT FROM ids[i])))
+                AND release_guard.ticket.refs[i] IS DISTINCT FROM ids[i])))))
        AND release_guard.ticket.used_at IS NULL AND release_guard.ticket.expires_at<=clock_timestamp();
    IF NOT FOUND THEN RETURN NULL; END IF;
    IF (cfg->'references') ? 'clearance' THEN

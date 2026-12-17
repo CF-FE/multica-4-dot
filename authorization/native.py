@@ -46,6 +46,8 @@ def query(params):
     args = """:'p0',:'p1'::uuid,:'p2',string_to_array(nullif(:'p3','none'),',')::uuid[]"""
     if len(params) == 2:
         script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
+    elif len(params) == 3:
+        script += "SELECT release_guard.native_rules(:'p0',:'p1'::uuid,:'p2');"
     elif len(params) == 4:
         script += f"""BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
         WITH s AS MATERIALIZED (SELECT release_guard.snapshot({args}) AS value)
