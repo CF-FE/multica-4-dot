@@ -16,6 +16,8 @@ Authorization Guard 是自部署 Multica 的执行授权服务。它回答一个
 
 [Guard 签名原件与短答](docs/signed-evidence.md) · [Decision Service 引用、撤销和回执同步](docs/decision-service.md)
 
+[上线验收、证据与 Todo](docs/acceptance.md)
+
 ## 诊断与对账
 
 入口为 HTTPS `POST /v1/authorization`。P023 客户端需要 Multica 为负责人当前 Run 注入的任务身份、CLI 和配置目录，以及与部署匹配的 `cert.pem`。不使用个人令牌代跑。下列命令从本目录执行。

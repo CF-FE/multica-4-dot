@@ -23,6 +23,25 @@ bash -n provision.sh
 
 受管客户端安装 guard.py、client.py、protocol.py、policy.py、bindings.json、p023_representative_policy.py、cert.pem 及同版 deployment/fanren-audio/warm.py。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
 
+## 一次性隔离验证
+
+在已安装 Docker、OpenSSL 3 和 Python 3.11+ 的隔离宿主上，从本目录运行。PG_IMAGE 指向已核实的 PostgreSQL 17 镜像。仅在新容器运行，名称占用时退出，不复用或清库。
+
+```bash
+(
+ set -euo pipefail
+ name=clou170-pgcheck-61217
+ id=$(docker run --network none --pull never --name "$name" --memory 400m --tmpfs /var/lib/postgresql/data -d -e POSTGRES_USER=multica -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_IMAGE")
+ trap 'docker rm -fv "$id" >/dev/null' EXIT
+ for i in {1..45}; do docker exec "$id" pg_isready -h 127.0.0.1 -U multica && break; sleep 1; done
+ docker exec "$id" createdb -U multica synthetic
+ bindings=$(python3 -B -c 'import test_guard,json; print(json.dumps(test_guard.synthetic_rules()))')
+ (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql; python3 -IB signed_fixture.py) |
+    docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -v bindings="$bindings" -d synthetic
+ GUARD_SYNTHETIC=1 python3 -IB test_guard.py -v
+)
+```
+
 ## 升级与恢复
 
 按 [Multica 升级清单](../../docs/multica-upgrade-checklist.md) 和 [腾讯升级手册](../../docs/tencent-upgrade.md) 办理。兼容检查需要获准读取源码及数据库的维护环境。

@@ -26,6 +26,12 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-17 · Guard 只读查询
+
+[Multica Backend Cloud 1.0.11](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2394f027b481918a77fa090fbb1fea`，清单、原 App 绑定和三份 Skill 文件读回一致。Decision Service Cloud 1.0.5 发行 `splugrel_6b2394a974708191991e965be971b94a`，原 App 不变。本轮未更改个人指令、两条巡查或授予新写权限。
+
+当前云端连接六项只读调用均已实测。list_authorizations 返回一项，get_authorization 读回原件第 1 版，check_authorization 检出缺独立核验，get_authorization_receipt 对不存在的执行号返回 UNKNOWN，list_authorization_events 与 list_authorization_policies 各返回一项。错误项目返回 scope_unavailable。[实际覆盖与 Todo](../authorization/docs/acceptance.md)。目标 Dot 新会话安装版本与随包 Skill 加载仍待核。
+
 ### 2026-12-17 · 外部等待分级复查
 
 [规则和测试](https://github.com/CF-FE/multica-4-dot/commit/a9c5c86) 已发布至 cloud-work。workspace-coordination 1.28.0（修订 68）和 multica-backend 0.16.5（修订 41）按原 ID 读回，正文和附件一致，19 位 Agent 挂载未变，Mike 两项均启用。平台读回脚本按 production 核 [CLOU-170](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)，结果为 scheduled、cadence_matches=true。云端连接复核唯一规则修订 2，间隔 3600 秒，触发 0/4。首次自然执行和跨班防重沿原卡记录，未另建计划。
