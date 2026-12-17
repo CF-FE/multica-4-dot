@@ -69,3 +69,9 @@ python3 -IB compatibility.py --live /opt/multica --installed
 ## 292e51d 切换恢复点
 
 腾讯 /var/backups/guard-writers.UjWuolOj 留有主库自定义格式备份、原代码和退役脚本。Vultr /var/backups/multica-backend.i0idGYPv 留有上版指针和状态。语速桥原文件分别保存在 Mac before-guard-b2c4cdf35093475b8f2fdb82b88f3d3b 和 Windows before-guard-fb02c7121e614e80921ac0afbfb40a59。恢复时先停受影响入口，对账最新变更、在途、消耗及回执，在隔离库核快照，合并后续变更并轮换凭据世代。不能证明连续性则保持停用。不得直接覆盖线上主库、重开旧写者或恢复旧票。仅看板异常时单独回退兼容的只读投影。
+
+## 通用实例与委托切换恢复点
+
+ec91e6c 的隔离恢复目录为 /var/backups/guard-shadow.yG1Exzvh，腾讯切换前备份为 /var/backups/guard-rekey.CoZzSpZy。先核最近变更、票据、预占、执行和独审。迁移只改活动关联键并轮换 epoch 和 challenge，批准与历史证据不变。Vultr 只读配置备份 /var/backups/refs.PD8iFYLL，Decision Service 原投影备份 /var/backups/ds-grant.vctpFej0。恢复不能复活旧实例或重置用量。
+
+fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备份 /var/backups/multica-backend.YlaVqebg。遇故障先停受影响动作，保留现行账本、触发器和权限约束。在隔离库重验变更连续性、当前授权键、停用状态、未结执行及旧凭据拒绝后再恢复。看板可单独停用。备份只供恢复核证，不直接启动旧包。

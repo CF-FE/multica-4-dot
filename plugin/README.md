@@ -103,3 +103,9 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 - 用 `python3 -m json.tool` 逐个解析 `examples/` 下四个 `.json.example`。核 portable `$schema`、`extensions.com.openai.apps`、兼容版 `apps` 及 `skills`，以及两个清单的共同元数据。`./.app.json` 对应发行根目录，样例保留 `.example` 后缀。生成正式更新包时以真实发行的清单和引用路径为准。
 - 用 YAML 解析器核 Skill 的 `name` 和 `description`，核名称与目录相同、相对链接在包内可读。审阅 Skill 中的能力描述，实际调用名及入参以目标发行的工具发现为准。
 - 真实 URL、OAuth 授权、Multica App 发行号、Dot 工具清单、原生和信箱回执属于线上证据。此目录的检查只覆盖素材和格式。
+
+### 2026-12-17 · 当前授权实例与默认关闭的受托审批
+
+[Multica Backend Cloud 1.0.14](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b23ac7b97cc819188e88dd5da6f1403，原 App、两份清单、主 Skill 和两个参考文件均读回匹配。Guard 六项仍只读。先从列表取当前 scope。
+
+[Decision Service Cloud 1.0.7](https://chatgpt.com/plugins/plugin_asdk_app_6b16293e08d88191b24263b37f922185) 发行 splugrel_6b23aa755f5c81918a97e2ef08ffa475，包内仅一份主 Skill。[API 契约](https://github.com/CF-FE/decision-service/blob/9b47c95/docs/api-contract.md)及[巡查手册](https://github.com/CF-FE/decision-service/blob/9b47c95/docs/v2/dot-worker.md)在仓库。受托审批只适用独立登记的机密连接。原 G8 连接权限仍为 approval_read、approval_attest。详情见[验收记录](../authorization/docs/acceptance.md)。
