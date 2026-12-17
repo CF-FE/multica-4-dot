@@ -21,6 +21,23 @@ multica --workspace-id "$WS" issue wakeup create "$ISSUE" --parent "$PARENT" \
 
 创建后读回目标、原父评论、事件、任务过滤、次数和到期时间。响应不明先沿原号读回。正常完成后核交件，事件不可能再发生的规则可按原权限停用或让其到期。跨卡等完工用 `--until-issue "$UPSTREAM" --until-issue-state done`，不把取消算完成。成员接手没有对应 Run 时，沿原登记的约定时刻查账，缺覆盖才用一次性 `--kind at --at "$CHECK_AT"`。不要将任意新评论视为同一发布的接手信号。
 
+### 外部等待复查
+
+用 `multica issue wakeup events` 核本机支持的条件。GitHub Issue 回复不会触发本站 `comment.created`，关联 PR 的 `--until-pr` 也不监听普通 Issue。先核原卡、关联卡的 Run、启用规则、已触发历史及既有通知。由原经办选一张跟踪卡和一位能读原件的回收人。先确认父评论、目标身份、实际访问范围和最晚复查时间。回收不依赖原指派或发起 Run 持续运行。
+
+有可靠回调优先复用；否则用一次性 `--kind at --mode once --at "$CHECK_AT"`。只有已获准的限次复查才替换为下例的周期参数。间隔与期限按任务时效确定。不要同时建两条。
+
+```sh
+instruction=$(printf 'external-wait.v1 %s\n%s' "$REF" "$READ_ONLY_PLAN")
+multica --workspace-id "$WS" issue wakeup create "$ISSUE" --parent "$PARENT" \
+  --agent-id "$OWNER" --kind every --every 12h --mode continuous \
+  --max-fires 4 --expires-in 49h --on-timeout end --instruction "$instruction"
+multica --workspace-id "$WS" issue wakeup get "$ISSUE" "$WAKEUP" --output json
+multica --workspace-id "$WS" issue wakeup runs "$ISSUE" "$WAKEUP" --output json
+```
+
+`REF` 为稳定公开链接或非敏感原号。计划写明已核回复、核查入口、实际恢复标准、变更回传对象、末次无结果处理和禁止事项。用创建返回的 ID 设置 `WAKEUP`。核对 enabled、parent_comment_id、agent_id、instruction、kind、mode、interval_seconds、max_fires、fire_count、expires_at 和 next_fire_at。响应不明先查列表和历史，不重建。遇到合并查 last_task_id。解决或终止后按原权限 `issue wakeup disable "$ISSUE" "$WAKEUP"` 并复核，已触发的 Run 单独对账。限次结束不自动续期。
+
 ## 项目与文档可见性
 
 - `project create` 默认对工作区可见。私有项目用 `--visibility private`，可重复传 `--member` 添加成员。更新项目时指定成员会添加成员。查不到目标时先核对工作区、身份和项目成员资格，避免重复建项。

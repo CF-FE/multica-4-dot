@@ -14,6 +14,18 @@
 | 周期 | 默认关闭。另行授权后在指定工作区配置 `periodic_wakeup_projects`。仅允许 `every`，间隔至少 900 秒，必须显式给出 1–4 次上限。 |
 | 调整 | 仅能管理本云端主体创建且未消费的有效规则，核 `wakeup_id` 与 `expected_revision`。`update_issue_wakeup` 只改核查重点。`trigger_issue_wakeup` 仅把三分钟以外的一次性定时提前。`disable_issue_wakeup` 停止后续触发，已启动的 Run 另核。 |
 
+## 无原生事件的外部回件
+
+链接、明确回收人和复查时间分别核实。GitHub 普通 Issue 的回复不属于本站评论事件。可靠回调能交还原线程时直接复用。无回调时用一次性到点核查，有明确周期授权且需要多次复查才采用有次数和期限的原生规则。这样能覆盖无人值守的等待，又不会长期创建空 Run。到点只触发内部核查，不保证外部服务可读或已经回复。
+
+按[协作 Skill](../skills/workspace-coordination/references/continuation-triggers.md#外部回件)查缺项，按[后端 Skill](../skills/multica-backend/references/cli-v0.16.0.md#外部等待复查)核 CLI 参数。云端工具只执行已有权限内的动作，不能直接设置任意岗位或自由指令。保留原工作和休息两条巡查，无需再增设 GitHub 轮询服务。
+
+### 2026-12-17 首次部署
+
+[CLOU-170](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a27ed8-8bdb-7581-ab0a-353134de6e7f) 为 [#12907](https://github.com/multica-ai/multica/issues/12907) 的唯一跟踪卡。Mike 先从关联业务卡接手，随后在原卡 [核收现场证据](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a28194-6ee9-7ae1-a671-51c774742af9)，[项目负责人已收件](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a28194-cc9e-7d43-a3cc-e3d45b4a5e8a)。自动回复只作线索，未确认放行前的撤销重验能力。
+
+原生 CLI 在原外部提问回执下绑定 Mike，规则 `01a28193-7347-759f-b824-7885db29acff`。每 12 小时至多 4 次，北京时间 12 月 17 日 21:17 首次到点，12 月 19 日 10:17 到期。创建读回时触发次数为 0。首次自然触发、结果去重和结束行为待查原生历史，不为验收提前触发。若提前结束，先核在途及归属，由原登记者撤销该 ID 并读回，保留已交接的 Run 和原始回件。
+
 ## 防重边界
 
 两边各查一次再写仍有竞态。原生创建会分配新 ID，故两端先在腾讯 `checkpoints.sqlite3` 的 `unblock_wakeup_reservations` 以 Issue 为单位事务认领，再复核权限、规则及 Run。仅首次 `won` 可尝试。未决认领无自动过期，换项目也不能越过。已确认后跨端保留三分钟冷却。云端对同父评论已覆盖的检查点拒绝换号再建。

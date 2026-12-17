@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.2"
+  version: "0.16.3"
 ---
 
 # Multica 后端接入
@@ -21,6 +21,8 @@ metadata:
 4. 回报实际操作对象和观察时间。区分 Issue 状态、Run 状态、原始工具结果与产物、业务验收。`completed` 后仍须核对实际交付。跨 Task Mailbox 时另核原回执与已读状态。
 
 ## Daemon 与原卡验证
+
+涉及上游工单、GitHub Issue 等外部回件，按[外部等待复查](references/cli-v0.16.0.md#外部等待复查)核实事件来源和回收人。只读跟进不包含对外发言授权。
 
 共享发布或跨阶段等待先查[原生复查条件](references/cli-v0.16.0.md#按具体事件复查)。入口认领、候选验真、宿主切换、业务签认分别核证。自然样本观察复用所属项目已有记录，确需新建时使用不启动生产的原生 backlog，写明负责人、条件、来源和回证，读回状态及在途。不可将未完成的业务前置移作观察。
 

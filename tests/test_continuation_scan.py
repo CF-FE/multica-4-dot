@@ -25,6 +25,57 @@ RUN = dict(id="r", agent_id="lead", workspace_id="ws", issue_id="i",
 REVIEWER = "83979b71-364a-4790-a81e-662183c14880"
 
 
+class ExternalWait(unittest.TestCase):
+    now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+    target = "https://github.com/org/project/issues/170"
+    marker = "external-wait.v1 " + target
+    post = dict(NOTE, author_type="agent", author_id="lead", content="/note\n" + marker + "\nwatch")
+    rule = dict(RUN, id="watch", enabled=True, kind="every", mode="continuous",
+                parent_comment_id="note", instruction=marker + "\nread only", interval_seconds=43200,
+                max_fires=4, fire_count=0, next_fire_at="2026-12-12T13:00:00+00:00",
+                expires_at="2026-12-14T02:00:00Z")
+
+    def check(self, *rules):
+        result = inspect(CARD, "lead", [], rules, [self.post], now=self.now,
+                         source="note", external=("lead", self.target))
+        self.assertEqual(result["external_waits"], [result["source"]["external_wait"]])
+        self.assertNotIn(self.target, str(result))
+        return result["external_waits"][0]["status"]
+
+    def test_bounded_and_once(self):
+        self.assertEqual(self.check(self.rule), "scheduled")
+        self.assertEqual(self.check(dict(self.rule, kind="at", mode="once",
+                                         max_fires=None, expires_at=None)), "scheduled")
+        self.assertEqual(self.check(), "not_found")
+        self.assertEqual(self.check(dict(self.rule, instruction=self.marker+"0")), "not_found")
+
+    def test_ambiguous_unsafe_due_and_in_flight_require_reconciliation(self):
+        for patch in (dict(max_fires=None), dict(max_fires=5), dict(interval_seconds=60),
+                      dict(expires_at=None), dict(expires_at="2026-12-12T12:00:00Z"),
+                      dict(next_fire_at=AT), dict(next_fire_at=None), dict(last_error="failed"),
+                      dict(parent_comment_id="other"), dict(agent_id="wrong"), dict(kind="cron"),
+                      dict(last_task_status="queued", enabled=False), dict(last_task_id="unverified")):
+            with self.subTest(patch=patch):
+                self.assertEqual(self.check(dict(self.rule, **patch)), "reconcile")
+        self.assertEqual(self.check(self.rule, dict(self.rule, id="other")), "reconcile")
+
+    def test_history_is_not_coverage(self):
+        for patch in (dict(enabled=False), dict(expires_at=AT), dict(fire_count=4),
+                      dict(paused_reason="paused"), dict(kind="at", mode="once", fire_count=1)):
+            self.assertEqual(self.check(dict(self.rule, **patch)), "history_only")
+        self.assertEqual(self.check(self.rule, dict(self.rule, id="old", enabled=False)), "scheduled")
+
+    def test_stopped_issue_does_not_recommend_continuation(self):
+        for card in (dict(CARD, status_category="done"), dict(CARD, archived_at=AT)):
+            report = inspect(card, "lead", [], [self.rule], [self.post], now=self.now)
+            self.assertEqual(report["external_waits"][0]["status"], "inactive_issue")
+
+    def test_links_and_quotes_are_not_implicit_waits(self):
+        for post in (dict(self.post, content=self.target), dict(self.post, deleted_at=AT),
+                     dict(self.post, content="/note\n> "+self.marker), dict(self.post, author_type="member")):
+            self.assertNotIn("external_waits", inspect(CARD, "lead", [], [], [post], now=self.now))
+
+
 class Scan(unittest.TestCase):
     def test_release_check_finds_cited_member_note_outside_recent_replies(self):
         delivery = dict(NOTE, id=REVIEWER, content="候选 844d8390")

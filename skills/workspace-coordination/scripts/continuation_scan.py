@@ -19,6 +19,7 @@ TERMINAL_RUNS = {"completed", "cancelled", "failed", "canceled", "timed_out", "s
 INACTIVE_CARDS = {"done", "closed", "cancelled", "canceled", "paused"}
 DIRECT_MENTION = re.compile(r"^ {0,3}\[@[^\]\n]+\]\(mention://agent/([0-9a-f-]{36})\)(?=\s|$|[，。；：])")
 INCOMPLETE = re.compile(r"truncat|next (?:thread|reply) cursor|incomplete", re.I)
+EXTERNAL = re.compile(r"external-wait\.v1 (\S+)")
 
 
 def require(condition):
@@ -118,8 +119,42 @@ def release_check(request, rows, writer, candidate, deadline, now):
                           "reconcile_missing_receipt" if now >= deadline else "wait"}
 
 
+def external_check(source, owner, target, wakeups, states, now, inactive):
+    """Only reconcile native schedules. Never fetch or echo untrusted references."""
+    marker = "external-wait.v1 " + target
+    rows = []
+    for rule in wakeups:
+        if (rule.get("instruction") or "").partition("\n")[0].strip() != marker:
+            continue
+        state = states[rule["id"]]
+        due = rule.get("next_fire_at")
+        end = rule.get("expires_at")
+        count = rule.get("fire_count", 0)
+        limit = rule.get("max_fires")
+        bound = (rule["kind"] == "at" and rule["mode"] == "once" and count == 0) or (
+            rule["kind"] == "every" and rule["mode"] == "continuous"
+            and type(limit) is int and 0 <= count < limit <= 4
+            and (rule.get("interval_seconds") or 0) >= 900 and end)
+        matches = rule.get("parent_comment_id") == source and rule.get("agent_id") == owner
+        valid = bool(matches and bound and state == "verify" and due and not rule.get("last_error")
+                     and timestamp(due) > now and (not end or timestamp(due) < timestamp(end)))
+        rows.append(dict(id=rule["id"], state=state, matches=matches, valid=valid,
+                         next_fire_at=due, expires_at=end, fire_count=count, max_fires=limit,
+                         last_task_id=rule.get("last_task_id")))
+    live = [r for r in rows if r["state"] not in ("spent", "disabled")]
+    if inactive:
+        status = "inactive_issue"
+    elif len(live) == 1 and live[0]["valid"]:
+        status = "scheduled"
+    elif live:
+        status = "reconcile"
+    else:
+        status = "history_only" if rows else "not_found"
+    return dict(parent=source, owner=owner, status=status, rules=rows)
+
+
 def inspect(card, lead, runs, wakeups, comments, current=None, *,
-            lead_type="agent", actor=None, source=None, now=None, release=None):
+            lead_type="agent", actor=None, source=None, now=None, release=None, external=None):
     issue, ws = card["id"], card["workspace_id"]
     for row in [*runs, *wakeups]:
         require(row["issue_id"] == issue and row["workspace_id"] == ws
@@ -161,7 +196,8 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             summary["current_run"]["earlier_received"] = len(received) - 4
     if active:
         summary["in_flight"] = active
-    if card["status_category"] in INACTIVE_CARDS:
+    inactive = card["status_category"] in INACTIVE_CARDS or bool(card.get("archived_at"))
+    if inactive:
         summary["ready"] = []
         summary["hold"] = "inactive_issue"
     now = now or datetime.now(timezone.utc)
@@ -171,6 +207,19 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         summary["verify_wakeups"] = rules
     # Keep the original branch and the receiver to separate delivery from actual take-up.
     rows = sorted(comments, key=lambda c: (timestamp(c["created_at"]), c["id"]))
+    # Only explicit, standalone notes declare a wait. Links in ordinary conversation
+    # (and quoted instructions from third parties) must never enroll a watch.
+    waits = []
+    for row in rows:
+        if row["author_type"] != "agent" or row.get("deleted_at"):
+            continue
+        parts = row["content"].strip().split(maxsplit=1)
+        if len(parts) == 2 and parts[0] == "/note":
+            match = EXTERNAL.fullmatch(parts[1].splitlines()[0].strip())
+            if match:
+                waits.append(external_check(row["id"], row["author_id"], match[1], wakeups, states, now, inactive))
+    if waits:
+        summary["external_waits"] = waits
     runs = sorted(runs, key=lambda r: (timestamp(r["created_at"]), r["id"]))
     deliveries = related_runs(runs)
     owner_posts = [c for c in rows if c["author_type"] == lead_type and c["author_id"] == lead]
@@ -219,7 +268,7 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             summary["outgoing_handoffs"] = handoffs[-4:]
             if len(handoffs) > 4:
                 summary["earlier_handoffs"] = len(handoffs) - 4
-    require(not release or source)
+    require(not (release or external) or source)
     if source:
         require(source in by_comment and not by_comment[source].get("deleted_at"))
         comment = by_comment[source]
@@ -246,13 +295,15 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             summary["source"]["earlier_wakeups"] = len(related_wakeups) - 4
         if release:
             summary["source"]["release"] = release_check(comment, rows, *release, now)
+        if external:
+            summary["source"]["external_wait"] = external_check(source, *external, wakeups, states, now, inactive)
     if runs:
         newest = runs[-1]
         summary["latest_run"] = [newest["id"], newest["status"]]
     return summary
 
 
-def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None, release=None):
+def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None, release=None, external=None):
     p = read("project", "get", project)
     require(p["id"] == project and p["workspace_id"] == ws and not p["archived_at"])
     lead = p.get("lead_id")
@@ -292,7 +343,8 @@ def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None
             runs = read("issue", "runs", cid)
             require(all(isinstance(x, list) for x in (comments, rules, runs)))
             result["cards"].append(inspect(c, lead, runs, rules, comments, current,
-                                           lead_type=p.get("lead_type"), actor=actor, source=source, release=release))
+                                           lead_type=p.get("lead_type"), actor=actor, source=source,
+                                           release=release, external=external))
         except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
             result["unknown"].append([cid, type(exc).__name__])
     return result
@@ -305,6 +357,8 @@ def main():
     parser.add_argument("--issue", type=UUID)
     parser.add_argument("--current-run", type=UUID)
     parser.add_argument("--source-comment", type=UUID)
+    parser.add_argument("--wait-owner", type=UUID, help="Agent responsible for checking an external response")
+    parser.add_argument("--external-ref", help="Exact public URL or non-sensitive reference used in the wakeup")
     parser.add_argument("--writer-member", type=UUID, help="Publishing member's native user UUID")
     parser.add_argument("--candidate", help="Release SHA-256 or a unique prefix of at least eight hex digits")
     parser.add_argument("--check-at", help="Agreed check time with UTC offset")
@@ -313,6 +367,11 @@ def main():
         parser.error("--current-run requires --issue")
     if args.source_comment and not args.issue:
         parser.error("--source-comment requires --issue")
+    external = None
+    if args.wait_owner or args.external_ref is not None:
+        if not (args.source_comment and args.wait_owner and re.fullmatch(r"\S+", args.external_ref or "")):
+            parser.error("external check requires --source-comment, --wait-owner and a single --external-ref")
+        external = (str(args.wait_owner), args.external_ref)
     release = None
     if any(x is not None for x in (args.writer_member, args.candidate, args.check_at)):
         if not (args.source_comment and args.writer_member and args.check_at
@@ -338,7 +397,8 @@ def main():
         if actor:
             actor = str(UUID(actor))
         result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
-                      actor=actor, source=args.source_comment and str(args.source_comment), release=release)
+                      actor=actor, source=args.source_comment and str(args.source_comment),
+                      release=release, external=external)
     except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         result = {"read_only": True, "unknown": [[str(args.project), type(exc).__name__]]}
     print(json.dumps(result, ensure_ascii=False))
