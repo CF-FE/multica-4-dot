@@ -15,11 +15,11 @@ CREATE TABLE release_guard.sources (
 INSERT INTO release_guard.sources
  SELECT scope,config->>'decision_id',
  CASE WHEN config ? 'formal' THEN (config#>>'{formal,id}')::uuid ELSE
-  (SELECT key::uuid FROM jsonb_each(config->'anchors') WHERE value->>0='member') END,
+  coalesce((config->>'authorization_source')::uuid, (SELECT key::uuid FROM jsonb_each(config->'anchors') WHERE value->>0='member')) END,
  CASE WHEN config ? 'formal' THEN 'guard_signed' ELSE 'multica' END,
  CASE WHEN config ? 'formal' THEN (config#>>'{formal,revision}')::bigint ELSE 1 END,
  CASE WHEN config ? 'formal' THEN config#>>'{formal,sha}' ELSE
-  (SELECT value->>2 FROM jsonb_each(config->'anchors') WHERE value->>0='member') END,
+  coalesce(config->'anchors'->(config->>'authorization_source')->>2, (SELECT value->>2 FROM jsonb_each(config->'anchors') WHERE value->>0='member')) END,
  jsonb_build_array(config->'workspace',config->'project',issue_id,config->'action',config->'candidate',config->'purpose')
  FROM release_guard.origin;
 CREATE FUNCTION release_guard.proof(binding text) RETURNS jsonb

@@ -8,7 +8,7 @@
     "require_lead": true,
     "purpose": "c053_representative_only",
     "candidate": "42b97b3341384b00d31ca4bb1971a031b721ccb198bf39c294a96c740b8796ae",
-    "policy": "47d2ab1089fea42a4ffcf3d6673247ef415fd2882c04b5a0221b606bb103558b",
+    "policy": "f690cd1362cb59bcbdcba5cbd745edae2b9198200e5bdf79f7b38cbff1cffddc",
     "adapter": "business_qualification",
     "references": [
       "review",
@@ -25,6 +25,21 @@
         "agent",
         "24b84d8a-54b6-4a42-8bf1-221ee61930cd",
         "62c18481505a81a7d8748ffa3a10196c0313b81207ceea15548fe9e35322e536"
+      ],
+      "01a28468-8561-7e05-8b94-41611c90cc40": [
+        "member",
+        "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "d2cba34960f800e366ce5964c870000356d1b1ad9f59ab25c1ecc1f1b3077210"
+      ],
+      "01a28473-119f-7c10-8715-94e5c726e3a1": [
+        "member",
+        "e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+        "0748f329c5a10118c662a62afb27d3d5328f2db4b3ea2bc5d4d7a1a5c2b86652"
+      ],
+      "01a28475-08e4-7c47-9998-9883b0ec045d": [
+        "agent",
+        "42b2c665-1c29-41d0-b105-8bdd0421fecf",
+        "9cb4a3e79a2738704ae1378ce1682f7f89f56f25b5ba91100f06e2eb8ddcb06c"
       ]
     },
     "revokers": [
@@ -47,7 +62,7 @@
     "decision_id": "grant_210f208765244193a32e5090b7472ef2",
     "max_uses": 1,
     "ttl": 120,
-    "valid_from": "2026-12-15T08:07:10Z",
+    "valid_from": "2026-12-17T14:41:03Z",
     "valid_until": null,
     "level": 2,
     "independent": true,
@@ -66,6 +81,24 @@
       "01a27e0c-777b-7b72-8186-589f2a1dda3f",
       "01a28470-2c52-77b0-8ec8-c05e3817c2ef"
     ],
-    "purpose_unverified": true
+    "purpose_unverified": false,
+    "authorization_source": "01a28473-119f-7c10-8715-94e5c726e3a1",
+    "registration_proof": {
+      "origin": "01a28468-8561-7e05-8b94-41611c90cc40",
+      "identity": "01a28473-119f-7c10-8715-94e5c726e3a1",
+      "verification": "01a28475-08e4-7c47-9998-9883b0ec045d",
+      "sample_review": {
+        "comment_id": "01a283ad-fb47-7b13-9d55-f4d5c7b72af3",
+        "revision": 1,
+        "content_sha256": "a08fb6e26929fa1c51480d5ae7855bfa8244edd0f88048b5505604d1eff94ada",
+        "run_id": "01a283a7-c246-7b50-a843-3aa82ad1c2da"
+      },
+      "adoption": {
+        "comment_id": "01a28473-79f5-7aba-808d-1c8345626c2e",
+        "revision": 1,
+        "content_sha256": "46c45d57e87cce994cc37dc435b1541d2102242548162a9c4b34a5e7277c11e5",
+        "run_id": "01a28472-8eb3-7357-b3bd-0846f9c347b1"
+      }
+    }
   }
 ]

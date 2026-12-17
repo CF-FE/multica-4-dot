@@ -120,8 +120,12 @@ def bindings(path):
                     and cfg["valid_until"] is not None and cfg["approver"] != cfg["agent"]
                     and record["id"] not in cfg["anchors"], "formal source")
         else:
-            require(cfg["adapter"] == "business_qualification" and len([a for a in cfg["anchors"].values()
-                    if a[0] == "member"]) == 1, "missing native source")
+            members = [key for key, a in cfg["anchors"].items() if a[0] == "member"]
+            source = cfg.get("authorization_source")
+            require(cfg["adapter"] == "business_qualification" and
+                    ((source is None and len(members) == 1 and "registration_proof" not in cfg)
+                     or (uuid(source) and source in members and cfg["registration_proof"]["identity"] == source)),
+                    "missing native source")
         require(all(c["decision_id"] != cfg["decision_id"] for c in result.values()), "duplicate grant")
         if cfg["adapter"] == "external_effect":
             check_effect(cfg)

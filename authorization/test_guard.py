@@ -88,6 +88,10 @@ def example():
         return dict(id=n["id"], revision=1, sha=p.digest(n["content"].encode()))
 
     cfg = deepcopy(protocol.RULES[SCOPE])
+    cfg["valid_from"] = "2026-12-15T08:07:10Z"
+    cfg["anchors"] = {k:cfg["anchors"][k] for k in (p.ASSEMBLY_APPROVAL, p.ASSEMBLY_OWNER_RECEIPT)}
+    cfg.pop("registration_proof", None)
+    cfg.pop("authorization_source", None)
     cfg.pop("quality_sources", None)
     cfg.pop("purpose_unverified", None)
     clearance = note("88888888-8888-4888-8888-888888888888", p.OWNER, TASK, 9, "", {})
@@ -144,8 +148,26 @@ def synthetic_rules_confirmation():
                 reply_sha256=p.digest("可以".encode()),respondent=p.MEMBER,meaning="explicit_grant")
 
 
+def sample_example():
+    state, request = example()
+    rq, aq = state["notes"][:2]
+    rq["content"] = "Same version, no material sample objections. Count unknown."
+    ref = p.reference(rq)
+    aq["content"] = p.SAMPLE_PREFIX.rstrip() + "\n" + p.encode(dict(
+        candidate_sha256=p.BINDING["candidate_sha256"], purpose=p.PURPOSE, review_id=rq["id"],
+        review_sha256=ref["content_sha256"], decision="adopt_voice_and_rhythm_only",
+        material_objections=[], deferred=["spoken_count","final_listening","master_joins"])).decode()
+    for key, note in zip(("review","adoption"), (rq,aq)):
+        request["references"][key]["sha"] = p.digest(note["content"].encode())
+    return state, request
+
+
 def synthetic_rules():
     cfg = deepcopy(protocol.RULES[SCOPE])
+    cfg["valid_from"] = "2026-12-15T08:07:10Z"
+    cfg["anchors"] = {k:cfg["anchors"][k] for k in (p.ASSEMBLY_APPROVAL, p.ASSEMBLY_OWNER_RECEIPT)}
+    cfg.pop("registration_proof", None)
+    cfg.pop("authorization_source", None)
     cfg.pop("quality_sources", None)
     cfg.pop("purpose_unverified", None)
     for val in cfg["anchors"].values():
@@ -173,6 +195,14 @@ def synthetic_rules():
     doc["confirmation"] = synthetic_rules_confirmation()
     other["formal"] = dict(id=doc["source_id"],revision=1,
           sha=p.digest(b"authorization-guard/evidence/v1\n"+json.dumps(doc,sort_keys=True,separators=(",",":")).encode()))
+    state, _ = sample_example()
+    rq, aq = state["notes"][:2]
+    cfg["registration_proof"] = proof = dict(origin=str(p.UUID(int=81)),identity=str(p.UUID(int=82)),
+        verification=str(p.UUID(int=83)),sample_review=p.reference(rq),adoption=p.reference(aq))
+    cfg["authorization_source"] = proof["identity"]
+    for key in ("origin","identity","verification"):
+        cfg["anchors"][proof[key]] = (["agent",str(p.UUID(int=84))] if key=="verification"
+            else ["member",p.MEMBER]) + [p.digest(b"fixture")]
     return [cfg, other]
 
 
@@ -197,6 +227,39 @@ class Decisions(unittest.TestCase):
         policy.independent(strict, dict(review=note))
         with self.assertRaises(ValueError):
             policy.independent(strict, dict(review=dict(note, author_id=p.OWNER)))
+
+    def test_sample_review_and_wire_boundaries(self):
+        state, req = example()
+        rq, aq = state["notes"][:2]
+        rq["content"] = "Independent review. Sample only. Final listening unverified."
+        ref = p.reference(rq)
+        verdict = dict(candidate_sha256=p.BINDING["candidate_sha256"], purpose=p.PURPOSE,
+                       review_id=rq["id"], review_sha256=ref["content_sha256"],
+                       decision="adopt_voice_and_rhythm_only", material_objections=[],
+                       deferred=["spoken_count","final_listening","master_joins"])
+        doc = dict(schema=p.EVIDENCE_SCHEMA, binding=p.BINDING,
+                   review=dict(comment=rq,run=rq["run"]), adoption=dict(comment=aq,run=aq["run"]))
+        hashes = set()
+        for sep in (" ", "   ", "\n", "\r\n  "):
+            aq["content"] = p.SAMPLE_PREFIX.rstrip() + sep + p.encode(verdict).decode()
+            self.assertIsNone(p.validate_evidence(doc, sample=ref)[2])
+            hashes.add(p.reference(aq)["content_sha256"])
+            with self.assertRaises(ValueError):
+                p.validate_evidence(doc)
+        self.assertEqual(len(hashes),4)
+        for change in (dict(material_objections=["voice"]),dict(purpose="production"),
+                       dict(candidate_sha256="a"*64),dict(deferred=[]),dict(review_sha256="b"*64)):
+            with patch.dict(aq,content=p.SAMPLE_PREFIX+p.encode(verdict|change).decode()),self.assertRaises(ValueError):
+                p.validate_evidence(doc,sample=ref)
+        for tail in ("{}",p.SAMPLE_PREFIX+"{}",p.ADOPTION_PREFIX+"{}"):
+            with patch.dict(aq,content=aq["content"]+tail), self.assertRaises(ValueError):
+                p.validate_evidence(doc,sample=ref)
+        for change in (dict(author_id=p.OWNER),dict(revision=2),dict(content="changed"),
+                       dict(deleted_at=rq["created_at"]),dict(updated_at=aq["created_at"])):
+            with patch.dict(rq,change),self.assertRaises(ValueError):
+                p.validate_evidence(doc,sample=ref)
+        with self.assertRaises(ValueError):
+            p.note_payload({"content":p.SAMPLE_PREFIX+'{"x":1,"x":2}'},p.SAMPLE_PREFIX)
 
     def test_corroboration_is_not_inferred_listening(self):
         state, _ = example()
@@ -398,7 +461,7 @@ class Integration(unittest.TestCase):
                 envelope || jsonb_build_object('logical_id','copy','source_id',gen_random_uuid()),
                 repeat('a',64)) FROM guard_evidence.original WHERE revision=1""")
         self.assertIn(b"duplicate key", duplicate.exception.stderr)
-        state, req = example()
+        state, req = sample_example()
         rules = synthetic_rules()
         other = rules[1]
 

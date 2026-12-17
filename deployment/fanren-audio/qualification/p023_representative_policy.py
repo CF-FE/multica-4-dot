@@ -261,10 +261,23 @@ def reference(comment):
                 content_sha256=digest(comment['content'].encode('utf-8')), run_id=comment['source_task_id'])
 
 
+SAMPLE_PREFIX = "FANREN-P023-SAMPLE-ADOPT/1 "
+
+
 def note_payload(comment, prefix):
-    lines = [line.removeprefix(prefix) for line in comment['content'].splitlines() if line.startswith(prefix)]
-    require(len(lines) == 1, 'missing or ambiguous native representative marker')
-    return decode(lines[0])
+    # Decode one marked object without normalizing the bytes used by reference().
+    text = comment["content"]
+    marker = prefix.rstrip()
+    tags = list(re.finditer(r"(?m)^[ \t]*(FANREN-P023-[A-Z0-9-]+/[0-9]+)(?=[ \t\r\n])", text))
+    require(len(tags) == 1 and tags[0].group(1) == marker, "missing or ambiguous marker")
+    rest = text[tags[0].end():].lstrip(" \t\r\n")
+    _, end = json.JSONDecoder().raw_decode(rest)
+    payload = decode(rest[:end])
+    tail = rest[end:]
+    require(type(payload) is dict and (not tail.strip() or
+            (re.match(r"^[ \t]*\r?\n", tail) and not re.search(r"(?m)^[ \t]*[\[{]",tail))),
+            "ambiguous trailing evidence")
+    return payload
 
 
 def verify_note(note, run, author):
@@ -278,7 +291,7 @@ def verify_note(note, run, author):
             <= instant(run['completed_at']), 'comment not within the authenticated Run')
 
 
-def validate_evidence(evidence):
+def validate_evidence(evidence, *, sample=None):
     require(evidence['schema'] == EVIDENCE_SCHEMA and evidence['binding'] == BINDING, 'wrong sealed evidence version or frozen binding')
     review, adoption = evidence['review'], evidence['adoption']
     rq, aq = review['comment'], adoption['comment']
@@ -291,6 +304,18 @@ def validate_evidence(evidence):
     require(instant(rq['updated_at']) < instant(aq['created_at'])
             and instant(review['run']['completed_at']) <= instant(aq['created_at']), 'native review must complete before adoption')
     review_ref = reference(rq)
+    if sample is not None:
+        # Only a separately enrolled, independently assessed revision is eligible.
+        # No spoken count, delivery conformance or production approval is inferred.
+        require(sample == review_ref and rq["revision"] == aq["revision"] == 1,
+                "unverified review or edited sample adoption")
+        approval = note_payload(aq, SAMPLE_PREFIX)
+        require(approval == dict(candidate_sha256=BINDING["candidate_sha256"], purpose=PURPOSE,
+                    review_id=rq["id"], review_sha256=review_ref["content_sha256"],
+                    decision="adopt_voice_and_rhythm_only", material_objections=[],
+                    deferred=["spoken_count","final_listening","master_joins"]),
+                "sample scope or material objections not resolved")
+        return review_ref, reference(aq), None
     approval = note_payload(aq, ADOPTION_PREFIX)
     require(approval == dict(binding=BINDING, purpose=PURPOSE, review=review_ref),
             'native adoption does not cite the exact review revision, body and representative purpose')
@@ -298,9 +323,9 @@ def validate_evidence(evidence):
     return review_ref, reference(aq), count
 
 
-def build_manifest(evidence_raw, publisher, verified_at, policy_sha256):
+def build_manifest(evidence_raw, publisher, verified_at, policy_sha256, *, sample=None):
     evidence = decode(evidence_raw)
-    review, adoption, _ = validate_evidence(evidence)
+    review, adoption, _ = validate_evidence(evidence, sample=sample)
     require(publisher['issue_id'] == ISSUE and publisher['workspace_id'] == WORKSPACE
             and publisher['agent_id'] == OWNER and uuid(publisher['id']) and publisher['status'] == 'running'
             and publisher['completed_at'] is None and publisher['id'] not in (review['run_id'], adoption['run_id'])

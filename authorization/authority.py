@@ -70,7 +70,7 @@ def decide(record, req, asset):
     ):
         reasons.add("outside_period")
     proof = data.get("proof") or {}
-    if proof.get("valid") is not True or proof.get("logical_id") != cfg["decision_id"] or (
+    if (cfg.get("authorization_source") and (proof.get("source_id") != cfg["authorization_source"] or proof.get("source_revision") != 1)) or proof.get("valid") is not True or proof.get("logical_id") != cfg["decision_id"] or (
         proof.get("authority") != ("guard_signed" if "formal" in cfg else "multica")
     ):
         reasons.add("authority_invalid")
