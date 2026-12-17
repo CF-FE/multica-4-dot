@@ -7,6 +7,8 @@ description: 云端 Dot 查阅和维护已获准的 Multica 工作区知识库�
 
 ## 职责
 
+从获准项目和原卡的 list_authorizations 结果读取当前 scope，再用同一对象核对 logical_id、source_id 与修订。不得拼接项目名或复用历史实例号。旧号拒绝时先核原件、余额和在途，不重新授权或换号重试。
+
 核 authority、source_id、source_revision 和 logical_id。sync_at 未知时保留 UNKNOWN，as_of 仅是查询时间。Guard 统一管理授权，P023 只认 Multica 原件。Decision Service 用于决策召回和沉淀经验证的结果、反例及条件，不签发。云端可沿原号核收短答，不持签发权。
 
 授权查询使用原连接的六项只读工具，详见 references/reconciliation.md。供获准用户核对的腾讯看板为 http://10.207.56.3:18741/ ，需 EasyTier 和个人原生登录。云端不借用浏览器登录态，不从查询推定执行权。CLOU-121 的 Decision Service 引用按原评论 UUID 和执行号对账，核观察时间。登记不代表音频业务成功。镜像缺失或过时，只查原号，不重做动作。

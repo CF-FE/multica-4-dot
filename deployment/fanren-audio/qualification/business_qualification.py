@@ -12,7 +12,8 @@ def validate(cfg, notes, actor, when, asset):
         and cfg["require_lead"] is True
         and cfg["references"] == ["review", "adoption", "clearance"]
         and set(cfg["authorizers"]) == {p.OWNER, p.REVIEWER, p.MEMBER}
-        and cfg["decision_id"] == "clou121-assembly-" + p.ASSEMBLY_APPROVAL
+        and cfg["decision_id"] == cfg["id"]
+        and cfg["mirror_source"] == p.ASSEMBLY_APPROVAL
         and cfg["asset"] == "01a27dde-f74f-7b6f-8aa7-917d855fa8d4"
         and set(cfg["anchors"]) == {p.ASSEMBLY_APPROVAL, p.ASSEMBLY_OWNER_RECEIPT}
         and set(cfg["revokers"]) == {"agent:" + p.OWNER, "agent:" + p.REVIEWER, "member:" + p.MEMBER}

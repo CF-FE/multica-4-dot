@@ -191,14 +191,7 @@ Mac `3260be43a377e08aa6646720bd073f5812cb84f96835f8d823687d15decf3c0a`，Win `20
 
 ## 11-08 v2 整集装配与恢复
 
-旧 `tools/continue_episode.py check` 重建的是旧批次的选声状态，缺 14 件。不要据此重新录制。11-08 使用[单集装配入口](assembly/selected_episode.py)，部署在 Win 单集目录 `clou123-1108/tools/selected_episode_dc9c3beba6.py`，SHA-256 为 `dc9c3beba645d9a7e4517b7d12f2cabf7e23269ad7d010da73832b2b0c672ee6`。保留 Win 206a0289 读取器。入口只取已核准的正式索引 ee460973，原组件每次按冻结台词重建声线表时补齐该索引中的角色。仍逐件核验角色、文本、重叠、空槽、音频和摘要。输入变化需重新核收。
-
-在单集根使用原 Qwen Python 只读核对。原生录制和原命令文件保持不变。移除新入口前保留其代码和固定读取器，已交件继续按同号恢复。
-
-```powershell
-& $py -IB -X utf8 tools/selected_episode_dc9c3beba6.py check
-& $py -IB -X utf8 tools/selected_episode_dc9c3beba6.py recover --delivery delivery-v2
-```
+11-08 只使用[只读单集验真](assembly/selected_episode.py)。在 Win 单集根以原 Qwen Python 执行 `& $py -IB -X utf8 tools/selected_episode_check.py check`。固定索引 ee460973，四文件读取器 c62ed591。旧整包已退役，禁止从旧命令的缺件诊断重录或恢复交付。输入变化需按原卡核收。
 
 [原卡交件](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26fd8-974f-739a-a5d3-742ba81c0837)的母带和 MP3 均为 12088560 帧，24 kHz，503.69 秒。抽取母带的 53 个保留区间逐帧与原 WAV 比较一致，填充区均为零。155 条字幕与冻结稿 2288 个字符顺序相同，无越界或重叠。转写分歧、真实听感和核签须另读原卡。ZIP SHA-256 为 `a9180950e390f9508a06a87fcb148daa87e4c5d1284d324881ed2b9b293e3e19`，复核返回 VERIFIED。
 

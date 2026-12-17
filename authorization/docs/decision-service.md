@@ -2,7 +2,7 @@
 
 **通用原则**　按项目、授权原件及修订关联执行号。Decision Service 只读引用，不拥有授权签发或续期权。迁移时复用原有证据和已用额度，不从旧引用创建第二笔许可。参见[一次切换](architecture.md#一次切换与退出条件)。
 
-**切换前的对账样例**　凡人 CLOU-121 的 P023 代表轮资格登记沿用 [Multica 原批准评论](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a278bd-bf16-77f3-b2f0-076000bea8b6)。外部引用的 decision_id 为评论 UUID。内部额度键沿用原 clou121-assembly- 前缀，不重复计额。Guard 核对主库原件、作者、版本与摘要，执行前再次校验。独审、采用和异议核实另行核对。生产仅启用原生证据。Decision Service 建议、旧样板选择和引用镜像均无授权效力。
+**当前对账样例**　凡人 CLOU-121 的 P023 代表轮资格登记沿用 [Multica 原批准评论](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a278bd-bf16-77f3-b2f0-076000bea8b6)。外部引用的 decision_id 为评论 UUID。Guard 内部额度键与当前 scope 同号，引用端按受审配置校验，不重复计额。Guard 核对主库原件、作者、版本与摘要，执行前再次校验。独审、采用和异议核实另行核对。生产仅启用原生证据。Decision Service 建议、旧样板选择和引用镜像均无授权效力。
 
 ## 授权与学习分工
 

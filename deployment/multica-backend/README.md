@@ -390,6 +390,6 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 按原发行流程部署，原 OAuth 单主体、实例 PAT 和 enabled_writes 不变。六项只读工具均需 instance_id=tencent、workspace_id 和 project_id。仅启用凡人 CLOU-121，网关每次重读原生卡和身份，腾讯再次验证连接身份及原生可见性后以只读角色取同一看板投影。禁用时撤下 Vultr 证书并回退网关，撤销读取角色成员资格，保留审计与执行数据。
 
 - list_authorizations、list_authorization_events、list_authorization_policies 可选 issue_id、level、action、status、since、until（带时区，左闭右开）、limit、after。按最新活动排序，complete 仅表示本次投影分页已读完。换筛选或记录变化后从第一页重新核对。
-- get_authorization、check_authorization、get_authorization_receipt 另需 issue_id 与 scope=fanren.p023。check 再传 action=representative.register，仅诊断基线、期限、余额、当前独立核验是否缺失及是否存在待核范围的撤销信号。receipt 再传原 execution_id，未知先对账。
+- get_authorization、check_authorization、get_authorization_receipt 另需 issue_id 与 从列表读回的当前 scope。check 再传 action=representative.register，仅诊断基线、期限、余额、当前独立核验是否缺失及是否存在待核范围的撤销信号。receipt 再传原 execution_id，未知先对账。
 - 新云端会话核六项可发现，按原卡逐项读回。跨项目、身份撤销、过期证书应拒绝。无真实执行时用随机 UUID 查 UNKNOWN，不制造业务样本。核前后签发、消费、登记数量不变。
 - 当前仅列绑定、基线、票据状态与登记。active 表示留痕基线在运行。撤销语义、独审、业务证据和执行权限仍须原入口重验。未采集拒绝事件、逐条评论历史及 L0/L1。上限 500 行，超限返回不可用，不截短冒充完整。

@@ -1,6 +1,6 @@
 [
   {
-    "id": "fanren.p023",
+    "id": "grant_210f208765244193a32e5090b7472ef2",
     "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
     "project": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
     "issue": "01a22d2f-8464-7f12-a083-6c92e2bb12c9",
@@ -44,7 +44,7 @@
     "asset_sha256": "527219854fba7a3224b660cefc139ca861131f85628eb7b44228c5cff09f8341",
     "withdrawal": "(^|[。！;；，,\\n])(本人|我|现在|正式|立即|请|决定|现|要求|[[:space:]])*(撤回|撤销|作废|暂停|取消|收回|停止|中止|终止|撤消|不再允许|不同意|不采用)[^。！？?；;\\n]{0,48}(P023|代表轮|采用|授权|签认|登记)",
     "action": "representative.register",
-    "decision_id": "clou121-assembly-01a278bd-bf16-77f3-b2f0-076000bea8b6",
+    "decision_id": "grant_210f208765244193a32e5090b7472ef2",
     "max_uses": 1,
     "ttl": 120,
     "valid_from": "2026-12-15T08:07:10Z",

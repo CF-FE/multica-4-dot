@@ -21,6 +21,7 @@ import p023_representative_policy as p
 TASK = "77777777-7777-4777-8777-777777777777"
 REVIEW = "33333333-3333-4333-8333-333333333333"
 ADOPT = "44444444-4444-4444-8444-444444444444"
+SCOPE, = [c["id"] for c in protocol.RULES.values() if c["action"] == "representative.register"]
 TOKEN = "synthetic-task-token"
 DIGEST = p.digest(TOKEN.encode())
 
@@ -86,10 +87,10 @@ def example():
     def ref(n):
         return dict(id=n["id"], revision=1, sha=p.digest(n["content"].encode()))
 
-    cfg = deepcopy(protocol.RULES["fanren.p023"])
+    cfg = deepcopy(protocol.RULES[SCOPE])
     clearance = note("88888888-8888-4888-8888-888888888888", p.OWNER, TASK, 9, "", {})
     clearance["run"]["status"] = "running"
-    clearance["content"] = "/note\n\nAUTHZ-NO-OBJECTION/1 fanren.p023 " + TASK
+    clearance["content"] = "/note\n\nAUTHZ-NO-OBJECTION/1 " + SCOPE + " " + TASK
     request = dict(
         scope=cfg["id"],
         mode="prepare",
@@ -142,7 +143,7 @@ def synthetic_rules_confirmation():
 
 
 def synthetic_rules():
-    cfg = deepcopy(protocol.RULES["fanren.p023"])
+    cfg = deepcopy(protocol.RULES[SCOPE])
     for val in cfg["anchors"].values():
         val[2] = p.digest(b"fixture")
     other = dict(
@@ -174,7 +175,7 @@ def synthetic_rules():
 class Decisions(unittest.TestCase):
     def test_trusted_routes(self):
         policy = protocol.policy
-        cfg = protocol.RULES["fanren.p023"]
+        cfg = protocol.RULES[SCOPE]
         for op in ("issue.read", "candidate.test", "decision.record", "authorization.stop"):
             self.assertEqual(policy.route(op), "native")
         for op in ("recording.claim", "media.publish", "unknown", "representative.register"):
@@ -249,7 +250,7 @@ class Decisions(unittest.TestCase):
             with patch.object(sys, "argv", args), patch.dict(
                 os.environ, MULTICA_TASK_ID=TASK
             ), patch.object(p, "verify_ab_bundle"), patch.object(
-                client, "resolve", return_value=(example()[0]["actor"],TOKEN,[protocol.RULES["fanren.p023"]])
+                client, "resolve", return_value=(example()[0]["actor"],TOKEN,[protocol.RULES[SCOPE]])
             ), patch.object(
                 client, "invoke", side_effect=calls
             ) as check, contextlib.redirect_stderr(
@@ -340,14 +341,14 @@ class Integration(unittest.TestCase):
         execute("UPDATE task_token SET token_hash='" + DIGEST + "' WHERE token_hash='fixture'")
 
         def confirm():
-            nonce = execute("SELECT challenge FROM release_guard.origin WHERE scope='fanren.p023';")
+            nonce = execute("SELECT challenge FROM release_guard.origin WHERE scope='" + SCOPE + "';")
             cid = str(uuid4())
-            body = "/note\n\nAUTHZ-NO-OBJECTION/1 fanren.p023 " + nonce
+            body = "/note\n\nAUTHZ-NO-OBJECTION/1 " + SCOPE + " " + nonce
             add(cid, p.ISSUE, "agent", p.OWNER, body, TASK)
             req["references"]["clearance"] = dict(id=cid, revision=1, sha=p.digest(body.encode()))
 
             refs = ",".join(req["references"][k]["id"] for k in rules[0]["references"])
-            execute(f"INSERT INTO release_guard.attestation(scope,epoch,challenge,changes,refs,evidence_id) SELECT scope,epoch,challenge,changes,'{{{refs}}}'::uuid[],gen_random_uuid() FROM release_guard.origin WHERE scope='fanren.p023'")
+            execute(f"INSERT INTO release_guard.attestation(scope,epoch,challenge,changes,refs,evidence_id) SELECT scope,epoch,challenge,changes,'{{{refs}}}'::uuid[],gen_random_uuid() FROM release_guard.origin WHERE scope='" + SCOPE + "'")
 
         confirm()
 
@@ -377,9 +378,9 @@ class Integration(unittest.TestCase):
 
             with self.assertRaises(subprocess.CalledProcessError):
                 sql(b"INSERT INTO release_guard.attestation DEFAULT VALUES", "release_guard_reader")
-            self.assertEqual(execute("SELECT '我不撤回对 P023 代表轮的采用' ~* (config->>'withdrawal') FROM release_guard.origin WHERE scope='fanren.p023'"), "f")
+            self.assertEqual(execute("SELECT '我不撤回对 P023 代表轮的采用' ~* (config->>'withdrawal') FROM release_guard.origin WHERE scope='" + SCOPE + "'"), "f")
             def reference(anchor=p.ASSEMBLY_APPROVAL):
-                raw = sql(("SELECT release_guard.reference('fanren.p023','" + anchor + "');").encode(), "release_guard_reader").stdout.strip()
+                raw = sql(("SELECT release_guard.reference('" + SCOPE + "','" + anchor + "');").encode(), "release_guard_reader").stdout.strip()
                 return json.loads(raw) if raw else None
 
             self.assertFalse(reference(REVIEW))

@@ -46,3 +46,11 @@ python3 -IB check_release.py verified/assembly-v2
 | 恢复 40 件、五项空槽原因更新后 | `3e150b05fd92d951ff9205e0946634c3c81a6a632bf7bd4cc389d6061e8628d5` |
 | 五件正式采用回执 | `1746bd30eb153389a87048c7c53ba381c3ed22cef7b5bbfb9365d58390943743` |
 | 正式装配索引 45 件 | `03e0a6d3ce44c78d9d505f2f0782a132d5c0580239bc9f659cdd2fb92c14dbc0` |
+
+## CLOU-123 只读验真迁移
+
+2026-12-17，Win 工作目录 `D:/fanren-workspace/clou123-1108` 仅使用原 Python 环境运行 `& $py -IB -X utf8 tools/selected_episode_check.py check`。部署源 [selected_episode.py](selected_episode.py)，SHA-256 为 `b2bffb4557dbf0ea973d79e01a31920cbe87f15fc156b16adc6589ffa17680e6`。非 check 模式在读取证据前拒绝。正式装配、转录、恢复、交付和外发不经此入口。
+
+[freeze_reader.py](freeze_reader.py) 仅用于离线重建。用 `python3 -IB freeze_reader.py <已解包原目录> <空输出父目录>` 核完整历史包，再截取验真依赖。仅部署输出的四文件目录 `c62ed591c64026e90efa730f1dde2754d27c5dea7d1c786aa8809f1cba1cd41f` 至 audio-speed-runtime/role-readers。原始代码不得回填运行目录。重新验真需 53 件、无缺失、无异议项、索引摘要 ee460973 与脚本固定值完全一致。
+
+切换前后实机均核到 53 件，通过只读检查。无效模式退出 1。两版旧入口、206a0289 包和此前 17 份退役脚本共 29 文件，归档在 audio-speed-runtime/retired-c123-readonly.zip，SHA-256 为 `935ab4f9ff3ff451f2b85b976d1d31f204bc0ff0dc082c09d58540a7281eca31`。解压核全部文件摘要后已移除散落脚本。只剩 cdc29186 包含 win_role.py。归档防止沿旧路径直接运行，仍需独立约束宿主解包和模型直调能力。

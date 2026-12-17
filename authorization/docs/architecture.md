@@ -2,7 +2,7 @@
 
 **通用治理方案 · 2026-12-17**。工作区统一治理，项目继承规则，具体许可按项目隔离。业务影响决定最低管控等级，授权范围决定是否允许执行，最终写者负责落实。本文定义目标与切换条件。实际覆盖查[验收记录](acceptance.md)和[凡人入口矩阵](fanren-chain.md)。
 
-**旧方案已退役。** 停止以项目专属客户端、固定项目 ID 和逐任务静态绑定作为新项目的接入方式。取消 `fanren.p023` 的向后兼容要求。旧设计仅供[历史核对](https://github.com/CF-FE/multica-4-dot/blob/4ac3cf4222979cd542b407c58c0c930e54765584/authorization/docs/architecture.md)。生产停用以[一次切换](#一次切换与退出条件)的实测结果为准。
+**旧方案已退役。** 停止以项目专属客户端、固定项目 ID 和逐任务静态绑定作为新项目的接入方式。授权实例使用随机 grant_ 标识。从获准项目和原卡的 list_authorizations 结果读取当前 scope，再用同一对象核对 logical_id、source_id 与修订。不得拼接项目名或复用历史实例号。旧号拒绝时先核原件、余额和在途，不重新授权或换号重试。旧设计仅供[历史核对](https://github.com/CF-FE/multica-4-dot/blob/4ac3cf4222979cd542b407c58c0c930e54765584/authorization/docs/architecture.md)。生产停用以[一次切换](#一次切换与退出条件)的实测结果为准。
 
 ## 治理边界
 

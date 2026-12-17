@@ -7,9 +7,8 @@ import sys
 
 ISSUE = "01a22d2f-8b1c-7d59-84fa-c09b81e2f8f5"
 INDEX = "ee460973e6d7b3f35c46f2a580f55140afd67b1d9141c9fc207ba8a2f3d8e7ef"
-RELEASE = "206a0289ceeab8c4d3783de357b507a8d5959b8f777d925c5cb1a2cc7ec48f11"
-FILES = ("role_reader.py", "role_scopes.json", "audio_pace.py", "role_first.py", "role_cast.py",
-         "win_role.py", "selection_plan.py", "win_assembly.py", "audio_integrity.py", "audio_pace_policy.py")
+RELEASE = "c62ed591c64026e90efa730f1dde2754d27c5dea7d1c786aa8809f1cba1cd41f"
+FILES = ("role_reader.py", "role_scopes.json", "selection_plan.py", "win_assembly.py")
 
 
 def require(ok, message):
@@ -30,7 +29,7 @@ def use_selection(engine, index, digest):
 
 
 def main(args):
-    require(args and args[0] in ("check", "assemble", "transcribe", "package", "recover"), "media only")
+    require(args == ["check"], "read-only index verification")
     folder = Path("D:/fanren-workspace/clou123-1108")
     lib = folder.parent/"audio-speed-runtime/role-readers"/RELEASE
     hashes = {name: sha256((lib/name).read_bytes()).hexdigest() for name in FILES}
@@ -51,26 +50,8 @@ def main(args):
     report, _ = engine.media.check_index(source, engine.media_rows())
     require(report["status"] == "ready" and report["verified_pieces"] == 53,
             f"media preflight failed: {report['errors'][:2]}")
-    if args == ["check"]:
-        print(json.dumps(report))
-        return 0
-    if args[0] == "assemble":
-        require(args == ["assemble", "--out", "assembly-v2"], "wrong assembly")
-        out = folder/"assembly-v2"
-        if not out.exists():
-            engine.build_audio(index, out)
-        role_reader.file(out/"audio-index.json", INDEX)
-        _, mapping, _ = engine.open_assembly(out)
-        print(json.dumps(dict(report, frames=mapping["frames"], master=mapping["master_sha256"])))
-        return 0
-    if args[0] in ("transcribe", "package", "recover"):
-        role_reader.file(folder/"assembly-v2/audio-index.json", INDEX)
-        if args[0] == "recover":
-            require(args == ["recover", "--delivery", "delivery-v2"], "wrong delivery")
-        else:
-            require(args.count("--assembly") == 1 and args[args.index("--assembly")+1] == "assembly-v2",
-                    "use selected master")
-    return packager.main(args)
+    print(json.dumps(report))
+    return 0
 
 
 if __name__ == "__main__":

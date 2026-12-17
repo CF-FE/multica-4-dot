@@ -14,7 +14,7 @@
 | 动作 | 真实写者、权限与状态 | 必须核对的证据及旁路 |
 | --- | --- | --- |
 | 样板选择、正式采用 | 负责人沿原评论核问题和答复。记录意见为 L1，实际改变生产选版为 L2。Mac 的 audio-cycle 分派 adopt-role 和 sign-role | 绑定候选、用途、时序、作者、版本和异议。样板意见不扩张为批次许可。手写采用文件需由下游重新验真 |
-| P023 资格登记 | 负责人活动 Run 经受管客户端提交，腾讯 Guard 的 execution 行为登记结果，L2 | 切换前的 fanren.p023 只覆盖该登记。核 [Guard 回执](acceptance.md)，不以余额、预检或技术独审替代业务签认 |
+| P023 资格登记 | 负责人活动 Run 经受管客户端提交，腾讯 Guard 的 execution 行为登记结果，L2 | 当前授权实例只覆盖该登记。核 [Guard 回执](acceptance.md)，不以余额、预检或技术独审替代业务签认 |
 | 音频领用、正式录音、批量与返工 | Mac 的 [role_record.py](../../deployment/fanren-audio/role_record.py) 复核窗口、原生派发和负责人 Run，经受管桥接到 Win 写者，L2 | 逐槽核对象、版本、可用额度、窗口、执行号和 Job。登记器、直调脚本、底层语音服务、历史包分别查控制。复用既有文件先对账，不因换班重录 |
 | 封面返修、领用与生成 | [cover-cycle](../../deployment/fanren-cover/README.md) 由负责人派发、原设计师在指定 Run 领用及交件，宿主 cover/slots.sqlite3 防重。受限资源为 L2 | 区分本地排版、获准生图和正式采用。原生工具直调不经过本地领用账，须另核工具回执和实际数量。交件摘要不能替代独立视觉验收 |
 | 整集验收、发布 | [episode_delivery.py](https://github.com/CF-FE/fanren-work/blob/06f1e70/scripts/episode_delivery.py) 的 collect 核交件，正式 accept 按 L2 核验收人和结果摘要。实际发布按 L3 管 | 状态文件与验收记录不等于外发。未证明发布渠道、人工上传和第三方客户端均接入；视频仍未启用。无独立发布许可不得外发 |
@@ -39,5 +39,5 @@ mac-work 的 `~/.config/decision-service/fanren-cover` 由宿主账号管理。�
 
 - Mac 生产指针从 844d8390 切到 ce5c1d6e，复验音频 17、封面 1、无待回传或在途槽位。封面旧写者保护两次检查一致。语速桥 Mac f6bd98f6 / 1f46abb0，Windows bd0c423b / 5a54b541。首次 Windows 命令过长，改为在一次 PowerShell 调用中复用校验函数，保留切换前后摘要检查。Windows 角色包 cdc29186 两个范围只读复验均未加载模型、未写音频。
 - 生产周期、音频、封面分别通过 45、87、26 项，登记器两组 19 和 8 项。另验三次丢响应恢复，未调用模型。真实可执行结论限于[原卡回件](acceptance.md)，无录音、付费、领用或发布样本。
-- Mac 原 p023-guard 移至同级 retired-292e51d 只读目录。腾讯旧脚本归入切换备份。Windows 在 audio-speed-runtime/retired-292e51d 按包摘要归档 10 个旧包共 17 个入口，移出后逐文件核摘要并设只读。206a0289 仍被 CLOU-123 的 selected_episode.py 整包验真依赖。其写入口保留为未关闭旁路，待迁移固定引用后退役。只读归档不能约束持有宿主权限者复制执行。
+- Mac 原 p023-guard 移至同级 retired-292e51d 只读目录。腾讯旧脚本归入切换备份。Windows 在 audio-speed-runtime/retired-292e51d 按包摘要归档 10 个旧包共 17 个入口，移出后逐文件核摘要并设只读。当时保留的整集校验依赖已由下述只读包替换。只读归档不能约束持有宿主权限者复制执行。
 - **Todo** 运行时维护人补 Windows 原生身份和旧脚本隔离。业务负责人定位独立制图、整集正式核收及发布的最终写者，沿既有授权分别核证。尚未控制的入口不得据此启动生产。
