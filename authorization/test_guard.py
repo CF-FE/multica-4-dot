@@ -135,7 +135,7 @@ def example():
         notes=[first, second, clearance],
         intact=True,
         signals=[],
-        attestation=REVIEW,
+        verified_source=REVIEW,
         proof=dict(valid=True,logical_id=cfg["decision_id"],authority="multica"),
         anchors=sorted([cid, k, u, 1, None, h] for cid, (k, u, h) in cfg["anchors"].items()),
     )
@@ -331,7 +331,12 @@ class Decisions(unittest.TestCase):
                     self.assertEqual(verify(review), 28)
 
     def test_scope_and_evidence(self):
-        state, req = example()
+        state, req = sample_example()
+        cfg = synthetic_rules()[0]
+        state["origin"]["config"] = cfg
+        state["anchors"] = sorted([k,*v[:2],1,None,v[2]] for k,v in cfg["anchors"].items())
+        state["verified_source"] = cfg["registration_proof"]["verification"]
+        state["proof"].update(source_id=cfg["authorization_source"],source_revision=1)
 
         def decide(data, material=b"fixture"):
             with patch.dict(protocol.RULES, {SCOPE: data["origin"]["config"]}):
@@ -351,7 +356,8 @@ class Decisions(unittest.TestCase):
                 ("signals", [[1, TASK, [REVIEW]]]),
                 ("signals", [[1, TASK, ["unknown"]]]),
                 ("anchors", []),
-                ("attestation", None),
+                ("verified_source", None),
+                ("verified_source", REVIEW),
                 ("proof", None),
                 ("proof", dict(valid=True,logical_id=req["scope"],authority="guard_signed")),
                 ("intact", False),
@@ -401,6 +407,15 @@ class Decisions(unittest.TestCase):
                 self.assertEqual(guard.main(), expected)
                 self.assertEqual(check.call_count, len(calls))
                 self.assertNotIn(REVIEW, out.getvalue())
+
+    def test_receipt_diagnostics(self):
+        import qualify as guard, contextlib, io
+        for error, expected in ((PermissionError(), "not_readable"), (ConnectionError(), "unknown")):
+            out = io.StringIO()
+            with patch.object(sys, "argv", ["qualify.py","--receipt","--execution",TASK]), \
+                 patch.object(client, "resolve", side_effect=error), contextlib.redirect_stderr(out):
+                self.assertEqual(guard.main(), 2)
+                self.assertEqual(json.loads(out.getvalue())["status"], expected)
 
     def test_reject_bad_input(self):
         state, r = example()
@@ -470,8 +485,13 @@ class Integration(unittest.TestCase):
                 f"INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,source_task_id,created_at,updated_at) VALUES ('{cid}','{p.WORKSPACE}','{issue}','{kind}','{author}',$body${body}$body$,nullif('{source}','None')::uuid,'{at or '2026-12-17T06:00:00Z'}','{at or '2026-12-17T06:00:00Z'}');"
             )
 
+        verification = rules[0]["registration_proof"]["verification"]
+        attestor = rules[0]["anchors"][verification][1]
+        witness_run = str(uuid4())
+        execute(f"INSERT INTO public.agent VALUES ('{attestor}','{p.WORKSPACE}',NULL,NULL);"
+                f"INSERT INTO agent_task_queue VALUES ('{witness_run}','{p.ISSUE}','{attestor}','completed','2026-12-17T05:00:00Z','2026-12-17T06:30:00Z')")
         for cid, (kind, author, _) in rules[0]["anchors"].items():
-            add(cid, p.ISSUE, kind, author, "fixture")
+            add(cid, p.ISSUE, kind, author, "fixture", witness_run if cid==verification else None)
         for n in state["notes"][:2]:
             r = n["run"]
             execute(
@@ -484,11 +504,8 @@ class Integration(unittest.TestCase):
             nonce = execute("SELECT challenge FROM release_guard.origin WHERE scope='" + SCOPE + "';")
             cid = str(uuid4())
             body = "/note\n\nAUTHZ-NO-OBJECTION/1 " + SCOPE + " " + nonce
-            add(cid, p.ISSUE, "agent", p.OWNER, body, TASK)
+            add(cid, p.ISSUE, "agent", p.OWNER, body, req["task"])
             req["references"]["clearance"] = dict(id=cid, revision=1, sha=p.digest(body.encode()))
-
-            refs = ",".join(req["references"][k]["id"] for k in rules[0]["references"])
-            execute(f"INSERT INTO release_guard.attestation(scope,epoch,challenge,changes,refs,evidence_id) SELECT scope,epoch,challenge,changes,'{{{refs}}}'::uuid[],gen_random_uuid() FROM release_guard.origin WHERE scope='" + SCOPE + "'")
 
         confirm()
 
@@ -508,8 +525,8 @@ class Integration(unittest.TestCase):
             self.assertIsNone(a.authorize(req, "other"))
             self.assertIsNone(a.authorize(dict(req, task=ADOPT), TOKEN))
 
-            def prepare(base, token):
-                r = dict(base, execution=str(uuid4()))
+            def prepare(base, token, same_id=None):
+                r = deepcopy(dict(base, execution=same_id or str(uuid4())))
                 ctx = a.resolve(dict(mode="resolve", task=r["task"], action=protocol.RULES[r["scope"]]["action"]), token)
                 cfg, = [c for c in ctx["bindings"] if c["id"] == r["scope"]]
                 response = a.authorize(r, token)
@@ -526,7 +543,20 @@ class Integration(unittest.TestCase):
             self.assertFalse(reference(REVIEW))
             self.assertEqual(reference()["state"], "review_required")
             self.assertEqual(reference()["executions"], [])
+            missing = dict(mode="receipt", task=TASK, scope=SCOPE, execution=req["execution"])
+            empty = a.authorize(missing, TOKEN)
+            self.assertEqual(empty["status"], "not_registered")
+            self.assertFalse(verify(missing, empty))
+            self.assertIsNone(a.authorize(missing, "other"))
+            execute("UPDATE release_guard.origin SET intact=false WHERE scope='"+SCOPE+"'")
+            self.assertEqual(a.authorize(missing, TOKEN)["status"],"unknown")
+            execute("UPDATE release_guard.origin SET intact=true WHERE scope='"+SCOPE+"'")
+            execute(f"UPDATE agent SET archived_at=now() WHERE id='{attestor}'")
+            self.assertIn("independent_source_check_missing",a.authorize(req, TOKEN)["reasons"])
+            execute(f"UPDATE agent SET archived_at=NULL WHERE id='{attestor}'")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.attestation"), "0")
             expired = prepare(req, TOKEN)
+            self.assertEqual(execute("SELECT evidence_id FROM release_guard.attestation"), verification)
             execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
             self.assertFalse(verify(expired, a.authorize(expired, TOKEN)))
             old = prepare(req, TOKEN)
@@ -546,8 +576,20 @@ class Integration(unittest.TestCase):
             )
             self.assertIn("version_changed", a.authorize(old, TOKEN)["reasons"])
             execute("UPDATE release_guard.ticket SET expires_at=now()-interval '1 second'")
+            next_run = str(uuid4())
+            execute(f"UPDATE agent_task_queue SET status='completed' WHERE id='{TASK}';"
+                    f"INSERT INTO agent_task_queue SELECT '{next_run}',issue_id,agent_id,'running',now(),NULL FROM agent_task_queue WHERE id='{TASK}';"
+                    f"UPDATE task_token SET task_id='{next_run}' WHERE task_id='{TASK}'")
+            self.assertIsNone(a.authorize(old,TOKEN))
+            req["task"] = next_run
+            self.assertEqual(a.authorize(req,TOKEN)["result"],"blocked")
             confirm()
-            first = prepare(req, TOKEN)
+            first = prepare(req, TOKEN, old["execution"])
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.attestation"),"2")
+            self.assertEqual(a.authorize(dict(req,execution=first["execution"]), TOKEN)["result"],"blocked")
+            self.assertEqual(execute("SELECT count(*) FROM release_guard.attestation"),"2")
+            self.assertEqual(execute("SELECT previous#>>'{0,refs,2}' FROM release_guard.ticket WHERE execution='"+old["execution"]+"'"),old["references"]["clearance"]["id"])
+            self.assertFalse(verify(first,a.authorize(dict(first,ticket=old["ticket"]),TOKEN)))
             self.assertEqual(a.authorize(dict(first, ticket=str(uuid4())), TOKEN)["result"], "blocked")
             self.assertEqual(a.authorize(dict(first, version="b" * 64), TOKEN)["result"], "blocked")
             self.assertEqual(execute("SELECT count(*) FROM release_guard.execution"), "0")
@@ -598,10 +640,10 @@ class Integration(unittest.TestCase):
                 execute("SELECT count(*) FROM release_guard.ticket WHERE used_at IS NOT NULL"), "1"
             )
             self.assertEqual(a.authorize(req, TOKEN)["result"], "blocked")
-            receipt = dict(mode="receipt", task=TASK, scope=req["scope"], execution=first["execution"])
+            receipt = dict(mode="receipt", task=req["task"], scope=req["scope"], execution=first["execution"])
             self.assertEqual(a.authorize(receipt, TOKEN)["status"], "registered")
             self.assertEqual(reference()["executions"][0]["execution_id"], first["execution"])
-            self.assertIsNone(a.authorize(dict(receipt, task=tid2, scope=other["id"]), token2))
+            self.assertEqual(a.authorize(dict(receipt, task=tid2, scope=other["id"]), token2)["status"], "not_registered")
             execute(
                 "UPDATE comment SET content='我撤回对 P023 代表轮的采用' WHERE content='ordinary'; UPDATE comment SET content='gone' WHERE content LIKE '我撤回%'; DELETE FROM comment WHERE content='gone';"
             )
@@ -639,7 +681,7 @@ class Integration(unittest.TestCase):
                 "ALTER TABLE comment DISABLE TRIGGER release_guard_edit; ALTER TABLE comment ENABLE ALWAYS TRIGGER release_guard_edit;"
             )
             self.assertIn("continuity_gap", a.authorize(req, TOKEN)["reasons"])
-            execute("UPDATE agent_task_queue SET status='completed' WHERE id='" + TASK + "'")
+            execute("UPDATE agent_task_queue SET status='completed' WHERE id='" + req["task"] + "'")
             self.assertIsNone(a.authorize(req, TOKEN))
 
 

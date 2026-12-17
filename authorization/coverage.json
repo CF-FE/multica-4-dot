@@ -9,13 +9,13 @@
     "host": "mac-work",
     "entry": "资格登记",
     "state": "partial",
-    "version": "292e51d",
-    "verified_at": "2026-12-17T17:03:59+08:00",
-    "evidence": "原负责人 Run 01a2833d-64d8-7ed3-ade0-b3002d08b636，A/B 核验通过，缺独立核源，余额 1",
-    "gap": "原 DSH、质量队长和 OMP 均确认直接听辨 0 秒。独立异议处置、随后采用、用途和次数仍缺证。",
+    "version": "7a7e08b",
+    "verified_at": "2026-12-17T22:53:33+08:00",
+    "evidence": "负责人原生 Run 01a2847c-8c51-746b-8b83-414358ab7263，限定样板登记 registered，唯一一笔，余量 1→0。",
+    "gap": "本笔由管理员关联核源，自动衔接的首次自然样本待验。正式测速与母带另验。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "project_policy": null,
-    "policy_version": "292e51d"
+    "policy_version": "7a7e08b"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",

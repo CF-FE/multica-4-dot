@@ -92,7 +92,8 @@ def decide(record, req, asset):
                 blocked.append(dict(event=seq, comment=cid))
     if cfg.get("asset") and (not data["asset"] or not asset or p.digest(asset) != cfg["asset_sha256"]):
         reasons.add("asset_unverified")
-    if "clearance" in cfg["references"] and not p.uuid(data.get("attestation")):
+    if "clearance" in cfg["references"] and (not p.uuid(data.get("verified_source"))
+            or data["verified_source"] != cfg.get("registration_proof", {}).get("verification")):
         reasons.add("independent_source_check_missing")
     if not ids:
         reasons.add("diagnostic_only")
@@ -120,10 +121,7 @@ def decide(record, req, asset):
                 and note["revision"] == 1
                 and (note["author_type"], note["author_id"], run["agent_id"], run["id"])
                 == ("agent", cfg["agent"], cfg["agent"], note["source_task_id"])
-                and (
-                    run["status"] == "completed"
-                    or (run["id"] == req["task"] and run["status"] == "running")
-                ),
+                and run["id"] == req["task"] and run["status"] == "running",
                 "unconfirmed objections",
             )
         if ids:

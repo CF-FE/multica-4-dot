@@ -52,8 +52,10 @@ def request(token, payload):
                      {"Authorization": "Bearer "+token, "Content-Type": "application/json"})
         response = conn.getresponse()
         data = response.read(8193)
+        if response.status in (401,403,404):
+            raise PermissionError("Guard identity or scope not readable")
         if response.status != 200 or len(data)>8192:
-            raise PermissionError("Guard unavailable or scope rejected")
+            raise ConnectionError("Guard response unavailable")
         return json.loads(data)
     finally:
         conn.close()
@@ -163,7 +165,7 @@ def verify(req, result, cfg):
             result["execution"] == req["execution"]
             and result["scope"] == cfg["id"]
             and result["decision"] == cfg["decision_id"]
-            and result["status"] in ("expired", "retired", "unconsumed", "registered", "unknown"),
+            and result["status"] in ("not_registered", "expired", "retired", "unconsumed", "registered", "unknown"),
             "wrong receipt",
         )
         return False

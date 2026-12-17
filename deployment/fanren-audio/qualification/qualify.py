@@ -54,7 +54,11 @@ def main():
         print(p.encode(result).decode().strip(), file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 2
     except Exception as exc:
-        print("Authorization blocked:", type(exc).__name__, file=sys.stderr)
+        if args.receipt:
+            print(p.encode(dict(status="not_readable" if isinstance(exc, PermissionError) else "unknown",
+                                reason=type(exc).__name__)).decode().strip(), file=sys.stderr)
+        else:
+            print("Authorization blocked:", type(exc).__name__, file=sys.stderr)
         return 2
 
 

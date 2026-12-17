@@ -41,7 +41,7 @@ CREATE TABLE release_guard.fault(issue_id uuid PRIMARY KEY, failed_at timestampt
 -- Independent operations review. Neither the service login nor task identities can attest.
 CREATE TABLE release_guard.attestation (
  scope text NOT NULL, epoch uuid NOT NULL, challenge uuid NOT NULL, changes bigint NOT NULL,
- refs uuid[] NOT NULL CHECK(cardinality(refs)>0), evidence_id uuid NOT NULL UNIQUE,
+ refs uuid[] NOT NULL CHECK(cardinality(refs)>0), evidence_id uuid NOT NULL,
  recorded_by name NOT NULL DEFAULT session_user, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(scope,epoch,challenge,changes,refs)
 );
@@ -163,9 +163,20 @@ BEGIN
  SELECT jsonb_build_object(
    'remaining',(cfg->>'max_uses')::integer-(SELECT count(*) FROM release_guard.ticket WHERE scope=binding AND decision_id=cfg->>'decision_id' AND used_at IS NOT NULL),
    'proof',release_guard.proof(binding),
-   'attestation',(SELECT t.evidence_id FROM release_guard.attestation t
-       JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
-       WHERE t.scope=binding AND t.refs=ids),
+   -- A verified independent source is not itself a ticket or a recorded clearance.
+   'verified_source',(SELECT c.id FROM public.comment c
+      JOIN public.agent_task_queue q ON q.id=c.source_task_id AND q.agent_id=c.author_id
+      JOIN public.agent a ON a.id=c.author_id AND a.workspace_id=ws AND a.archived_at IS NULL
+      WHERE c.id=(cfg#>>'{registration_proof,verification}')::uuid
+        AND c.issue_id=target AND c.workspace_id=ws AND c.author_type='agent' AND c.type='comment'
+        AND c.author_id<>holder AND c.author_id::text<>coalesce(cfg->>'reviewer','')
+        AND NOT EXISTS (SELECT FROM public.comment evidence
+            WHERE evidence.id=ANY(ids) AND evidence.author_id=c.author_id)
+        AND c.revision=1 AND c.deleted_at IS NULL AND q.issue_id=target AND q.status='completed'
+        AND q.started_at<=c.created_at AND c.created_at<=c.updated_at AND c.updated_at<=q.completed_at
+        AND q.completed_at<=(actor->>'started_at')::timestamptz
+        AND cfg->'anchors'->(c.id::text)=jsonb_build_array('agent',c.author_id,
+           encode(sha256(convert_to(c.content,'UTF8')),'hex'))),
    'actor',actor, 'origin',(SELECT to_jsonb(o) FROM release_guard.origin o WHERE scope=binding),
    'asset',(SELECT encode(sha256(convert_to(jsonb_build_array(id,comment_id,url,size_bytes)::text,'UTF8')),'hex')
       FROM public.attachment WHERE issue_id=target AND workspace_id=ws AND id=(cfg->>'asset')::uuid),
@@ -196,6 +207,13 @@ DECLARE s jsonb;
 BEGIN
  s:=release_guard.snapshot(token_digest,task,binding,'{}');
  IF s IS NULL THEN RETURN NULL; END IF;
+ -- NULL is reserved for a failed identity/scope check. Absence is scoped and point-in-time.
+ IF NOT EXISTS(SELECT FROM release_guard.ticket WHERE scope=binding AND execution=execution_id) THEN
+   RETURN jsonb_build_object('scope',binding,'execution',execution_id,'decision',s#>>'{origin,config,decision_id}',
+      'action',s#>>'{origin,config,action}','remaining',s->'remaining','status',
+      CASE WHEN s->>'intact'='true' AND s#>>'{origin,intact}'='true' AND NOT EXISTS(SELECT FROM release_guard.execution
+           WHERE scope=binding AND execution=execution_id) THEN 'not_registered' ELSE 'unknown' END);
+ END IF;
  RETURN (SELECT jsonb_build_object('execution',execution,'scope',scope,'task',task_id,
     'decision',decision_id,'version',version,'refs',refs,'issued',issued_at,'used',used_at,
     'action',s#>>'{origin,config,action}','remaining',s->'remaining',
@@ -238,8 +256,23 @@ BEGIN
  END IF;
  -- Serialize an operations correction against this exact proof. A conflicting writer wins.
  IF (cfg->'references') ? 'clearance' THEN
+   -- Changes to the attestor, their completed Run or the evidence serialize with consumption.
+   PERFORM FROM public.comment c JOIN public.agent_task_queue q ON q.id=c.source_task_id
+     JOIN public.agent a ON a.id=c.author_id
+     WHERE c.id=(cfg#>>'{registration_proof,verification}')::uuid
+     FOR SHARE OF q,a NOWAIT;
+   IF NOT FOUND THEN RETURN NULL; END IF;
+   IF expected IS NOT NULL THEN
    PERFORM FROM release_guard.attestation t JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
-     WHERE t.scope=binding AND t.refs=ids FOR SHARE OF t NOWAIT;
+     WHERE t.scope=binding AND t.refs=ids
+       AND t.evidence_id=(cfg#>>'{registration_proof,verification}')::uuid FOR SHARE OF t NOWAIT;
+   IF NOT FOUND THEN RETURN NULL; END IF;
+   END IF;
+   PERFORM FROM public.comment c JOIN release_guard.origin o ON o.issue_id=c.issue_id
+     WHERE o.scope=binding AND c.id=ids[array_position(ARRAY(SELECT jsonb_array_elements_text(cfg->'references')), 'clearance')]
+       AND c.source_task_id=task AND c.author_type='agent' AND c.author_id=(cfg->>'agent')::uuid
+       AND c.deleted_at IS NULL AND c.revision=1 AND c.type='comment'
+       AND c.content=('/note'||chr(10)||chr(10)||'AUTHZ-NO-OBJECTION/1 '||binding||' '||o.challenge::text);
    IF NOT FOUND THEN RETURN NULL; END IF;
  END IF;
  -- Lock native identity and evidence rows, then recompute against the latest committed state.
@@ -255,7 +288,7 @@ BEGIN
  IF fresh IS NULL OR stamp IS DISTINCT FROM encode(sha256(convert_to((fresh-'remaining')::text,'UTF8')),'hex')
     OR fresh->>'intact' IS DISTINCT FROM 'true' OR fresh#>>'{origin,intact}' IS DISTINCT FROM 'true'
     OR fresh#>>'{proof,valid}' IS DISTINCT FROM 'true'
-    OR ((cfg->'references') ? 'clearance' AND fresh->>'attestation' IS NULL)
+    OR ((cfg->'references') ? 'clearance' AND fresh->>'verified_source' IS NULL)
     OR cfg->>'level' IS NULL OR cfg->>'level' NOT IN ('2','3') OR cfg->>'independent' IS DISTINCT FROM 'true'
     OR (cfg->>'valid_from')::timestamptz>clock_timestamp()
     OR (cfg->>'valid_until')::timestamptz<=clock_timestamp()
@@ -263,6 +296,26 @@ BEGIN
  SELECT (cfg->>'max_uses')::int-count(*) INTO available FROM release_guard.ticket
    WHERE scope=binding AND decision_id=decision AND used_at IS NOT NULL;
  IF available IS NULL OR available<=0 THEN RETURN NULL; END IF;
+ IF (cfg->'references') ? 'clearance' THEN
+   -- Recheck the enrolled sources under the origin lock. Domain verdicts remain in the adapter.
+   IF cardinality(ids)<>jsonb_array_length(cfg->'references')
+      OR EXISTS (SELECT FROM jsonb_each(cfg->'anchors') a WHERE NOT EXISTS (
+         SELECT FROM public.comment c WHERE c.id=a.key::uuid AND c.issue_id=(cfg->>'issue')::uuid
+           AND c.workspace_id=(cfg->>'workspace')::uuid AND c.revision=1 AND c.deleted_at IS NULL
+           AND a.value=jsonb_build_array(c.author_type,c.author_id,encode(sha256(convert_to(c.content,'UTF8')),'hex'))))
+      OR EXISTS (SELECT FROM jsonb_array_elements(fresh->'signals') ev,
+                  jsonb_array_elements_text(ev->2) sig(value)
+                 WHERE sig.value='all' OR (cfg->'anchors') ? sig.value OR (cfg->'quality_sources') ? sig.value
+                       OR sig.value=ANY(ids::text[]))
+      OR EXISTS (SELECT FROM jsonb_each(cfg->'registration_proof') ref
+                 WHERE jsonb_typeof(ref.value)='object' AND NOT EXISTS (
+                    SELECT FROM jsonb_array_elements(fresh->'notes') n
+                    WHERE n->>'id'=ref.value->>'comment_id' AND n->'revision'=ref.value->'revision'
+                      AND n->>'source_task_id'=ref.value->>'run_id' AND n#>>'{run,status}'='completed'
+                      AND n->>'deleted_at' IS NULL
+                      AND encode(sha256(convert_to(n->>'content','UTF8')),'hex')=ref.value->>'content_sha256'))
+     THEN RETURN NULL; END IF;
+ END IF;
  IF expected IS NULL THEN
    IF (SELECT count(*) FROM release_guard.ticket WHERE scope=binding AND decision_id=decision
               AND epoch=generation AND used_at IS NULL AND expires_at>clock_timestamp()) >= available
@@ -274,13 +327,28 @@ BEGIN
            ids,version_sha,generation,clock_timestamp()+make_interval(secs=>(cfg->>'ttl')::int))
      ON CONFLICT (execution) DO UPDATE SET
        previous=release_guard.ticket.previous || jsonb_build_object('task',release_guard.ticket.task_id,
-       'version',release_guard.ticket.version,'expired',release_guard.ticket.expires_at),
+       'version',release_guard.ticket.version,'expired',release_guard.ticket.expires_at,'refs',release_guard.ticket.refs),
+       refs=excluded.refs,
        secret_sha=excluded.secret_sha,task_id=excluded.task_id,snapshot_sha=excluded.snapshot_sha,
        version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at
      WHERE release_guard.ticket.scope=excluded.scope AND release_guard.ticket.decision_id=excluded.decision_id
-       AND release_guard.ticket.refs=excluded.refs AND release_guard.ticket.epoch=excluded.epoch
+       AND release_guard.ticket.epoch=excluded.epoch
+       AND (release_guard.ticket.refs=excluded.refs OR (
+            (cfg->'references') ? 'clearance' AND cardinality(release_guard.ticket.refs)=cardinality(ids)
+            AND NOT EXISTS (SELECT FROM generate_subscripts(ids,1) AS r(i)
+              WHERE cfg->'references'->>(i-1) <> 'clearance'
+                AND release_guard.ticket.refs[i] IS DISTINCT FROM ids[i])))
        AND release_guard.ticket.used_at IS NULL AND release_guard.ticket.expires_at<=clock_timestamp();
    IF NOT FOUND THEN RETURN NULL; END IF;
+   IF (cfg->'references') ? 'clearance' THEN
+     INSERT INTO release_guard.attestation(scope,epoch,challenge,changes,refs,evidence_id)
+       VALUES(binding,generation,(fresh#>>'{origin,challenge}')::uuid,(fresh#>>'{origin,changes}')::bigint,
+              ids,(fresh->>'verified_source')::uuid)
+       ON CONFLICT DO NOTHING;
+     PERFORM FROM release_guard.attestation t JOIN release_guard.origin o USING(scope,epoch,challenge,changes)
+       WHERE t.scope=binding AND t.refs=ids AND t.evidence_id=(fresh->>'verified_source')::uuid FOR SHARE OF t NOWAIT;
+     IF NOT FOUND THEN RAISE EXCEPTION 'conflicting verification'; END IF;
+   END IF;
  ELSE
    UPDATE release_guard.ticket SET used_at=clock_timestamp() WHERE scope=binding AND execution=execution_id
      AND task_id=task AND secret_sha=sha256(convert_to(expected::text,'UTF8'))
@@ -291,7 +359,7 @@ BEGIN
    INSERT INTO release_guard.execution(execution,scope,decision_id,action,purpose,candidate,actor,evidence,version,committed_at)
    VALUES (execution_id,binding,decision,cfg->>'action',cfg->>'purpose',cfg->>'candidate',fresh->'actor',
     jsonb_build_object('references',ids,'policy',cfg->>'policy','epoch',generation,'snapshot',stamp,
-       'proof',fresh->'proof','attestation',fresh->'attestation','changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
+       'proof',fresh->'proof','attestation',fresh->'verified_source','changes',fresh#>'{origin,changes}','anchors',fresh->'anchors','asset',fresh->'asset',
        'notes',(SELECT jsonb_agg(jsonb_build_array(n->'id',n->'revision',n->'source_task_id',
          encode(sha256(convert_to(n->>'content','UTF8')),'hex')) ORDER BY n->>'id')
         FROM jsonb_array_elements(fresh->'notes') n)),version_sha,clock_timestamp());
