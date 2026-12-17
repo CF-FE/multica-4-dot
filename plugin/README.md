@@ -165,3 +165,9 @@ cloud-work 同步 [协作与后端 Skill](https://github.com/CF-FE/multica-4-dot
 - [Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 1.0.17，splugrel_6b23b892dc1c8191b8c04e5a53c574d9。新增受限委托查询及历史修订对账指引。
 - [Decision Service Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b16293e08d88191b24263b37f922185) 1.0.8，splugrel_6b23b8af421081918994d596fcd9aad7。普通连接沿 v2 登记读脱敏历史摘要。两款清单、App 和随包文件均已读回核对。Decision Service 本地插件 0.1.13。
 - Multica 原 ID 更新 Guard r11、后端 r56、决策 r15、Qwen r54、说书 r25。读回原附件及增量，19 个智能体挂载不变。Todo 仅在新会话核新增内容实际加载和安装号。巡查沿已有轮次单独验收。
+
+### 2026-12-17 晚间
+
+Multica Backend Cloud 原 App 先发 1.0.18，再发 1.0.19（splugrel_6b23c80567b08191a0c72231ce8834ab）。两次均比对六个随包文件，保留 App、受众及既有工具。最终发行包含 Guard 查询诊断、同版证据与独立核查、单件回报规则。Decision Service 保持 1.0.8。平台协作 r80、后端 r57、Guard r13、Qwen r58、说书 r26 均按原 ID 同步并读回，19 个岗位挂载不变。Todo 为新会话实际加载、实装号和两班自然轮次。
+
+[两班正文](../docs/g8-patrol.txt)基准为 7f6bab9。维护连接按两个已知 ID 查询均不可访问，计划列表为空。不能从仓库或插件发布推定两班生效。只在原云端有权会话合并正文，保留计划差异、共享账、未结项、游标、排程、回程、通知例外与自定义指令。
