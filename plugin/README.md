@@ -30,7 +30,19 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 [规则和测试](https://github.com/CF-FE/multica-4-dot/commit/a9c5c86) 已发布至 cloud-work。workspace-coordination 1.28.0（修订 68）和 multica-backend 0.16.5（修订 41）按原 ID 读回，正文和附件一致，19 位 Agent 挂载未变，Mike 两项均启用。平台读回脚本按 production 核 [CLOU-170](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)，结果为 scheduled、cadence_matches=true。云端连接复核唯一规则修订 2，间隔 3600 秒，触发 0/4。首次自然执行和跨班防重沿原卡记录，未另建计划。
 
-[Multica Backend Cloud 1.0.8](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b234604d8b0819181e6541ce9d2b95e`。两份清单、原 App 绑定和三份 Skill 文件已读回，保留 USER / PRIVATE。Todo · G8 下次新会话核随包分级条款与原规则读取，安装发行号单列 UNKNOWN。两条巡查及个人指令未改。
+[Multica Backend Cloud 1.0.8](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b234604d8b0819181e6541ce9d2b95e`。两份清单、原 App 绑定和三份 Skill 文件已读回，保留 USER / PRIVATE。两条巡查及个人指令未改。
+
+公子转回的 [G8 新会话回执](codex://threads/6b2346b2-23ec-83e8-bdbc-b6d57249a00f?hostId=durable) 已按[发布验收标准](../docs/multica-upgrade-checklist.md#云端-skill-发布验收)核对。[维护端发行记录](https://github.com/CF-FE/multica-4-dot/commit/f5bd798)和会话实测分列。本轮无 FAIL。
+
+| 验收项 | 结论 | 云端实测 |
+| --- | --- | --- |
+| 随包 Skill | PASS | 实读 `SKILL.md` 和 `references/reconciliation.md`。原生事件优先，生产受阻、后续受阻、普通等待、明确要求的长期观察分别为 1、4、12、24 小时。同一等待跨卡、跨班累计最多 4 次，调档不重置次数、不另建，到期不续。 |
+| 会话安装发行号 | UNKNOWN | 连接未暴露。Todo · 平台提供直接回执后补证，不重复验收已通过内容。 |
+| [原线程](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a27e55-589a-7da0-91b6-b0ff3598983e)及规则 | PASS | 完整读取 7 条评论。规则列表 `complete=true`，唯一原号修订 2 已启用，Mike 和父评论不变，间隔由 12 小时改为 3600 秒。 |
+| 自然复查及回程 | Todo | 触发历史查全，0/4，`last_run_id=null`，无关联或在途 Run。此前交接不计入复查。 |
+| 跨班防重 | 规则 PASS，实跑 Todo | [工作巡查](https://chatgpt.com/scheduled/automation/6ae9569d7e708191aa76e68dd4a92d16)与[休息巡查](https://chatgpt.com/scheduled/automation/6ae9569ea2648191b76ffd002538069a)均要求核原号、历史、合并 Run 与承接。尚无修订 2 到期换班样本。 |
+
+[后续核查时间与责任人](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)沿原规则维护。验收全程只读，未触发、派工、对外发言或放行生产。
 
 ### 2026-12-17 · 原线程读写解耦
 
