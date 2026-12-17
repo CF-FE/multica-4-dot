@@ -72,7 +72,7 @@ preview_memory_skill kimi-project-memory b85fc6f6-d857-4b50-a3e7-105b736009df
 python3 -B "$base/package_cloud.py" "$work/export.json" "$work/stage/cloud" "$next" "$work/overlay.zip"
 ```
 
-在原插件用 update_plugin 增量提交 ZIP，expected release 使用导出时的 current_release_id。保留 .app.json，不清空其他目录。读回发行 ID、版本、可见性、App 和随包文件。兼容清单可能自动添加空 keywords，核对其余字段。新云端 Dot 会话分别发现两个 Skill，读参考文件并用原 App 只读查询已知项目文档。连接可用与新会话加载分别记账。
+在原插件用 update_plugin 增量提交 ZIP，expected release 使用导出时的 current_release_id。保留 .app.json，不清空其他目录。读回发行 ID、版本、可见性、App 和随包文件。兼容清单可能自动添加空 keywords，核对其余字段。新云端 Dot 会话分别发现两个 Skill，读参考文件并用原 App 只读查询已知项目文档。按[云端 Skill 发布验收](../../docs/multica-upgrade-checklist.md#云端-skill-发布验收)分别记录发行、会话加载、安装发行号与实际读取。
 
 ## 5. 生效验收和回退
 

@@ -16,7 +16,7 @@
 
 1. **核部署。** 由服务维护方提供已验证的 HTTPS Streamable HTTP MCP URL。当前服务接线采用 DCR 与 PKCE `S256`，回调取宿主实际值。联验 OAuth 受保护资源及签发方元数据、令牌受众与作用域，再完成 `initialize` 和工具发现。批准后在 ChatGPT 网页的 **插件 → ＋ → 添加自定义 MCP 服务器** 使用真实 URL 和 OAuth，选择 **创建为插件**，安装并用目标身份完成授权。上游 Multica REST origin 与服务端 PAT 留在服务端。登记表的私有填写件和授权信息留在受控位置。[官方连接流程](https://developers.openai.com/api/docs/guides/custom-mcp-server#how-to-use) · [官方 OAuth 要求](https://developers.openai.com/plugins/build/auth) · [项目身份边界](../docs/decisions/002-identity-and-workspaces.md)
 2. **沿原发行加挂 Skill。** 从同一原生插件读回当前 release ID、现有清单和 `.app.json`。保留实际包名、展示元数据、App ID、连接及受众。以现有版本为基准提升补丁版，同步根 `plugin.json` 和既有 `.codex-plugin/plugin.json`。前者用 Agent Plugins 1.0 的 `extensions.com.openai.apps`，后者沿用原生 `apps` 和 `skills` 路径。把 `skills/multica-dot/` 连同 `references/` 复制到更新包根的 `skills/`。同组织已验证的更新包由根 portable 清单、兼容清单及 Skill 组成。Plugin Creator 按原 release ID 覆盖更新，沿用当前发行的 `.app.json`。样例展示它在更新后的最终发行中的位置。完成后读回同一个插件、当前发行、App 绑定与 Skill，核对引用均可解析。[官方原生插件流程](https://developers.openai.com/plugins/build/plugins#create-and-test-a-plugin-locally-with-an-mcp-server) · [官方包结构](https://developers.openai.com/plugins/build/plugins#plugin-structure)
-3. **用目标 Dot 验证。** 在原生 App 详情刷新和核对工具开关，再在目标云端会话显式选中插件、加载 Skill，记录当前发行、已发现工具和实际调用身份。先在获准的隔离实例做只读：查两个已接入项目、同属的 Issue / Run，并验证越界与无权限情形被拒。核运行版本和每项兼容证据后，单独获准的写入样例才试一次交办，按同一 `request_id` 重查及模拟丢响应，核原 Issue 只有一张、Run 数符合预期。另核静默备注零额外 Run、复审的实际工作流触发，以及约定的原信箱结果版本、摘要、原收件人 ACK 和项目验收。详见[集成验收 G–K](../docs/multica-backend-tasks.md#集成任务)。
+3. **用目标 Dot 验证。** 按[云端 Skill 发布验收](../docs/multica-upgrade-checklist.md#云端-skill-发布验收)区分维护端发行和会话安装。 在原生 App 详情刷新和核对工具开关，再在目标云端会话显式选中插件、加载 Skill，记录当前发行、已发现工具和实际调用身份。先在获准的隔离实例做只读：查两个已接入项目、同属的 Issue / Run，并验证越界与无权限情形被拒。核运行版本和每项兼容证据后，单独获准的写入样例才试一次交办，按同一 `request_id` 重查及模拟丢响应，核原 Issue 只有一张、Run 数符合预期。另核静默备注零额外 Run、复审的实际工作流触发，以及约定的原信箱结果版本、摘要、原收件人 ACK 和项目验收。详见[集成验收 G–K](../docs/multica-backend-tasks.md#集成任务)。
 
 ## 使用边界与版本
 
@@ -28,15 +28,25 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 ### 2026-12-17 · 原线程读写解耦
 
-[Multica Backend Cloud 1.0.7](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b23418d2ef48191bb2c6a1f864f4089`。两份清单、原 App 绑定、三份 Skill 文件已核对，保留 USER / PRIVATE。cloud-work 原 ID 更新 workspace-coordination 1.27.1（修订 65）和 multica-backend 0.16.4（修订 39）。正文读回一致，附件和 19 位 Agent 挂载不变，Mike 两项启用。云端连接已通过[原线程实读](../deployment/multica-backend/README.md#2026-12-17-原线程读写解耦回执)。G8 新会话加载 1.0.7 待验。
+[Multica Backend Cloud 1.0.7](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b23418d2ef48191bb2c6a1f864f4089`。两份清单、原 App 绑定、三份 Skill 文件已核对，保留 USER / PRIVATE。cloud-work 原 ID 更新 workspace-coordination 1.27.1（修订 65）和 multica-backend 0.16.4（修订 39）。正文读回一致，附件和 19 位 Agent 挂载不变，Mike 两项启用。云端连接已通过[原线程实读](../deployment/multica-backend/README.md#2026-12-17-原线程读写解耦回执)。
 
-上一版 1.0.6 的 G8 新会话已核对外部等待正文与对账参考，实际安装发行号未暴露。工作轮已识别已有覆盖，休息轮实测与首次自然触发待验。本次重查原 Wakeup 仍启用，触发次数为 0。
+公子转回的 [G8 新会话回执](codex://threads/6b23421f-676c-83ec-b823-7c2bff00c004?hostId=durable) 对照[规则变更](https://github.com/CF-FE/multica-4-dot/commit/788af4e)和[部署记录](https://github.com/CF-FE/multica-4-dot/commit/754aac6)，原线程读取修复验收通过。
+
+| 验收项 | 结论 | 实测 |
+| --- | --- | --- |
+| 随包内容 | PASS | 打开 SKILL.md 和 references/reconciliation.md，确认新项目沿原生可见范围读取、回复另授权、T5 受管单由 Worker 独写。 |
+| 会话安装发行号 | UNKNOWN | 连接未暴露。1.0.7 为维护端已核发行号。Todo：平台提供安装回执后再补，不重复验收已通过项。 |
+| 原线程 | PASS | 云端直接调用 read_issue_thread，未用 CLI 替代。[根帖](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a27e55-589a-7da0-91b6-b0ff3598983e) 从 scope_unavailable 恢复为 complete=true，1 根帖、6 回复，ID 唯一，父链均回到根帖。 |
+| 权限边界 | PASS | 北京时间 09:18:38 [Mike 回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a28194-6ee9-7ae1-a671-51c774742af9)，09:19:02 [负责人直接核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-170#comment-01a28194-cc9e-7d43-a3cc-e3d45b4a5e8a)。配置未改，回复仍单独校验，未试写，未认定 G8 有回复权。 |
+| 外部等待 | 配置 PASS，执行 Todo | 规则启用，查全历史为 0 次、无关联 Run。09:19 的交接不计入定时触发。[后续核查](../docs/native-wakeup-cloud.md#2026-12-17-首次部署) |
+
+上一版 1.0.6 的 G8 新会话已核对外部等待正文与对账参考，实际安装发行号未暴露。工作轮已识别已有覆盖，休息轮实测与首次自然触发列为 Todo。本次重查原 Wakeup 仍启用，触发次数为 0。
 
 ### 2026-12-17 · 外部等待接续
 
-[Multica Backend Cloud 1.0.6](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2339fee3b48191829fa3fc43547cbe`。两份清单、原 App 绑定及三份 Skill 文件已核对，保留 USER / PRIVATE。G8 新会话实际加载待验。未修改巡查和个人自定义指令。
+[Multica Backend Cloud 1.0.6](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2339fee3b48191829fa3fc43547cbe`。两份清单、原 App 绑定及三份 Skill 文件已核对，保留 USER / PRIVATE。[G8 新会话](codex://threads/6b233a8a-5b28-83ec-8f78-68cbd2e1e030?hostId=durable) 已核对随包内容，安装发行号 UNKNOWN。未修改巡查和个人自定义指令。
 
-cloud-work 按原 ID 发布 [36d5b3f](https://github.com/CF-FE/multica-4-dot/commit/36d5b3fb256b2c3f97973b72d2b242472adc5488) 的 workspace-coordination 1.27.0（修订 64）和 multica-backend 0.16.3（修订 38）。正文及附件已读回，19 位 Agent 的挂载未变。平台读回脚本与云端连接均查到 [CLOU-170 的同一条规则](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)，Mike 为回收人，触发次数为 0。首次自然触发及结果回收待验。
+cloud-work 按原 ID 发布 [36d5b3f](https://github.com/CF-FE/multica-4-dot/commit/36d5b3fb256b2c3f97973b72d2b242472adc5488) 的 workspace-coordination 1.27.0（修订 64）和 multica-backend 0.16.3（修订 38）。正文及附件已读回，19 位 Agent 的挂载未变。平台读回脚本与云端连接均查到 [CLOU-170 的同一条规则](../docs/native-wakeup-cloud.md#2026-12-17-首次部署)，Mike 为回收人，触发次数为 0。首次自然触发及结果回收列为 Todo。
 
 ### 2026-12-16 · 共享发布、简短确认和自然观察
 

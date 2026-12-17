@@ -289,7 +289,7 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 
 Vultr 从 `0.1.0-wake-074fc5835666` 切换至 `0.1.0-thread-232b90daa34d`。发行目录 SOURCE-REVISION 为 `788af4efb9aaa010f35cfa6d9b65eaeefbf86305`，安装后 gateway.py 摘要与源文件一致。配置和状态备份在主机 `/var/backups/multica-backend.fQH16qb6`，配置逐字节未变。恢复 timer 原未安装。派发账本切换前后均为 accepted 1、confirmed 3，未重派。服务启动后本地和公网探测通过。
 
-云端以同一连接和根评论 `01a27e55-589a-7da0-91b6-b0ff3598983e` 查 [CLOU-170](http://10.207.56.3:3000/cloud-work/issues/CLOU-170)，从 `scope_unavailable` 恢复为 `complete=true`，共 7 条，Mike 与负责人回件父链吻合。凡人未加入回复名单。越界、未登记回复及 T5 写者限制在隔离测试核对，生产未试写。[Skill 回执](../../plugin/README.md#2026-12-17--原线程读写解耦)
+云端以同一连接和根评论 `01a27e55-589a-7da0-91b6-b0ff3598983e` 查 [CLOU-170](http://10.207.56.3:3000/cloud-work/issues/CLOU-170)，从 `scope_unavailable` 恢复为 `complete=true`，共 7 条，Mike 与负责人回件父链吻合。凡人未加入回复名单。越界、未登记回复及 T5 写者限制在隔离测试核对，生产未试写。[G8 新会话独立验收](../../plugin/README.md#2026-12-17--原线程读写解耦)已通过，直接调用云端工具，无 CLI 补证。
 
 ## 跟进上游 Multica
 
