@@ -285,6 +285,12 @@ Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thre
 
 普通定向回复的项目清单缺省为空。启用回复前核对原 Dot 的实例主体、原生发送账号、获准项目与具名接收人。把获准项目 UUID 加入对应 `workspaces.<工作区 UUID>.audit_thread_projects`。写入另需把 `reply_issue_thread` 加入该实例的 `enabled_writes`，并核对 Dot 的现有 OAuth 写权。按上文备份实际配置，重启加载并读回范围。项目回退时移除该项目的登记；若需暂停售写并继续查原件，移除写动作，保留两端状态库，原生读权单独核对。已有交接沿原号查原件。[投递和签收验收](../../docs/v2-handoff-contract.md)
 
+### 2026-12-17 原线程读写解耦回执
+
+Vultr 从 `0.1.0-wake-074fc5835666` 切换至 `0.1.0-thread-232b90daa34d`。发行目录 SOURCE-REVISION 为 `788af4efb9aaa010f35cfa6d9b65eaeefbf86305`，安装后 gateway.py 摘要与源文件一致。配置和状态备份在主机 `/var/backups/multica-backend.fQH16qb6`，配置逐字节未变。恢复 timer 原未安装。派发账本切换前后均为 accepted 1、confirmed 3，未重派。服务启动后本地和公网探测通过。
+
+云端以同一连接和根评论 `01a27e55-589a-7da0-91b6-b0ff3598983e` 查 [CLOU-170](http://10.207.56.3:3000/cloud-work/issues/CLOU-170)，从 `scope_unavailable` 恢复为 `complete=true`，共 7 条，Mike 与负责人回件父链吻合。凡人未加入回复名单。越界、未登记回复及 T5 写者限制在隔离测试核对，生产未试写。[Skill 回执](../../plugin/README.md#2026-12-17--原线程读写解耦)
+
 ## 跟进上游 Multica
 
 上游 Web/API/Daemon 有独立版本。更新腾讯云后要核 MCP 契约。日常按以下顺序处理。

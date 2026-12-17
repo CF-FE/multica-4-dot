@@ -26,6 +26,12 @@ Multica MCP 映射获准的 REST 动作并保存派发回执。Multica Agent 的
 
 包发行、工具发现和上游兼容分别核对。2026-11-20 的公开发行检查以 `v0.11.0` 为部署比较基线，`v0.11.1` 为最新正式发行及待验证候选。生产最近核实的应用镜像标签为 `v0.11.0`，本次检查的当前生产版本、候选 MCP 读写兼容性为 `UNKNOWN`。公开发行、组件测试、某版本的读取资格与写入资格分别取证。发生未知、权限变化或副作用变化时暂停该动作，继续使用已验证且仍获准的能力。[版本记录](../compatibility/multica-releases.json) · [兼容验证](../docs/decisions/005-upstream-compatibility.md) · [候选正式发行](https://github.com/multica-ai/multica/releases/tag/v0.11.1)
 
+### 2026-12-17 · 原线程读写解耦
+
+[Multica Backend Cloud 1.0.7](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b23418d2ef48191bb2c6a1f864f4089`。两份清单、原 App 绑定、三份 Skill 文件已核对，保留 USER / PRIVATE。cloud-work 原 ID 更新 workspace-coordination 1.27.1（修订 65）和 multica-backend 0.16.4（修订 39）。正文读回一致，附件和 19 位 Agent 挂载不变，Mike 两项启用。云端连接已通过[原线程实读](../deployment/multica-backend/README.md#2026-12-17-原线程读写解耦回执)。G8 新会话加载 1.0.7 待验。
+
+上一版 1.0.6 的 G8 新会话已核对外部等待正文与对账参考，实际安装发行号未暴露。工作轮已识别已有覆盖，休息轮实测与首次自然触发待验。本次重查原 Wakeup 仍启用，触发次数为 0。
+
 ### 2026-12-17 · 外部等待接续
 
 [Multica Backend Cloud 1.0.6](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 `splugrel_6b2339fee3b48191829fa3fc43547cbe`。两份清单、原 App 绑定及三份 Skill 文件已核对，保留 USER / PRIVATE。G8 新会话实际加载待验。未修改巡查和个人自定义指令。
