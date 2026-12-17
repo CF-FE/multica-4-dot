@@ -393,3 +393,11 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 - get_authorization、check_authorization、get_authorization_receipt 另需 issue_id 与 从列表读回的当前 scope。check 再传 action=representative.register，仅诊断基线、期限、余额、当前独立核验是否缺失及是否存在待核范围的撤销信号。receipt 再传原 execution_id，未知先对账。
 - 新云端会话核六项可发现，按原卡逐项读回。跨项目、身份撤销、过期证书应拒绝。无真实执行时用随机 UUID 查 UNKNOWN，不制造业务样本。核前后签发、消费、登记数量不变。
 - 当前仅列绑定、基线、票据状态与登记。active 表示留痕基线在运行。撤销语义、独审、业务证据和执行权限仍须原入口重验。未采集拒绝事件、逐条评论历史及 L0/L1。上限 500 行，超限返回不可用，不截短冒充完整。
+
+### 动态授权实例查询
+
+2026-12-17 北京时间 18:09 复验。原服务端说明已无固定实例，但连接目录仍有旧示例。[41e3985](https://github.com/CF-FE/multica-4-dot/commit/41e3985) 明确要求从同项目、原卡及动作的 `list_authorizations` 结果取得当前 scope，再调 `get_authorization`。未改变输入契约、写入权限或账本格式。MCP 173 项、Skill 契约 2 项通过。
+
+Vultr 从 `0.1.0-guard-fed653960bab` 切到 `0.1.0-guard-41e398570a47`。独立环境依赖检查通过，停写备份 `/var/backups/multica-backend.05xLr4sc`。切换前后动作 185 条、空结果 0，派发 accepted 1、confirmed 3，未重派。恢复 timer 原未启用。服务 active，内外网 401 挑战、资源与签发方发现、PKCE S256 通过。
+
+原云端连接读回腾讯实例、协调员、CLOU-121、Run `01a2833d-64d8-7ed3-ade0-b3002d08b636`。按代表轮登记筛选得唯一匹配项，已到末页，沿原 scope 查询详情一致，余 1，授权状态 UNKNOWN。公子刷新 App 后，独立 Codex 目录查到该连接 55 项工具，详情描述已指向列表，无固定实例示例。未试写、未放行。
