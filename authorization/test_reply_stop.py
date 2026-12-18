@@ -124,6 +124,24 @@ class Stop(unittest.TestCase):
             self.assertEqual(sql(f"select release_guard.signal_pending(j) from release_guard.journal j where scope='{self.key}' and comment_id='{q}'"),'t')
         self.assertEqual(self.bind()['status'],'blocked')
 
+    def test_status_summary(self):
+        self.bind()
+        text='未见针对本次请求的撤销；记录及 Guard 撤销状态不在该结论内。实时撤销均未独立核实。'
+        cid=self.signed(text)
+        note=self.clarification(cid,text)
+        body=f'{cid} Guard 撤销状态未覆盖，并非表达或转达撤销授权的意见。澄清 {note}。不推定实时撤销状态。'
+        def summary(extra):
+            key=uid()
+            sql(f"""BEGIN;
+              INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,source_task_id,content)
+              SELECT '{key}',workspace_id,issue_id,author_type,author_id,source_task_id,$q${body+extra}$q$ FROM comment WHERE id='{note}';
+              UPDATE agent_task_queue SET completed_at=now() WHERE id=(SELECT source_task_id FROM comment WHERE id='{note}');
+              COMMIT;""")
+        summary('')
+        self.assertEqual(self.bind()['status'],'unchanged')
+        summary('请立即撤销。')
+        self.assertEqual(self.bind()['status'],'blocked')
+
     def test_status_source(self):
         self.bind()
         text='Guard 撤销状态未知。'

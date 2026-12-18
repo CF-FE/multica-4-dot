@@ -144,11 +144,9 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
  SELECT NOT EXISTS (
    SELECT FROM release_guard.origin o
    JOIN public.comment event_note ON event_note.id=j.comment_id AND event_note.issue_id=o.issue_id
-   JOIN public.comment c ON c.issue_id=o.issue_id AND c.id=CASE WHEN event_note.author_type='agent'
-       THEN event_note.id ELSE substring(event_note.content FROM
-          'AUTHZ-STATUS-ONLY/1 ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) ')::uuid END
-   JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.comment_id=c.id AND orig.event='INSERT'
+   JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.event='INSERT'
        AND orig.after_image->>'signals' IS NOT NULL
+   JOIN public.comment c ON c.issue_id=o.issue_id AND c.id=orig.comment_id
    JOIN public.agent_task_queue src ON src.id=c.source_task_id
    JOIN public.agent a ON a.id=c.author_id AND a.workspace_id=c.workspace_id
    JOIN public.comment n ON n.issue_id=c.issue_id AND n.workspace_id=c.workspace_id
@@ -166,6 +164,16 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
      AND encode(sha256(convert_to(event_note.content,'UTF8')),'hex')=j.after_image->>'sha'
      -- A quotation must point back to the same clarified source and contain no separate instruction.
      AND (event_note.id=c.id OR (
+       event_note.author_type='agent' AND event_note.author_id=c.author_id
+       AND event_note.source_task_id=n.source_task_id AND event_note.created_at>n.created_at
+       AND event_note.created_at<=att.completed_at AND event_note.parent_id IS NOT DISTINCT FROM n.parent_id
+       AND strpos(event_note.content,n.id::text)>0 AND strpos(event_note.content,c.id::text)>0
+       AND event_note.content ~ 'Guard[[:space:]]+撤销(状态|历史|记录)未(覆盖|核实|验证)'
+       AND event_note.content !~* 'AUTHZ-|拒绝|不同意|暂停|停止|终止|撤回|收回|暂缓|取消|作废|不要执行|先别执行'
+       AND regexp_replace(event_note.content,
+           'Guard[[:space:]]+撤销(状态|历史|记录)未(覆盖|核实|验证)|并非(表达|转达|表达或转达)撤销授权的意见|不推定实时撤销状态',
+           '', 'g') !~ '撤销'
+     ) OR (
        event_note.author_type='member' AND event_note.author_id::text=o.config->>'approver'
        AND event_note.created_at>c.created_at AND event_note.created_at<n.created_at
        AND event_note.parent_id IS DISTINCT FROM (o.config->>'question')::uuid
@@ -187,7 +195,7 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
      AND c.content ~ 'Guard[[:space:]]+撤销(状态|历史|记录)'
      AND regexp_replace(regexp_replace(c.content,
         '(^|[。；，,！[:space:]]|及)Guard[[:space:]]+撤销(状态|历史|记录)(不在(本|该)(次)?(核查|结论|查询|验证)?(范围)?内|未核实|未验证|未知)([。；，,！[:space:]]|$)', '', 'g'),
-        '未见(针对)?(本次|该)(请求|授权)的撤销[。；，,！[:space:]]', '', 'g') !~ '撤销'
+        '未见(针对)?(本次|该)(请求|授权)的撤销[。；，,！[:space:]]|实时撤销(状态)?(均)?未(独立)?核实', '', 'g') !~ '撤销'
  )
 $$;
 REVOKE ALL ON FUNCTION release_guard.signal_pending(release_guard.journal) FROM PUBLIC;
