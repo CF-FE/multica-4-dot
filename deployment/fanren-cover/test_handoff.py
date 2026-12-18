@@ -271,6 +271,10 @@ class Handoff(unittest.TestCase):
                        answer_sha=sha256(a["content"].encode()).hexdigest())
         with patch("cover_cycle.continuation_reply", return_value=receipt) as call:
             self.assertEqual(h.inspect_continuation(a["id"])["status"], "receipt_checked")
+            call.return_value = dict(receipt, intent="conditional", condition="verify_first")
+            self.assertEqual(h.inspect_continuation(a["id"])["status"], "receipt_checked")
+            call.return_value = dict(receipt, intent="conditional", condition="unknown")
+            self.assertEqual(h.inspect_continuation(a["id"])["status"], "unconfirmed")
             call.return_value = dict(receipt, source="advisory")
             self.assertEqual(h.inspect_continuation(a["id"])["status"], "unconfirmed")
             call.return_value = dict(receipt, intent="pause")

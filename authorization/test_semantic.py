@@ -68,10 +68,12 @@ class Semantics(unittest.TestCase):
             result = read()
             self.assertEqual((result["intent"], result["source"]), ("feedback","advisory"))
             self.assertFalse(result["execution_authorized"])
-            req.side_effect = [pair,dict(pair, intent="revoke"),dict(pair,answer_revision=2)]
+            edited = dict(pair,answer_revision=2)
+            req.side_effect = [pair,dict(pair, intent="revoke"),edited,edited]
             self.assertEqual(read()["intent"],"unknown")
-            self.assertEqual(read()["intent"],"unknown")
-            self.assertEqual(self.evaluate.call_count,2)
+            self.assertEqual(read()["answer_revision"],2)
+            self.assertEqual(self.evaluate.call_count,3)
+            self.assertNotEqual(self.evaluate.call_args_list[1],self.evaluate.call_args_list[2])
             self.assertEqual(self.evaluate.call_args_list[0],self.evaluate.call_args_list[1])
 
     def test_denial_and_stale_result(self):

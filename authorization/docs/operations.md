@@ -38,7 +38,7 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
  for i in {1..45}; do docker exec "$id" pg_isready -h 127.0.0.1 -U multica && break; sleep 1; done
  docker exec "$id" createdb -U multica synthetic
  bindings=$(python3 -B -c 'import test_guard,json; print(json.dumps(test_guard.synthetic_rules()))')
- (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql native_answer.sql native_sources.sql; python3 -IB signed_fixture.py) |
+ (cat fixture.sql install.sql reference.sql evidence/schema.sql board_access.sql read_api.sql sources.sql effect.sql context.sql native_answer.sql native_sources.sql reply_stop.sql; python3 -IB signed_fixture.py) |
     docker exec -i "$id" psql -XqAt -v ON_ERROR_STOP=1 -U multica -v readers='[]' -v bindings="$bindings" -d synthetic
  GUARD_SYNTHETIC=1 python3 -IB test_guard.py -v
 )
@@ -134,8 +134,17 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 | adoption | sample.adopt 跨宿主挑战或 cover.adopt 受管执行号 | 候选必须与问题、对象和版本对应。真实宿主覆盖查入口矩阵 |
 | feedback | decision_loop.reply feedback 记录原件并可复核 | 「完整，清晰」只记反馈，不宣告整集通过 |
 | stop | 原生评论变更触发留痕，Guard 在签票与消费时阻止暂停、撤销和冲突 | 「可以，但先不要执行」暂停。同号核在途，不自动重批 |
-| continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 仅原负责人核既有封面交接回执，不新增领用或重派 |
+| continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 既有封面核账及 decision_loop.reply continuation，仅核原回执，不新增领用或重派 |
 
 选择与反馈使用 `python -m decision_loop.reply choice --issue 原卡 --checkpoint 稳定检查点`，反馈改用 feedback。Mac 已部署入口为 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py`，参数相同。标准输入为 question_id、answer_id、question_revision、answer_revision、question_sha、answer_sha 六字段 JSON。摘要按原始 UTF-8 计算。--read 重新核对原件与检查点。使用现有岗位配置及私有检查点，旧决策恢复命令保持原用途。
 
 隔离验证调用 `python3 -IB test_semantic.py` 和在仓库根执行 `../decision-service/.venv/bin/python -IB authorization/test_semantic_contract.py`。后者使用真实应用路由和临时库，模拟模型供应商。新授权及六类原生问答的 PostgreSQL 联测需相邻 decision_loop 与 deployment/fanren-audio/qualification 目录，沿 check-native-sources.sh 运行。
+
+### 原题和修订
+
+- 原题明确展示 B、A 时，第二种是 A。多候选可在问题末尾单独一行冻结展示顺序，例如 `CANDIDATES/1 [{"id":"warm-v2","label":"B","name":"温暖"},{"id":"dry-v1","label":"A","name":"干净"}]`。经办人生成，答复者无需书写结构。标签、名称或序号命中多个候选、重复 ID、越界均不能自动落账。选择不签发许可。
+- “完整，但不清晰”记录 mixed 和两项原意。条件另标 conditional，细节依原文摘要核证。复杂表达仅给建议。原文改动后按连续修订重新核对，旧版留证。新候选问题必须先于其答复。仅认已留痕的连续同源编辑，历史断档拒绝推断，绑定后的变更不得自动续权。
+- 新原生自动绑定的批准人可在原问题或原批准下直接回复暂停或撤销。主责在当前原生 Run 用 `python3 -IB native_qualification.py stop-receipt 原回复UUID` 读状态、原 scope、首次同类事件号及已提交数。写入点是原评论事务。回执仅供对账，无回执、错绑或其他停止信号须核原件与在途，不批量撤销、不重试消费。静态历史授权仍按原有安全停用规则。
+- “可以，先核对再处理”只进入既有回执核对。检查点入口 continuation 输入 `{"prior_kind":"feedback","prior":{...},"reply":{...}}`，两个对象各含上述六字段，prior_kind 也可为 choice。新问题直接回复原答复。验证既有回执和当前修订后保存 receipt_checked，重跑同号，条件不明留待核实。任何后续业务写入仍独立验权。
+
+升级以 upgrade_sources.py 同事务装载修订记录、现有 capture 更新及精确撤销函数。仅记录变更摘要、版本、时间与连续性，保留原件在 Multica。回退先停写、核未结、保持撤销和日志连续，不还原旧额度或删除修订表。

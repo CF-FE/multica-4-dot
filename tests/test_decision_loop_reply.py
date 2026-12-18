@@ -42,12 +42,15 @@ class Reply(unittest.TestCase):
         self.assertEqual(self.record(option="方案二",read=True), dict(event,status="verified"))
         self.assertEqual(self.record(intent="revoke",option=None,read=True)["status"], "needs_review")
         self.refs["answer_revision"] += 1
-        with self.assertRaises(ValueError):
-            self.record(option="方案二")
-        self.assertEqual(len(self.cp.entries("reply-choice")), 1)
+        self.refs["answer_sha"] = "d"*64
+        changed = self.record(option="alt.v2")
+        self.assertNotEqual(event["operation_id"], changed["operation_id"])
+        self.assertEqual(len(self.cp.entries("reply-choice")), 2)
 
     def test_feedback(self):
-        result = self.record("feedback", intent="feedback", option=None)
+        result = self.record("feedback", intent="feedback", option=None, polarity="mixed",
+                             aspects=[dict(text="完整", polarity="positive"), dict(text="不清晰", polarity="negative")])
+        self.assertEqual(result["aspects"][1]["text"], "不清晰")
         self.assertEqual(result["status"], "recorded")
         self.assertFalse(result["execution_authorized"])
 

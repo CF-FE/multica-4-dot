@@ -424,7 +424,9 @@ class Host:
         dispatch = rows[slot["dispatch"]]
         answer = rows[answer_id]
         question = rows[answer["parent_id"]]
-        require(all(immutable(row) and self.thread.in_scope(row) and row.get("type") == "comment"
+        require(immutable(dispatch) and all(not row.get("deleted_at") and type(row.get("revision")) is int
+                    and (immutable(row) or row["revision"] > 1)
+                    and self.thread.in_scope(row) and row.get("type") == "comment"
                     and not row.get("resolved_at") and not row.get("content_truncated")
                     for row in (dispatch, question, answer)), "invalid continuation thread")
         require(dispatch["content"] == dispatch_text(self.policy, slot["data"], slot["round"])
@@ -451,6 +453,11 @@ class Host:
         state = {"yes": "receipt_checked", "pause": "paused", "reject": "declined",
                  "revoke": "withdrawn", "limited": "scope_review"}.get(intent, "unconfirmed")
         result = dict(status=state, dispatch=dispatch["id"], answer=answer_id, execution_authorized=False)
+        if intent == "conditional" and reply.get("condition") == "verify_first":
+            # The only continuation in scope is reconciling the exact existing dispatch.
+            if self.slots.get(self.source) != slot or slot["state"] not in ("posted", "claimed", "delivered"):
+                return dict(result, status="scope_review")
+            state = result["status"] = "receipt_checked"
         if state == "receipt_checked":
             result.update(ledger_state=slot["state"], delivery=slot["delivery"], returned=slot["returned"])
         return result

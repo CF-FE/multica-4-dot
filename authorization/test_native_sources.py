@@ -199,6 +199,30 @@ class Enrollment(unittest.TestCase):
             sql(f"UPDATE comment SET revision=2 WHERE id='{self.aid}'")
             self.assertEqual(cli.run(["intent","approval",self.aid])["intent"],"unknown")
 
+    def test_revision_chain(self):
+        def intent():
+            return self.call(dict(mode="reply_intent",task=self.task,kind="choice",answer_id=self.aid))
+        sql(f"""UPDATE comment SET content='选 B 还是 A？' WHERE id='{self.qid}';
+                UPDATE comment SET content='采用第二种',revision=2,updated_at=clock_timestamp() WHERE id='{self.aid}'""")
+        self.assertEqual((intent()["option"],intent()["answer_revision"]),("A",2))
+        sql(f"UPDATE comment SET content='采用 B',revision=3,updated_at=clock_timestamp() WHERE id='{self.aid}'")
+        self.assertEqual(intent()["option"],"B")
+        sql(f"UPDATE comment SET content='选 A 还是 B？',revision=2,updated_at=clock_timestamp() WHERE id='{self.qid}'")
+        self.assertIsNone(intent())
+        sql(f"UPDATE comment SET content='选 B',revision=4,updated_at=clock_timestamp() WHERE id='{self.aid}'")
+        self.assertIsNone(intent())
+
+    def test_verified_edit_before_binding(self):
+        sql(f"UPDATE comment SET content='同意。',revision=2,updated_at=now()-interval '30 seconds' WHERE id='{self.aid}'")
+        first=self.bind()
+        self.assertEqual(first["status"],"bound")
+        self.assertEqual(self.bind()["status"],"unchanged")
+        req=self.prepare_request(self.review(first["review_digest"]))
+        pending=self.prepare(req)
+        sql(f"UPDATE comment SET content='撤销',revision=3,updated_at=clock_timestamp() WHERE id='{self.aid}'")
+        self.assertEqual(self.call(pending)["result"],"blocked")
+        self.assertEqual(self.bind()["status"],"blocked")
+
     def test_advisory_cannot_issue(self):
         sql(f"UPDATE comment SET content='建议按这个办，暂时别开工' WHERE id='{self.aid}'")
         with patch.dict(os.environ,MULTICA_AGENT_ID=self.agent), \

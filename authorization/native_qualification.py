@@ -17,6 +17,12 @@ ACTION = "qualification.register"
 
 
 def run(argv):
+    if argv[:1]==["stop-receipt"]:
+        parser=argparse.ArgumentParser(description="Read a native pause or withdrawal receipt")
+        parser.add_argument("answer_id",type=UUID)
+        answer_id=str(parser.parse_args(argv[1:]).answer_id)
+        task, token=client.native_identity()
+        return client.request(token,dict(mode="stop_receipt",task=task,answer_id=answer_id))
     if argv[:1]==["intent"]:
         lookup=argparse.ArgumentParser(description="Advisory reply classification. No Guard writes.")
         lookup.add_argument("kind", choices=("approval","choice","adoption","feedback","stop","continuation"))

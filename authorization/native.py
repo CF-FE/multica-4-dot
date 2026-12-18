@@ -48,6 +48,8 @@ def query(params):
         script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
     elif len(params) == 3:
         script += "SELECT release_guard.native_rules(:'p0',:'p1'::uuid,:'p2');"
+    elif len(params)==6 and params[-1]=="stop_receipt":
+        script += "SELECT release_guard.stop_receipt(:'p0',:'p1'::uuid,:'p2'::uuid);"
     elif len(params)==6 and params[-1]=="reply_intent":
         script += "SELECT release_guard.reply_intent(:'p0',:'p1'::uuid,:'p2'::uuid,:'p3');"
     elif len(params) == 4:

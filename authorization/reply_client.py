@@ -26,7 +26,7 @@ def classify(kind, answer_id, *, parent=None):
                 or any(pair[k]!=actor[k] for k in ("workspace","project","issue"))):
             return unknown
         if (pair["answer_id"] == pair["question_id"] or
-                any(type(pair[k]) is not int or pair[k] != 1 for k in ("answer_revision", "question_revision"))):
+                any(type(pair[k]) is not int or pair[k] < 1 for k in ("answer_revision", "question_revision"))):
             return unknown
         ref = {k:pair[k] for k in ("question_id","answer_id","question_revision","answer_revision",
                                     "issue","project","workspace","kind")}
@@ -44,6 +44,10 @@ def classify(kind, answer_id, *, parent=None):
             if label=="unknown" or client.request(token,query)!=pair:
                 return unknown
             source="advisory"
+        if source=="native":
+            for key in ("question_parent_id","condition","polarity","aspects"):
+                if key in pair:
+                    ref[key]=pair[key]
         return dict(**ref,intent=label,source=source,option=pair.get("option") if source=="native" and label=="select" else None,
                     execution_authorized=False)
     except (ImportError,OSError,ValueError,TypeError,AttributeError,KeyError):

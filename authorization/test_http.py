@@ -14,6 +14,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_native_sources as fixture
 import test_native_business as business
+import test_reply_stop
 
 client = fixture.cli.client
 guard = fixture.guard
@@ -77,6 +78,9 @@ class Native(Transport, fixture.Enrollment):
 class Downstream(Transport, business.Business):
     pass
 
+
+class StopHTTP(Transport, test_reply_stop.Stop):
+    pass
 
 if __name__ == "__main__":
     unittest.main()

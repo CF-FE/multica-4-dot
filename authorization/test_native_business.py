@@ -117,6 +117,43 @@ class Business(unittest.TestCase):
         outcome=cli.run(["receipt",*args,"--intent",result["acceptance_execution"]])
         self.assertEqual((outcome["status"],outcome["remaining"]),("writer_returned",0))
 
+    def test_linked_feedback_continuation(self):
+        from decision_loop.checkpoint import Checkpoint
+        from decision_loop.reply import record_reply
+        classify = cli.reply_client.classify
+        prompt, answer = "试听反馈如何？", "完整，但不清晰"
+        question, response = "是否继续核对这次反馈？", "可以，先核对再处理"
+        q, a = uid(), uid()
+        sql(f"""UPDATE comment SET content='{prompt}' WHERE id='{self.qid}';
+          UPDATE comment SET content='{answer}' WHERE id='{self.aid}';
+          INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,source_task_id,content,parent_id,created_at,updated_at)
+          VALUES ('{q}','{self.ws}','{self.card}','agent','{self.agent}','{self.task}','{question}','{self.aid}',
+                  now()-interval '30 seconds',now()-interval '30 seconds'),
+                 ('{a}','{self.ws}','{self.card}','member','{self.owner}',null,'{response}','{q}',
+                  now()-interval '20 seconds',now()-interval '20 seconds');""")
+        def refs(qid, aid, text, reply):
+            return dict(question_id=qid, answer_id=aid, question_revision=1, answer_revision=1,
+                        question_sha=fixture.digest(text), answer_sha=fixture.digest(reply))
+        prior = refs(self.qid, self.aid, prompt, answer)
+        link = dict(reply=refs(q,a,question,response), prior=prior, prior_kind="feedback")
+        with TemporaryDirectory() as tmp:
+            cp = Checkpoint(Path(tmp)/"case.db", workspace_id=self.ws, project_id=self.proj, issue_id=self.card,
+                            checkpoint_id="review", caller_scope="multica-agent-"+self.agent)
+            with self.assertRaises(ValueError):
+                record_reply(cp, "continuation", link, classify)
+            event = record_reply(cp, "feedback", prior, classify)
+            self.assertEqual(event["polarity"], "mixed")
+            self.assertEqual(event["aspects"][1], dict(text="不清晰", polarity="negative"))
+            result = record_reply(cp, "continuation", link, classify)
+            self.assertEqual(result["prior_operation"], event["operation_id"])
+            self.assertEqual(result["outcome"], "receipt_checked")
+            self.assertFalse(result["execution_authorized"])
+            self.assertEqual(record_reply(cp,"continuation",link,classify,read=True)["operation_id"], result["operation_id"])
+            sql(f"UPDATE comment SET deleted_at=now() WHERE id='{self.aid}'")
+            with self.assertRaises(ValueError):
+                record_reply(cp,"continuation",link,classify,read=True)
+            self.assertEqual(len(cp.entries("reply-continuation")), 1)
+
     def test_cover_continuation(self):
         sys.path.insert(0, str(ROOT.parent / "deployment/fanren-cover"))
         self.addCleanup(sys.path.pop, 0)
@@ -143,7 +180,7 @@ class Business(unittest.TestCase):
                                           in_scope=lambda r: r["issue_id"] == self.card and r["workspace_id"] == self.ws)
 
         with patch.object(cover, "continuation_reply", side_effect=lambda aid: cli.reply_client.classify("continuation", aid)):
-            for answer, expected in (("按你的建议继续推进", "receipt_checked"),("继续。", "receipt_checked"), ("可以，但先不要执行", "paused"),
+            for answer, expected in (("可以，先核对再处理", "receipt_checked"),("按你的建议继续推进", "receipt_checked"),("继续。", "receipt_checked"), ("可以，但先不要执行", "paused"),
                                      ("不同意", "declined"), ("只批准一次", "scope_review")):
                 sql(f"UPDATE comment SET content='{answer}' WHERE id='{self.aid}'")
                 reload_thread()

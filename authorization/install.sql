@@ -77,6 +77,12 @@ LANGUAGE sql STABLE SET search_path=pg_catalog SET timezone='UTC' AS $$
       WHERE starts_with(ltrim(line,E' \t'),marker))
   END END)
 $$;
+-- Compact edit evidence captured even before the first grant on an issue.
+CREATE TABLE IF NOT EXISTS release_guard.reply_edit(
+ id uuid, revision bigint, before_sha text NOT NULL, after_sha text NOT NULL,
+ changed timestamptz NOT NULL, valid boolean NOT NULL, stopped boolean NOT NULL,
+ PRIMARY KEY(id,revision)
+);
 CREATE FUNCTION release_guard.capture() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog SET lock_timeout='350ms' AS $$
 DECLARE target uuid; r record;
@@ -84,6 +90,18 @@ DECLARE target uuid; r record;
  after_row jsonb;
  cid uuid;
 BEGIN
+ IF TG_OP='UPDATE' AND NEW.revision IS DISTINCT FROM OLD.revision
+    AND (OLD.type='comment' OR NEW.type='comment') THEN
+   INSERT INTO release_guard.reply_edit VALUES(NEW.id,NEW.revision,
+     encode(sha256(convert_to(OLD.content,'UTF8')),'hex'),encode(sha256(convert_to(NEW.content,'UTF8')),'hex'),
+     NEW.updated_at,NEW.revision=OLD.revision+1 AND NEW.updated_at>OLD.updated_at
+       AND NEW.updated_at<=clock_timestamp() AND OLD.deleted_at IS NULL AND NEW.deleted_at IS NULL
+       AND (NEW.id,NEW.workspace_id,NEW.issue_id,NEW.parent_id,NEW.author_id,NEW.author_type,NEW.source_task_id,NEW.type,NEW.created_at)
+          IS NOT DISTINCT FROM
+           (OLD.id,OLD.workspace_id,OLD.issue_id,OLD.parent_id,OLD.author_id,OLD.author_type,OLD.source_task_id,OLD.type,OLD.created_at),
+     OLD.author_type='member' AND OLD.content ~ '(撤销|撤回|取消|暂停|暂缓|收回|别执行|不要执行|不同意|拒绝)')
+   ON CONFLICT(id,revision) DO UPDATE SET valid=false;
+ END IF;
  FOR r IN SELECT scope,config,issue_id FROM release_guard.origin
     WHERE issue_id IN (OLD.issue_id,NEW.issue_id) ORDER BY scope LOOP
  target := r.issue_id;
@@ -114,8 +132,7 @@ BEGIN
  RETURN NULL;
 EXCEPTION WHEN OTHERS THEN
  -- Roll back this capture, preserve the native mutation and durably fail closed.
- INSERT INTO release_guard.fault(issue_id) SELECT DISTINCT issue_id FROM release_guard.origin
- WHERE issue_id IN (OLD.issue_id,NEW.issue_id) ON CONFLICT DO NOTHING;
+ INSERT INTO release_guard.fault(issue_id) SELECT DISTINCT id FROM unnest(ARRAY[OLD.issue_id,NEW.issue_id]) t(id) WHERE id IS NOT NULL ON CONFLICT DO NOTHING;
  IF NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id IN (OLD.issue_id,NEW.issue_id))
  THEN RAISE; END IF;
  RETURN NULL;

@@ -9,7 +9,8 @@ def sql():
     source = (root / "sources.sql").read_text()
     native = (root / "native_sources.sql").read_text()
     assert native.rstrip().endswith("COMMIT;")
-    yield native.rstrip().removesuffix("COMMIT;").replace("BEGIN;", "BEGIN;\n" + (root / "native_answer.sql").read_text(), 1)
+    history = install[install.index("CREATE TABLE IF NOT EXISTS release_guard.reply_edit"):install.index("CREATE FUNCTION release_guard.trigger_identity")].replace("CREATE FUNCTION release_guard.capture", "CREATE OR REPLACE FUNCTION release_guard.capture")
+    yield native.rstrip().removesuffix("COMMIT;").replace("BEGIN;", "BEGIN;\n" + "SET LOCAL ROLE release_guard_owner;\n" + history + "RESET ROLE;\n" + (root / "native_answer.sql").read_text(), 1)
     yield """LOCK TABLE release_guard.origin,release_guard.ticket IN SHARE ROW EXCLUSIVE MODE;
     DO $guard$
     BEGIN
@@ -20,6 +21,7 @@ def sql():
         first = text.index("CREATE FUNCTION release_guard." + name + "(")
         last = text.index("END $$;", first) + len("END $$;")
         yield text[first:last].replace("CREATE FUNCTION","CREATE OR REPLACE FUNCTION",1)
+    yield (root / "reply_stop.sql").read_text().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
     yield "COMMIT;"
 
 

@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
 PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"ac99879829a5089617cf8514c6ccb4c1fc2681cc9cf7a948b1207db7288d12ab\n"
+PREVIOUS = b"ec36efbb50b5d2d51596fbf90ecff9d188060f447960e21c94ad996b64a8fd5e\n"
 PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
 FILES = (
     "production_cycle/engine.py",
@@ -184,7 +184,7 @@ def deploy(root, action):
         if current == PREVIOUS or action == "restore-previous":
             previous = base/PREVIOUS.decode().strip()
             # Validate the outgoing manifest before the one-way cutover.
-            digest = release_id((name, read(previous/name)) for name in files if name not in NEW_AUDIO)
+            digest = release_id((name, read(previous/name)) for name in files)
             check(digest == previous.name, "previous release changed")
         for n,v in files.items():
             p = release/n

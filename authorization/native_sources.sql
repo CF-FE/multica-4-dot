@@ -56,6 +56,21 @@ $$;
 REVOKE ALL ON FUNCTION release_guard.conflicting_request(uuid,uuid,text,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION release_guard.conflicting_request(uuid,uuid,text,text,text) TO release_guard_owner;
 
+-- Only contiguous, unchanged-identity revisions from the native edit journal qualify.
+CREATE OR REPLACE FUNCTION release_guard.reply_version(cid uuid, rev bigint, body text, modified timestamptz, approving boolean)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT CASE WHEN rev=1 THEN true WHEN rev>1 THEN
+  (SELECT count(*)=rev-1 AND bool_and(valid AND (NOT approving OR NOT stopped)
+     AND (revision=2 OR (prev=before_sha AND prev_time<changed)))
+     AND bool_or(revision=rev AND after_sha=encode(sha256(convert_to(body,'UTF8')),'hex')
+                 AND changed<=modified)
+   FROM (SELECT *,lag(after_sha) OVER w AS prev,lag(changed) OVER w AS prev_time
+     FROM release_guard.reply_edit WHERE id=cid AND revision>=2 WINDOW w AS (ORDER BY revision)) history)
+  ELSE false END
+$$;
+REVOKE ALL ON FUNCTION release_guard.reply_version(uuid,bigint,text,timestamptz,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.reply_version(uuid,bigint,text,timestamptz,boolean) TO release_guard_owner;
+
 -- The server resolves the question and member reply. No caller-supplied author, role, level or quota.
 CREATE OR REPLACE FUNCTION release_guard.bind_source(token_digest text, task uuid, candidate text, purpose text,op text)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog SET lock_timeout='1s' AS $$
@@ -101,7 +116,7 @@ BEGIN
  IF hits<>1 THEN RETURN jsonb_build_object('status','blocked','reason',
     CASE WHEN hits=0 THEN 'question_missing' ELSE 'ambiguous_request' END); END IF;
  SELECT * INTO STRICT q FROM public.comment WHERE id=qid;
- IF q.revision<>1 OR q.deleted_at IS NOT NULL OR doc->>'issue' IS DISTINCT FROM iid::text
+ IF NOT release_guard.reply_version(q.id,q.revision,q.content,q.updated_at,true) OR q.deleted_at IS NOT NULL OR doc->>'issue' IS DISTINCT FROM iid::text
    OR doc->>'project' IS DISTINCT FROM pid::text OR doc->>'workspace' IS DISTINCT FROM ws::text
    OR doc->>'agent' IS DISTINCT FROM holder::text OR NOT (doc ?& ARRAY['max_uses','valid_from','valid_until','reviewer'])
    OR (doc-ARRAY['workspace','project','issue','agent','reviewer','action','purpose','candidate','max_uses','valid_from','valid_until','executions','subjects','option_label'])<>'{}'
@@ -146,7 +161,7 @@ BEGIN
     AND created_at<=a.created_at FOR SHARE;
  IF role_now IS NULL OR role_now NOT IN ('owner','admin')
  THEN RETURN jsonb_build_object('status','blocked','reason','native_role_denied'); END IF;
- IF a.deleted_at IS NOT NULL OR a.revision<>1 OR q.created_at>=a.created_at OR a.created_at>clock_timestamp()
+ IF a.deleted_at IS NOT NULL OR NOT release_guard.reply_version(a.id,a.revision,a.content,a.updated_at,true) OR (q.revision>1 AND q.updated_at>=a.created_at) OR q.created_at>=a.created_at OR a.created_at>clock_timestamp()
    OR EXISTS(SELECT FROM public.comment WHERE parent_id=aid AND author_type='member' AND release_guard.native_answer(content,op,NULL)<>'neutral')
  THEN RETURN jsonb_build_object('status','blocked','reason','answer_unconfirmed'); END IF;
  reason:=release_guard.native_answer(a.content,op,doc->>'option_label');
@@ -167,11 +182,11 @@ BEGIN
       OR release_guard.context(token_digest,task) IS DISTINCT FROM actor
    THEN RETURN jsonb_build_object('status','blocked','reason','version_changed'); END IF;
    k:='native_'||replace(aid::text,'-','');
-   review_digest:=encode(sha256(convert_to(jsonb_build_array(qid,q.content,aid,a.content,a.author_id)::text,'UTF8')),'hex');
+   review_digest:=encode(sha256(convert_to(jsonb_build_array(qid,q.revision,q.content,aid,a.revision,a.content,a.author_id)::text,'UTF8')),'hex');
    SELECT jsonb_object_agg(id::text,jsonb_build_array(author_type,author_id,encode(sha256(convert_to(content,'UTF8')),'hex')))
      INTO cfg FROM public.comment WHERE id IN(qid,aid);
    cfg:=doc||jsonb_build_object('id',k,'decision_id',k,'adapter',CASE WHEN op='qualification.register' THEN 'signed_qualification' ELSE 'external_effect' END,
-     'auto_bound',true,'question',qid,'approved_at',a.created_at,'membership',membership,'approver',a.author_id,'authorization_source',aid,
+     'auto_bound',true,'question',qid,'question_revision',q.revision,'answer_revision',a.revision,'approved_at',CASE WHEN a.revision>1 THEN a.updated_at ELSE a.created_at END,'membership',membership,'approver',a.author_id,'authorization_source',aid,
      'channel',coalesce(nullif(to_jsonb(a)->>'actor_source',''),'UNKNOWN'),'review_digest',review_digest,
      'level',CASE WHEN op='media.publish' THEN 3 ELSE 2 END,'independent',true,'policy',encode(sha256(convert_to(op||'/native/v1','UTF8')),'hex'),
      'require_lead',false,'ttl',120,'references',jsonb_build_array('review'),
@@ -186,13 +201,13 @@ BEGIN
      SELECT k,cfg,iid,clock_timestamp(),encode(sha256(convert_to(jsonb_agg(after_image ORDER BY comment_id)::text,'UTF8')),'hex'),
        release_guard.trigger_identity(),count(*) FILTER(WHERE after_image->>'parent' IS NULL),count(*)
        FROM release_guard.journal WHERE scope=k;
-   INSERT INTO release_guard.sources VALUES(k,k,aid,'multica',1,approval,shape);
+   INSERT INTO release_guard.sources VALUES(k,k,aid,'multica',a.revision,approval,shape);
    mode:='bound';
  END IF;
  IF NOT EXISTS(SELECT FROM release_guard.origin WHERE scope=k AND intact AND NOT suspended
      AND trigger_identity=release_guard.trigger_identity() AND boot=pg_postmaster_start_time())
    OR EXISTS(SELECT FROM release_guard.fault WHERE issue_id=iid)
-   OR release_guard.proof(k)->>'valid' IS DISTINCT FROM 'true'
+   OR coalesce((cfg->>'question_revision')::bigint,1)<>q.revision OR release_guard.proof(k)->>'valid' IS DISTINCT FROM 'true'
    OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=k AND j.after_image->>'signals' IS NOT NULL)
  THEN RETURN jsonb_build_object('status','blocked','reason','revoked_or_disputed'); END IF;
  RETURN jsonb_build_object('status',mode,'scope',k,'source_id',aid,'review_digest',cfg->>'review_digest',
@@ -243,7 +258,7 @@ GRANT EXECUTE ON FUNCTION release_guard.native_rules(text,uuid,text) TO release_
 CREATE OR REPLACE FUNCTION release_guard.reply_intent(token_digest text,task uuid,answer_id uuid,kind text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  WITH active AS MATERIALIZED (SELECT release_guard.context(token_digest,task) AS ctx)
- SELECT jsonb_build_object('question_id',q.id,'answer_id',a.id,'question_revision',q.revision,
+ SELECT jsonb_build_object('question_id',q.id,'question_parent_id',q.parent_id,'answer_id',a.id,'question_revision',q.revision,
    'answer_revision',a.revision,'workspace',q.workspace_id,'issue',q.issue_id,'project',ctx->>'project',
    'kind',kind,'question',q.content,'answer',a.content) || release_guard.reply_meaning(q.content,a.content,kind)
  FROM active JOIN public.comment a ON a.issue_id=(ctx->>'issue')::uuid AND a.workspace_id=(ctx->>'workspace')::uuid
@@ -251,7 +266,10 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
  JOIN public.member m ON m.workspace_id=a.workspace_id AND m.user_id=a.author_id
  WHERE a.id=answer_id AND a.author_type='member' AND a.type='comment' AND q.type='comment'
    AND a.deleted_at IS NULL AND q.deleted_at IS NULL AND a.created_at>q.created_at
-   AND a.revision=1 AND q.revision=1 AND m.created_at<=a.created_at AND m.role IN ('owner','admin')
+   AND release_guard.reply_version(a.id,a.revision,a.content,a.updated_at,false) AND release_guard.reply_version(q.id,q.revision,q.content,q.updated_at,false)
+   AND (q.revision=1 OR q.updated_at<a.created_at)
+   AND NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=q.issue_id)
+   AND m.created_at<=a.created_at AND m.role IN ('owner','admin')
    AND q.author_type='agent' AND q.author_id=(ctx->>'agent')::uuid
    AND EXISTS(SELECT FROM public.agent_task_queue t WHERE t.id=q.source_task_id
        AND t.agent_id=q.author_id AND t.issue_id=q.issue_id AND t.status IN ('running','completed'))
@@ -278,8 +296,10 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
            AND release_guard.native_answer(c.content,'stop',NULL)='neutral'))
     AND NOT EXISTS(SELECT FROM jsonb_each(cfg->'anchors') a WHERE NOT EXISTS(
       SELECT FROM public.comment c WHERE c.id=a.key::uuid AND c.issue_id=(cfg->>'issue')::uuid
-        AND c.workspace_id=(cfg->>'workspace')::uuid AND c.deleted_at IS NULL AND c.revision=1
+        AND c.workspace_id=(cfg->>'workspace')::uuid AND c.deleted_at IS NULL
+        AND c.revision=coalesce((cfg->>(CASE WHEN a.key=cfg->>'question' THEN 'question_revision' ELSE 'answer_revision' END))::bigint,1)
         AND a.value=jsonb_build_array(c.author_type,c.author_id,encode(sha256(convert_to(c.content,'UTF8')),'hex'))))
 $$;
 REVOKE ALL ON FUNCTION release_guard.native_authority(jsonb) FROM PUBLIC;
+RESET ROLE;
 COMMIT;

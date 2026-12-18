@@ -59,7 +59,7 @@ BEGIN
    SELECT * FROM (VALUES
     ('选方案一还是方案二？','采用第二种','choice','select','方案二'),
     ('选择 A 或 B？','采用第二种','choice','select','B'),
-    ('选择 B 或 A？','采用第二种','choice','unclear',NULL),
+    ('选择 B 或 A？','采用第二种','choice','select','A'),
     ('是否继续核查？','按你的建议继续推进','continuation','yes',NULL),
     ('是否新增授权？','按你的建议继续推进','approval','unclear',NULL),
     ('选方案一还是方案二？','方案二','choice','select','方案二'),
@@ -70,15 +70,44 @@ BEGIN
     ('采用 A 还是 C？','B比较自然就用B','choice','unclear',NULL),
     ('采用 A 还是 B？','B比较自然就用B','approval','unclear',NULL),
     ('试听反馈如何？','整体完整，清晰，尾音完整。','feedback','feedback',NULL),
-    ('试听反馈如何？','完整，但不清晰','feedback','unclear',NULL),
+    ('试听反馈如何？','完整，但不清晰','feedback','feedback',NULL),
     ('是否继续核对？','好，继续推进。','continuation','yes',NULL),
     ('是否继续核对？','可以，但只限一次。','continuation','limited',NULL),
+    ('选 C、B 或 A？','第三种','choice','select','A'),
+    ('选 B、A 或 B？','第三种','choice','unclear',NULL),
+    ('选 B 或 A？','第三种','choice','unclear',NULL),
+    ('选 B 或 A？','方案二','choice','unclear',NULL),
+    ('是否继续核对？','可以，先核对再处理','continuation','conditional',NULL),
+    ('是否继续核对？','可以，先核对再处理','approval','unclear',NULL),
+    ('是否撤销许可？','取消之前的授权','stop','revoke',NULL),
+    ('是否撤销许可？','不要取消之前的授权','stop','unclear',NULL),
     ('是否暂停操作？','同意','stop','pause',NULL),
     ('是否撤销许可？','可以','stop','revoke',NULL)
    ) cases(question,body,kind,intent,label)
-   WHERE release_guard.reply_meaning(question,body,kind) IS DISTINCT FROM
+   WHERE release_guard.reply_meaning(question,body,kind) - ARRAY['aspects','polarity','condition'] IS DISTINCT FROM
          jsonb_build_object('intent',intent,'option',label)
  LOOP
    RAISE EXCEPTION 'reply meaning mismatch: %', mismatch;
  END LOOP;
+END $test$;
+
+DO $test$
+DECLARE
+ q text := E'选择哪种？\nCANDIDATES/1 [{"id":"warm-v2","label":"B","name":"温暖"},{"id":"dry-v1","label":"A","name":"干净"}]';
+ r jsonb;
+BEGIN
+ IF release_guard.reply_meaning(q,'采用第二种','choice')->>'option' IS DISTINCT FROM 'dry-v1'
+ OR release_guard.reply_meaning(q,'采用干净','adoption')->>'option' IS DISTINCT FROM 'dry-v1'
+ OR release_guard.reply_meaning(q,'B 比较自然，就用 B','choice')->>'option' IS DISTINCT FROM 'warm-v2'
+ OR release_guard.reply_meaning(replace(q,'温暖','干净'),'采用干净','choice')->>'intent' IS DISTINCT FROM 'unclear'
+ OR release_guard.reply_meaning(q,'采用第一种，但暂缓','choice')->>'intent' IS DISTINCT FROM 'unclear'
+ OR release_guard.reply_meaning(replace(q,'dry-v1','warm-v2'),'采用第二种','choice')->>'intent' IS DISTINCT FROM 'unclear'
+ THEN RAISE EXCEPTION 'ordered candidate mismatch'; END IF;
+ r:=release_guard.reply_meaning('试听反馈如何？','完整，但不清晰','feedback');
+ IF r->>'polarity' IS DISTINCT FROM 'mixed' OR r#>>'{aspects,1,polarity}' IS DISTINCT FROM 'negative'
+ OR r#>>'{aspects,1,text}' IS DISTINCT FROM '不清晰'
+ OR release_guard.reply_meaning('试听反馈如何？','不清晰','feedback')->>'polarity' IS DISTINCT FROM 'negative'
+ OR release_guard.reply_meaning('试听反馈如何？','清晰，但需补录','feedback')->>'polarity' IS DISTINCT FROM 'conditional'
+ OR release_guard.reply_meaning('是否继续？','可以，先核对再处理','continuation')->>'condition' IS DISTINCT FROM 'verify_first'
+ THEN RAISE EXCEPTION 'conditional or negative result lost'; END IF;
 END $test$;

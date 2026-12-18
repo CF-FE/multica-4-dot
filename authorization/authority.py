@@ -73,7 +73,7 @@ def decide(record, req, asset, *, extra=None):
     ):
         reasons.add("outside_period")
     proof = data.get("proof") or {}
-    if (cfg.get("authorization_source") and (proof.get("source_id") != cfg["authorization_source"] or proof.get("source_revision") != 1)) or proof.get("valid") is not True or proof.get("logical_id") != cfg["decision_id"] or (
+    if (cfg.get("authorization_source") and (proof.get("source_id") != cfg["authorization_source"] or proof.get("source_revision") != cfg.get("answer_revision",1))) or proof.get("valid") is not True or proof.get("logical_id") != cfg["decision_id"] or (
         proof.get("authority") != ("guard_signed" if "formal" in cfg else "multica")
     ):
         reasons.add("authority_invalid")
@@ -81,8 +81,12 @@ def decide(record, req, asset, *, extra=None):
         reasons.add("quota_exhausted")
     if data["intact"] is not True or origin["intact"] is not True:
         reasons.add("continuity_gap")
+    revisions = {}
+    if cfg.get("auto_bound"):
+        revisions = {cfg["question"]:cfg.get("question_revision",1),
+                     cfg["authorization_source"]:cfg.get("answer_revision",1)}
     expected = sorted(
-        [cid, kind, author, 1, None, sha] for cid, (kind, author, sha) in cfg["anchors"].items()
+        [cid, kind, author, revisions.get(cid,1), None, sha] for cid, (kind, author, sha) in cfg["anchors"].items()
     )
     if data["anchors"] != expected:
         reasons.add("anchor_changed")
@@ -220,10 +224,13 @@ def resolve(req, token):
                 bindings=[{k:c[k] for k in keys if k in c} for c in matching])
 
 
-SOURCE_MODES = frozenset({"bind_source", "reply_intent"})
+SOURCE_MODES = frozenset({"bind_source", "reply_intent", "stop_receipt"})
 
 
 def source_request(req):
+    if req.get("mode")=="stop_receipt":
+        p.require(set(req)=={"mode","task","answer_id"} and p.uuid(req["task"]) and p.uuid(req["answer_id"]), "bad stop query")
+        return
     if req.get("mode")=="reply_intent":
         p.require(set(req)=={"mode","task","answer_id","kind"} and p.uuid(req["task"]) and p.uuid(req["answer_id"])
                   and req["kind"] in ("approval","choice","adoption","feedback","stop","continuation"), "bad reply request")
@@ -240,6 +247,8 @@ def authorize(req, token):
         actor = native.query(context)
         if not actor or not native.allowed(token,actor):
             return None
+        if req["mode"]=="stop_receipt":
+            return native.query(context+[req["answer_id"],"none","none","stop_receipt"])
         if req["mode"]=="reply_intent":
             pair = native.query(context+[req["answer_id"],req["kind"],"none","reply_intent"])
             if not pair or any(pair[k]!=actor[k] for k in ("workspace","project","issue")):
