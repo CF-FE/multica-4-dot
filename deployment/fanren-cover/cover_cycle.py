@@ -486,12 +486,15 @@ class Host:
             returned=row["returned"],
         )
 
-    def claim(self):
+    def claim(self, *, continuation=None):
         require(self.agent == self.policy["designer"], "wrong designer role")
         slot = self.slots.get(self.source)
         require(slot, "missing reservation")
         state = self.reconcile(slot)
-        require(state["dispatch"] == self.parent, "wrong Run trigger")
+        if continuation is None:
+            require(state["dispatch"] == self.parent, "wrong Run trigger")
+        else:
+            continuation.verify(self, slot)
         if state["status"] != "posted":
             return dict(state, status="already_claimed")
         d = slot["data"]
@@ -512,7 +515,9 @@ class Host:
         self.eligible()
         if plan["method"] != "layout":
             return {"status": "blocked", "reason": "cover_produce_writer_unavailable"}
-        granted = self.slots.claim(self.source, self.parent, self.run)
+        if continuation is not None:
+            continuation.verify(self, slot)
+        granted = self.slots.claim(self.source, state["dispatch"], self.run)
         return dict(
             status="granted" if granted else "already_claimed",
             version=d["context"]["next_version"],

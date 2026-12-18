@@ -48,7 +48,7 @@ def classify(kind, answer_id, *, parent=None, include_plan=False):
         if source=="native":
             if include_plan and kind=="continuation" and "\nCONTINUE/1 " in pair["question"]:
                 ref["next_step"]=json.loads(pair["question"].split("\nCONTINUE/1 ",1)[1])
-            for key in ("question_parent_id","condition","polarity","aspects"):
+            for key in ("question_author","question_parent_id","condition","polarity","aspects"):
                 if key in pair:
                     ref[key]=pair[key]
         return dict(**ref,intent=label,source=source,option=pair.get("option") if source=="native" and label=="select" else None,

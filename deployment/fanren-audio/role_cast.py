@@ -405,7 +405,7 @@ class Cast:
         except (*ERRORS, ImportError) as exc:
             return dict(quality, disposition="quality_hold", assessment_error=str(exc))
 
-    def submit(self, read_live_ticket):
+    def submit(self, read_live_ticket, *, continuation=None):
         require(self.execution, "submit requires the original Run, window and dispatch")
         result = self.observed()
         if result["status"] not in ("unclaimed", "before_model"):
@@ -430,6 +430,8 @@ class Cast:
                 claim = dict(ticket=ticket, job_id=self.action_key(), worker_entry=str(self.entry),
                              worker_grant_id=self.binding["grant_id"])
                 ctx, serial = self.native_job(profile, claim, plan_new=True)
+                if continuation is not None:
+                    continuation.verify_job(self, serial)
                 nvml = controls.NVML(core.NVML)
                 try:
                     resources = core.resources(controls, nvml)
@@ -441,7 +443,10 @@ class Cast:
                         check_window(ticket, self.clock(), core.WALL_SECONDS+5)
                         self.claim.mkdir()  # The directory spends the attempt even after an interrupted write.
                         core.write_new(self.claim / "attempt.json", claim)
-                    self.protected("recording.claim", reserve)
+                    if continuation is None:
+                        self.protected("recording.claim", reserve)
+                    else:
+                        continuation.reserve(self, reserve)
                     self.output.parent.mkdir(parents=True, exist_ok=True)
                     original = controls.supervise
 
@@ -473,6 +478,17 @@ class Cast:
         def check_current():
             check_window(claim["ticket"], self.clock())
 
+        if "continuation" in claim["ticket"]:
+            home = Path.home()/".config/authorization-guard"
+            require(home.resolve(strict=True) == home, "redirected continuation")
+            sys.path.insert(0,str(home))
+            from decision_loop import audio, cross
+            require(Path(audio.__file__) == home/"decision_loop/audio.py" and
+                    Path(cross.__file__) == home/"decision_loop/cross.py", "wrong continuation code")
+            def check_current():
+                ticket = claim["ticket"]
+                check_window(ticket, self.clock())
+                audio.worker_check(self, serial, ticket, cross.recheck_child)
         check_current()
         serial.worker(self.slot, check_current)
 

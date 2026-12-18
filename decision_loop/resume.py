@@ -10,6 +10,12 @@ class BoundWriter:
         self.rt, self.client, self.plan, self.recheck = rt, client, plan, recheck
         self.execution = plan["intent"]
 
+    def for_claim(self):
+        from .cross import claim_plan, VOICE
+        if self.plan["action"] not in VOICE:
+            raise PermissionError("not an audio operation")
+        return BoundWriter(self.rt,self.client,claim_plan(self.inputs),self.recheck)
+
     def __getattr__(self, name):
         if name not in ("valid_hash","valid_uuid","operation","native_identity","request"):
             raise AttributeError(name)
@@ -50,7 +56,7 @@ class BoundWriter:
         return self._write(action,subject,effect,attested=True)
 
     def run_protected(self, action, subject, effect):
-        if action != "episode.accept":
+        if action not in ("episode.accept","cover.claim","recording.claim"):
             raise PermissionError("unsupported direct writer")
         return self._write(action,subject,effect)
 
@@ -72,11 +78,17 @@ class BoundWriter:
 def execute_once(rt, client, plan, inputs, recheck):
     action, execution = plan["action"], plan["intent"]
     guard = BoundWriter(rt,client,plan,recheck)
+    guard.inputs = inputs
     if action == "sample.adopt":
         from . import sample as handler
         args = (inputs,execution,guard)
     else:
-        handler, args = writers, (action,inputs,execution,guard)
+        handler = writers
+        if action=="cover.claim":
+            from . import cover as handler
+        elif action in ("recording.produce","recording.rework"):
+            from . import audio as handler
+        args = (action,inputs,execution,guard)
     receipt = guard.receipt()
     if receipt["status"] in ("not_registered","expired"):
         try:

@@ -20,12 +20,39 @@ class Runtime:
     knowledge_id: str | None
 
 
+class AssignedNative(NativeMultica):
+    """Only used by the specialist command; never substitutes for the lead."""
+    def bind(self, cp):
+        card=self._json("issue","get",cp.issue_id,expect=dict)
+        agent,task=self.env["MULTICA_AGENT_ID"],self.env["MULTICA_TASK_ID"]
+        if (card.get("id")!=cp.issue_id or card.get("workspace_id")!=cp.workspace_id
+                or card.get("project_id")!=cp.project_id or card.get("status")!="in_progress"
+                or card.get("assignee_type")!="agent" or card.get("assignee_id")!=agent
+                or cp.caller_scope!="multica-agent-"+agent):
+            raise NativeReceiptError("current assignee required")
+        active=self._json("issue","runs",cp.issue_id,"--active",expect=list)
+        current,=[r for r in active if r["agent_id"]==agent and r["status"]=="running"]
+        if current["id"]!=task or current["issue_id"]!=cp.issue_id or current["workspace_id"]!=cp.workspace_id:
+            raise NativeReceiptError("wrong active native Run")
+        return ReceiptContext(cp.workspace_id,cp.issue_id,agent,task,str(UUID(current["trigger_comment_id"])))
+
+
+def attach_task(native):
+    """Use the active Windows task file only in the CLI subprocess environment."""
+    if native.env.get("MULTICA_TASK_ENV_FILE"):
+        import guard_writer
+        task, token = guard_writer.native_identity()
+        if task != native.env["MULTICA_TASK_ID"]:
+            raise NativeReceiptError("wrong worker task")
+        native.env["MULTICA_TOKEN"] = token
+
+
 def resolve(operation, issue_selector, checkpoint_id):
     directory = Path.home() / ".multica" / "decision-loop"
     cfg = json.loads((directory / "config.json").read_text(encoding="utf-8-sig"))
     workspace, agent, task = [
         str(UUID(os.environ[f"MULTICA_{key}_ID"])) for key in ("WORKSPACE", "AGENT", "TASK")]
-    if not os.environ.get("MULTICA_TOKEN", "").startswith("mat_"):
+    if not os.environ.get("MULTICA_TOKEN", "").startswith("mat_") and not (operation=="delegated" and os.getenv("MULTICA_TASK_ENV_FILE")):
         raise ValueError("an active Multica Run token is required")
     cli = Path(os.environ["MULTICA_CLI_PATH"])
     if not cli.is_absolute() or not cli.is_file():
@@ -36,7 +63,10 @@ def resolve(operation, issue_selector, checkpoint_id):
     knowledge_id = str(UUID(route["knowledge_agent_id"])) if route.get("knowledge_agent_id") else None
     if not issue_selector or issue_selector.startswith("-"):
         raise ValueError("supply the original Issue identifier or UUID")
-    native = NativeMultica(executable=str(cli), knowledge_roles={workspace: knowledge_id} if knowledge_id else None)
+    client = AssignedNative if operation=="delegated" else NativeMultica
+    native = client(executable=str(cli), knowledge_roles={workspace: knowledge_id} if knowledge_id else None)
+    if operation=="delegated":
+        attach_task(native)
     card = native._json("issue", "get", issue_selector, expect=dict)
     if card.get("workspace_id") != workspace:
         raise ValueError("original Issue does not belong to this workspace")

@@ -9,7 +9,7 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 REMOTE = "D:/fanren-workspace/audio-speed-runtime/role-readers"
-FILES = ("role_reader.py", "role_scopes.json", "audio_pace.py", "role_first.py", "role_cast.py", "win_role.py",
+FILES = ("role_window.py", "role_reader.py", "role_scopes.json", "audio_pace.py", "role_first.py", "role_cast.py", "win_role.py",
          "selection_plan.py", "win_assembly.py", "role_source.py", "managed_voice.py", "assembly_history.py", "audio_integrity.py", "audio_pace_policy.py")
 
 

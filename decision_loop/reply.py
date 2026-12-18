@@ -103,7 +103,7 @@ def record_reply(cp, kind, original, classify, *, read=False, verified=None):
     return dict(saved, status="recorded", operation_id=operation)
 
 
-ACTIONS = {"artifact.freeze":"正式冻结", "episode.accept":"整集验收", "cover.adopt":"正式采用封面", "sample.adopt":"正式采用样板"}
+ACTIONS = {"cover.claim":"封面排版领用", "recording.produce":"单槽领用与录音", "recording.rework":"单槽领用与返工", "artifact.freeze":"正式冻结", "episode.accept":"整集验收", "cover.adopt":"正式采用封面", "sample.adopt":"正式采用样板"}
 
 
 def inputs_hash(inputs):
@@ -114,9 +114,14 @@ def inputs_hash(inputs):
 def plan_question(prior, plan):
     """A plan narrows an existing grant. Never take command names from a reply."""
     external = isinstance(plan,dict) and plan.get("action") in ACTIONS
+    cross = external and "specialist" in plan
+    from decision_loop.cross import FIELDS
+    if external and (cross and (plan["action"] not in FIELDS or str(UUID(plan["specialist"])) != plan["specialist"])
+                     or not cross and plan["action"] in FIELDS and plan["action"]!="cover.adopt"):
+        raise ValueError("wrong writer route")
     if not isinstance(plan, dict) or set(plan) != {
         "action", "scope", "candidate", "purpose", "intent", "review", "review_sha", "prior"
-    } | ({"inputs_sha"} if external else set()) or not all(isinstance(x, str) for x in plan.values()):
+    } | ({"inputs_sha"} if external else set()) | ({"specialist"} if cross else set()) or not all(isinstance(x, str) for x in plan.values()):
         raise ValueError("expected a native qualification plan")
     if ((external and not re.fullmatch("[0-9a-f]{64}",plan["inputs_sha"]))
             or (not external and plan["action"] != "qualification.register") or plan["prior"] != prior["operation_id"]
@@ -139,7 +144,7 @@ def plan_question(prior, plan):
 
 
 def continue_verified(rt, link, classify, registration, *, inputs=None):
-    """Resume from the same native Run. Never dispatch an agent or write a mailbox."""
+    """Resume from the same native Run. Only frozen native routes may dispatch. No Mailbox writes."""
     cp = rt.checkpoint
     evidence = {}
     checked = record_reply(cp, "continuation", link, classify, verified=evidence)
@@ -180,6 +185,9 @@ def continue_verified(rt, link, classify, registration, *, inputs=None):
     if external:
         if not isinstance(inputs,dict) or inputs_hash(inputs) != plan["inputs_sha"]:
             raise ValueError("local inputs differ from frozen action")
+        if "specialist" in plan:
+            from decision_loop.cross import delegate
+            return delegate(rt,registration.client,plan,link,inputs,recheck)
         from decision_loop.resume import execute_once
         status, proof = execute_once(rt, registration.client, plan, inputs, recheck)
         if status != "completed":
@@ -214,16 +222,34 @@ def main():
     parser.add_argument("--plan", action="store_true", help="Print a continuation question only")
     parser.add_argument("--read", action="store_true", help="revalidate an existing checkpoint reply")
     parser.add_argument("--recover", type=UUID, help="Reconcile native handoff only, never run a writer")
-    parser.add_argument("--review", action="store_true", help="Lead verdict on stdin, only with --recover")
+    parser.add_argument("--review", action="store_true", help="Lead verdict on stdin, with --recover or --receive")
+    parser.add_argument("--delegated",action="store_true",help="Process this Run's native specialist dispatch")
+    parser.add_argument("--receive",type=UUID,help="Verify specialist result and return the current lead verdict")
     args = parser.parse_args()
-    if args.review and not args.recover or args.recover and (args.kind!="continuation" or args.plan or args.read):
+    if args.delegated or args.receive:
+        if args.kind!="continuation" or args.read or args.plan or args.recover or (args.delegated and (args.review or args.receive)):
+            parser.error("invalid delegated continuation")
+    elif args.review and not args.recover:
+        parser.error("review requires a native result")
+    if args.recover and (args.kind!="continuation" or args.plan or args.read):
         parser.error("recovery requires continuation without --plan or --read")
     try:
         if __package__:
             from authorization.reply_client import classify
         else:
             from reply_client import classify
-        rt = resolve(args.kind, args.issue, args.checkpoint)
+        rt = resolve("delegated" if args.delegated else args.kind, args.issue, args.checkpoint)
+        if args.delegated or args.receive:
+            from decision_loop.cross import perform,collect
+            from functools import partial
+            if __package__:
+                from authorization import guard_writer
+            else:
+                import guard_writer
+            result = (perform(rt,guard_writer,partial(classify,include_plan=True)) if args.delegated else
+                      collect(rt,guard_writer,str(args.receive),json.load(sys.stdin) if args.review else None))
+            print(json.dumps(result))
+            return 0
         if args.recover:
             verdict = json.load(sys.stdin) if args.review else None
             print(json.dumps(recover(rt,str(args.recover),review=verdict)))

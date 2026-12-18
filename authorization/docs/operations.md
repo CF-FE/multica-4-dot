@@ -177,3 +177,10 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 1. 主责本人执行直接复用本 Run，无需再次提及自己。writer-result 是实际效果的证据，awaiting_review 时由负责人在同一 Run 对照原件作判断。缺权限、换任或线程不匹配时停止该段，按原号交接，不伪造原签名。
 2. 用同一 issue、checkpoint 和 continuation，附加 `--recover 执行UUID --review`。标准输入为负责人亲自核实的 JSON，字段为 execution、result_id（原结果评论）、scope、conclusion、missing、next。没有缺项时明确写无。只允许当前负责人，不能由调用方填报身份。lead-review 实际读回后自动沿原帖发送 lead-return，核 returned 与 comment_id。核收允许报告未通过，不能用写者成功代替质量结论。
 3. 丢响应或跨班仅传 `--recover 执行UUID`，复核原帖与绑定的 Run，不调用写者。允许原触发、已核结果或审核评论下的原生续办。已认领而无法确认的发送保留 pending，人工先核原帖，不重发。纯历史 qualification-return 存在时沿原回执复核。
+
+### 跨岗接续与核收
+
+1. 当前项目负责人沿同一原卡和检查点生成上述计划。仅跨岗时追加 plan.specialist，取当前承办 Agent UUID。原生许可、独审及执行号须已绑定该岗。提交续办时复用原 inputs。只在原请求明确约定、当前条件仍成立且无在途时发送 NATIVE-HANDOFF/1。已有执行岗在途先核原号，未交接待空闲再沿原检查点续办。
+2. 承办岗收到原生直接委派后，在本机任务环境运行 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py continuation --issue 原卡 --checkpoint 执行UUID --delegated`，无需另填原件。Windows 使用本机受管 Python 和用户配置目录。程序核原问题、答复、委派来源、当前主责与动作后才调用固定写者。不得把令牌、本机路径、票据或敏感正文放入 inputs。
+3. cover.claim 用 source、dispatch 和 Mac release 摘要，只领 layout。跨岗 cover.adopt 沿上表。recording.produce 和 recording.rework 用 issue、slot、release、dispatch、window、owner_run 及父领用的 claim_execution、claim_scope、claim_review、claim_review_sha、claim_candidate、claim_purpose。父领用是同一任务内的独立授权动作，不单独派发。窗口失效或已领未出件先对账。
+4. 效果复核后由执行岗自动具名交还 SPECIALIST-RESULT/1。负责人沿原计划的 issue 和 checkpoint，运行 continuation 加 `--receive 结果评论UUID`，核实后加 `--review` 输入上述六字段。程序核原派发摘要与回执，读回 LEAD-REVIEW/1 后沿结果线程提及原答复人并读回 LEAD-RETURN/1。returned 表示原帖有回程，收件人是否已阅另核。仅补回程去掉 --review。换任、原检查点缺失、归属不符或投递不明先查原帖，禁止改号重做。T5 仍由 Worker 独写。

@@ -46,6 +46,10 @@ def query(params):
     args = """:'p0',:'p1'::uuid,:'p2',string_to_array(nullif(:'p3','none'),',')::uuid[]"""
     if len(params) == 2:
         script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
+    elif len(params)==6 and params[-1]=="route_actor":
+        script += "SELECT release_guard.route_actor(:'p0',:'p1'::uuid);"
+    elif len(params)==6 and params[-1]=="route_check":
+        script += "SELECT release_guard.route_check(:'p0',:'p1'::uuid,:'p2',:'p3'::uuid);"
     elif len(params) == 3:
         script += "SELECT release_guard.native_rules(:'p0',:'p1'::uuid,:'p2');"
     elif len(params)==6 and params[-1]=="stop_receipt":

@@ -1,7 +1,6 @@
 """Claim and return one GPU0 window through the original 11-05 schedule."""
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -188,6 +187,7 @@ def verify_window(read, binding):
 
 @contextmanager
 def claim_lock():
+    import fcntl
     directory = LOCK.parent
     stat_result = directory.stat()
     require(directory.resolve() == directory and stat_result.st_uid == os.getuid()

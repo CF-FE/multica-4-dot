@@ -224,10 +224,14 @@ def resolve(req, token):
                 bindings=[{k:c[k] for k in keys if k in c} for c in matching])
 
 
-SOURCE_MODES = frozenset({"bind_source", "reply_intent", "stop_receipt"})
+SOURCE_MODES = frozenset({"bind_source", "reply_intent", "stop_receipt", "route_check"})
 
 
 def source_request(req):
+    if req.get("mode")=="route_check":
+        p.require(set(req)=={"mode","task","scope","execution"} and p.uuid(req["task"])
+                  and p.uuid(req["execution"]) and re.fullmatch("native_[0-9a-f]{32}",req["scope"]), "invalid route")
+        return
     if req.get("mode")=="stop_receipt":
         p.require(set(req)=={"mode","task","answer_id"} and p.uuid(req["task"]) and p.uuid(req["answer_id"]), "bad stop query")
         return
@@ -244,7 +248,12 @@ def authorize(req, token):
     if req.get("mode") in SOURCE_MODES:
         source_request(req)
         context = [p.digest(token.encode("ascii")), req["task"]]
+        if req["mode"]=="route_check":
+            row = native.query(context+[req["scope"],req["execution"],"none","route_check"])
+            return row if row and native.allowed(token,row["actor"]) else None
         actor = native.query(context)
+        if not actor and req["mode"]=="reply_intent" and req["kind"] in ("choice","feedback","continuation"):
+            actor = native.query(context+["none","none","none","route_actor"])
         if not actor or not native.allowed(token,actor):
             return None
         if req["mode"]=="stop_receipt":

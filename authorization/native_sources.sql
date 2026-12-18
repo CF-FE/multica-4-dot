@@ -253,14 +253,33 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
 $$;
 REVOKE ALL ON FUNCTION release_guard.native_rules(text,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION release_guard.native_rules(text,uuid,text) TO release_guard_reader;
+-- Delegation is read-only. All issuance and consumption still use context() and snapshot().
+CREATE OR REPLACE FUNCTION release_guard.route_actor(token_digest text, task uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('workspace',i.workspace_id,'project',i.project_id,'agent',q.agent_id,
+       'issue',i.id,'task',q.id,'lead',p.lead_id,'specialist',i.assignee_id)
+ FROM public.task_token t JOIN public.agent_task_queue q ON q.id=t.task_id AND q.agent_id=t.agent_id
+ JOIN public.issue i ON i.id=q.issue_id AND i.workspace_id=t.workspace_id
+ JOIN public.project p ON p.id=i.project_id AND p.workspace_id=i.workspace_id
+ JOIN public.agent a ON a.id=q.agent_id AND a.workspace_id=i.workspace_id AND a.archived_at IS NULL
+ JOIN public.member m ON m.workspace_id=i.workspace_id AND m.user_id=t.user_id
+ WHERE t.token_hash=token_digest AND q.id=task AND t.expires_at>clock_timestamp()
+   AND q.status='running' AND q.started_at<=clock_timestamp() AND q.completed_at IS NULL
+   AND i.status='in_progress' AND i.assignee_type='agent' AND p.lead_type='agent'
+   AND q.agent_id IN (i.assignee_id,p.lead_id)
+   AND p.archived_at IS NULL AND p.visibility='workspace' AND NOT pg_is_in_recovery()
+$$;
+REVOKE ALL ON FUNCTION release_guard.route_actor(text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.route_actor(text,uuid) TO release_guard_reader;
+
 -- A native task may consult just one parent/reply pair on its own active issue.
 -- Never reachable through the board or the cloud read connection. No writes or permission result.
 CREATE OR REPLACE FUNCTION release_guard.reply_intent(token_digest text,task uuid,answer_id uuid,kind text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
- WITH active AS MATERIALIZED (SELECT release_guard.context(token_digest,task) AS ctx)
+ WITH active AS MATERIALIZED (SELECT coalesce(release_guard.route_actor(token_digest,task),release_guard.context(token_digest,task)) AS ctx)
  SELECT jsonb_build_object('question_id',q.id,'question_parent_id',q.parent_id,'answer_id',a.id,'question_revision',q.revision,
    'answer_revision',a.revision,'workspace',q.workspace_id,'issue',q.issue_id,'project',ctx->>'project',
-   'kind',kind,'question',q.content,'answer',a.content) || release_guard.reply_meaning(q.content,a.content,kind)
+   'kind',kind,'question_author',q.author_id,'question',q.content,'answer',a.content) || release_guard.reply_meaning(q.content,a.content,kind)
  FROM active JOIN public.comment a ON a.issue_id=(ctx->>'issue')::uuid AND a.workspace_id=(ctx->>'workspace')::uuid
  JOIN public.comment q ON q.id=a.parent_id AND q.issue_id=a.issue_id AND q.workspace_id=a.workspace_id
  JOIN public.member m ON m.workspace_id=a.workspace_id AND m.user_id=a.author_id
@@ -270,7 +289,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
    AND (q.revision=1 OR q.updated_at<a.created_at)
    AND NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=q.issue_id)
    AND m.created_at<=a.created_at AND m.role IN ('owner','admin')
-   AND q.author_type='agent' AND q.author_id=(ctx->>'agent')::uuid
+   AND q.author_type='agent' AND (q.author_id=(ctx->>'agent')::uuid OR (kind IN ('choice','feedback','continuation') AND q.author_id=(ctx->>'lead')::uuid))
    AND EXISTS(SELECT FROM public.agent_task_queue t WHERE t.id=q.source_task_id
        AND t.agent_id=q.author_id AND t.issue_id=q.issue_id AND t.status IN ('running','completed'))
    AND octet_length(a.content)+octet_length(q.content)<=6000
@@ -301,5 +320,47 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
         AND a.value=jsonb_build_array(c.author_type,c.author_id,encode(sha256(convert_to(c.content,'UTF8')),'hex'))))
 $$;
 REVOKE ALL ON FUNCTION release_guard.native_authority(jsonb) FROM PUBLIC;
+-- Bounded, credential-free view for the current lead and the actual assignee.
+CREATE OR REPLACE FUNCTION release_guard.route_check(token_digest text,task uuid,binding text,op_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ WITH caller AS MATERIALIZED (SELECT release_guard.route_actor(token_digest,task) AS a)
+ SELECT jsonb_build_object('actor',a,'scope',o.scope,'execution',op_id,'action',c->'action',
+     'candidate',c->'candidate','purpose',c->'purpose','review',review.id,'review_sha',review.sha,
+     'status',CASE WHEN e.execution IS NOT NULL THEN
+        CASE WHEN w.execution IS NOT NULL THEN 'writer_returned' ELSE 'committed' END
+        WHEN t.execution IS NOT NULL AND (t.used_at IS NOT NULL OR t.expires_at>clock_timestamp()) THEN 'pending'
+        WHEN o.intact AND NOT o.suspended AND o.boot=pg_postmaster_start_time()
+         AND o.trigger_identity=release_guard.trigger_identity()
+         AND release_guard.native_authority(c) AND release_guard.proof(o.scope)->>'valid'='true'
+         AND (c->>'valid_from')::timestamptz<=clock_timestamp()
+         AND ((c->>'valid_until') IS NULL OR (c->>'valid_until')::timestamptz>clock_timestamp())
+         AND NOT EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=binding AND j.after_image->>'signals' IS NOT NULL)
+         AND NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=o.issue_id)
+         AND (SELECT count(*) FROM release_guard.ticket WHERE scope=o.scope AND used_at IS NOT NULL)<(c->>'max_uses')::int
+         AND review.id IS NOT NULL THEN 'eligible' ELSE 'blocked' END)
+ FROM caller JOIN release_guard.origin o ON o.issue_id=(a->>'issue')::uuid
+ CROSS JOIN LATERAL (SELECT o.config AS c) cfg
+ LEFT JOIN release_guard.ticket t ON t.execution=op_id AND t.scope=o.scope
+ LEFT JOIN release_guard.execution e ON e.execution=t.execution AND e.scope=o.scope
+ LEFT JOIN release_guard.writer_report w ON w.execution=e.execution
+ LEFT JOIN LATERAL (
+    SELECT (array_agg(r.id))[1] id, min(encode(sha256(convert_to(r.content,'UTF8')),'hex')) sha
+    FROM public.comment r JOIN public.agent_task_queue qr ON qr.id=r.source_task_id
+    WHERE r.issue_id=o.issue_id AND r.workspace_id=(a->>'workspace')::uuid AND r.author_type='agent'
+      AND r.author_id=(c->>'reviewer')::uuid AND r.author_id<>(c->>'agent')::uuid
+      AND r.revision=1 AND r.deleted_at IS NULL AND r.type='comment' AND qr.agent_id=r.author_id
+      AND qr.issue_id=o.issue_id AND qr.status='completed' AND qr.started_at<=r.created_at
+      AND qr.completed_at>=r.updated_at AND r.created_at>=(c->>'approved_at')::timestamptz
+      AND r.content=('/note'||chr(10)||chr(10)||'QUALIFICATION-REVIEW/1 '||(c->>'review_digest'))
+    HAVING count(*)=1
+ ) review ON true
+ WHERE o.scope=binding AND c->>'auto_bound'='true' AND c->>'agent'=a->>'specialist'
+   AND c->>'workspace'=a->>'workspace' AND c->>'project'=a->>'project'
+   AND c->>'action' IN ('cover.claim','recording.claim','recording.produce','recording.rework','cover.adopt')
+   AND c->'executions' ? op_id::text AND EXISTS(SELECT FROM public.agent g WHERE g.id=(c->>'agent')::uuid
+      AND g.workspace_id=(a->>'workspace')::uuid AND g.archived_at IS NULL)
+$$;
+REVOKE ALL ON FUNCTION release_guard.route_check(text,uuid,text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION release_guard.route_check(text,uuid,text,uuid) TO release_guard_reader;
 RESET ROLE;
 COMMIT;

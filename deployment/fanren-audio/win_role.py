@@ -30,19 +30,11 @@ def receive():
     return json.loads(data)
 
 
-def main(issue):
-    require(os.environ.get("SSH_CONNECTION") and not sys.stdin.isatty(), "managed SSH session required")
-    config = json.loads(file(HERE/"role_scopes.json", "c310bce282210cdb67fe1bec2772aab704513acc8c15a96842a6c9204028e286"))
-    profile = config["episodes"][issue]
-    task = receive()
-    slot = task["slot_id"]
-    frozen = binding(config, issue, slot)
-    require(task == dict(frozen, **{k:task[k] for k in ("window_id", "run_id", "dispatch_id")}),
-            "unrecognized dispatch")
+def verify_slot(issue, profile, config, frozen, slot):
     role = frozen["character_id"]
     group = profile["groups"][role]
 
-    def read_live_ticket():
+    def verify():
         observed = inspect(issue, profile, config)
         facts = observed["groups"][role]
         chosen = facts["edited"] or facts["raw"]
@@ -53,6 +45,20 @@ def main(issue):
                 and chosen["artifact_sha256"] == reference["sha256"] and facts["voice"] == group["voice"]
                 and observed["policy_sha256"] == "46084c62a2dc3446a59ffdad695e700645de97541c0bc9133c77f36c93515a8c",
                 "native scope or current policy changed")
+    verify()
+
+
+def main(issue):
+    require(os.environ.get("SSH_CONNECTION") and not sys.stdin.isatty(), "managed SSH session required")
+    config = json.loads(file(HERE/"role_scopes.json", "c310bce282210cdb67fe1bec2772aab704513acc8c15a96842a6c9204028e286"))
+    profile = config["episodes"][issue]
+    task = receive()
+    slot = task["slot_id"]
+    frozen = binding(config, issue, slot)
+    require(task == dict(frozen, **{k:task[k] for k in ("window_id", "run_id", "dispatch_id")}),
+            "unrecognized dispatch")
+    def read_live_ticket():
+        verify_slot(issue, profile, config, frozen, slot)
         challenge = dict(nonce=secrets.token_hex(32), dispatch=digest(task))
         print(json.dumps(challenge), flush=True)
         reply = receive()

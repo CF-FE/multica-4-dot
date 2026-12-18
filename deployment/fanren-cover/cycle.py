@@ -102,6 +102,12 @@ def guarded_claim(subject, effect):
     return guard.run_protected("cover.claim", subject, effect)
 
 
+def claim_subject(row):
+    return dict(operation_id=row["source"], resource=next_version(row["source"]),
+                version=row["image"], round=row["round"], dispatch=row["dispatch"],
+                grant_key=row["grant_key"], plan_digest=digest(row["data"]))
+
+
 class Slots:
     """Host-private consumption records. A missing ACK never releases a reservation."""
 
@@ -229,6 +235,9 @@ class Slots:
                 (comment, source),
             )
 
+    def protect(self, subject, effect):
+        return guarded_claim(subject, effect)
+
     def claim(self, source, comment, run):
         with self.write() as db:
             row = self.row(db, source)
@@ -242,15 +251,7 @@ class Slots:
             require(row["data"].get("plan", {}).get("method") == "layout",
                     "cover.produce writer not enforced")
             require(run and not row["claimant"], "invalid claimant")
-            subject = {
-                "operation_id": source,
-                "resource": next_version(source),
-                "version": row["image"],
-                "round": row["round"],
-                "dispatch": comment,
-                "grant_key": row["grant_key"],
-                "plan_digest": digest(row["data"]),
-            }
+            subject = claim_subject(row)
 
             def commit_claim():
                 db.create_function(
@@ -266,7 +267,7 @@ class Slots:
                 db.commit()
                 return True
 
-            return guarded_claim(subject, commit_claim)
+            return self.protect(subject, commit_claim)
 
     def finish(self, source, run, delivery, files):
         image = files["original"]["sha256"]

@@ -135,3 +135,7 @@ Mac 生产包从 d7a67d20 切换 e662ce16，stage、enable、verify 实读一致
 - cover.claim 保留设计师原派发触发、layout 限制及槽位事务。项目负责人不代领，后续沿原交件回程。独立制图 cover.produce 未受控。
 - recording.claim、recording.produce、recording.rework 保留 Win 受管写者、本机身份、父领用与 GPU 窗口约束。无合格生产岗，不从 Mac 自动调用。recording.batch、recording.reuse 没有独立执行点。
 - media.publish 缺最终受控渠道，不自动发布。representative.register 历史单不重放。上述未接入动作不因核收或通用入口存在而推定完成。
+
+### 跨岗适用范围
+
+[跨岗接续与核收](operations.md#跨岗接续与核收)仅复用已获权的原卡承办人。负责人本人执行沿原路径。封面排版可由设计师在原派发之外沿已核委派领用，后续交件仍按原派发。封面采用可指向已获权的 Windows 索引写者。录音与返工只接 Win 角色录制包，联验父领用及有效 GPU 窗口。交互式语速桥不转递票据。三者均不自动分配岗位、补业务权限或绕过受限模型。独立制图与外发仍未接入。
