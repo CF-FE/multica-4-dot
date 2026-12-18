@@ -154,6 +154,94 @@ class Business(unittest.TestCase):
                 record_reply(cp,"continuation",link,classify,read=True)
             self.assertEqual(len(cp.entries("reply-continuation")), 1)
 
+    def test_auto_choice(self):
+        self.auto_followup("choice")
+
+    def test_auto_feedback(self):
+        self.auto_followup("feedback")
+
+    def test_auto_revoked(self):
+        self.auto_followup("choice", "revoked")
+
+    def test_auto_changed_condition(self):
+        self.auto_followup("feedback", "change")
+
+    def auto_followup(self, kind, failure=None):
+        from decision_loop.checkpoint import Checkpoint
+        from decision_loop.reply import record_reply, plan_question, continue_verified
+        from decision_loop.receipt import ReceiptContext, NativeReceiptError
+        from unittest.mock import Mock
+        cp = Checkpoint(Path(self.enterContext(TemporaryDirectory()))/"ledger.db",
+                        workspace_id=self.ws, project_id=self.proj, issue_id=self.card,
+                        checkpoint_id="native",caller_scope="multica-agent-"+self.agent)
+        classify=cli.reply_client.classify
+        def pair(question,answer,parent=None):
+            q,a=uid(),uid()
+            sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,source_task_id,parent_id,created_at)
+              VALUES ('{q}','{self.ws}','{self.card}','agent','{self.agent}',$q${question}$q$,'{self.task}',
+                      nullif('{parent or ""}','')::uuid,clock_timestamp());
+              INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,parent_id,created_at)
+              VALUES ('{a}','{self.ws}','{self.card}','member','{self.owner}','{answer}','{q}',clock_timestamp());""")
+            return dict(question_id=q,answer_id=a,question_revision=1,answer_revision=1,
+                        question_sha=fixture.digest(question),answer_sha=fixture.digest(answer))
+        grant=self.call(self.request)
+        review=self.review(grant["review_digest"])
+        version=self.payload["candidate"]
+        prior=(pair(f"候选 {version} 的验收反馈如何？","完整，清晰") if kind=="feedback" else
+               pair("选哪一个？\nCANDIDATES/1 "+json.dumps([dict(id=version,label="B"),dict(id="other",label="A")]),"采用 B"))
+        event=record_reply(cp,kind,prior,classify)
+        plan=dict(action="qualification.register",candidate=version,purpose="isolated",intent=uid(),
+                  scope=self.key,prior=event["operation_id"],review=review["id"],review_sha=review["sha"])
+        question=plan_question(event,plan)
+        reply=pair(question,"可以，先核对再处理",prior["answer_id"])
+        link=dict(prior_kind=kind,prior=prior,reply=reply)
+        ctx=ReceiptContext(self.ws,self.card,self.agent,self.task,reply["answer_id"])
+        api=Mock()
+        api.bind.return_value=ctx
+        api.comments.side_effect=lambda _:json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE issue_id='{self.card}'"))
+        api.runs.return_value=[dict(id=self.task,agent_id=self.agent,trigger_comment_id=ctx.parent_id)]
+        def post(_,key,body):
+            sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,source_task_id,parent_id)
+              VALUES ('{uid()}','{self.ws}','{self.card}','agent','{self.agent}',$q${body}$q$,'{self.task}','{ctx.parent_id}')""")
+            raise NativeReceiptError("lost note response")
+        api.add_comment.side_effect=post
+        runtime=SimpleNamespace(context=ctx,native=api,checkpoint=cp)
+        from functools import partial
+        def resume():
+            return continue_verified(runtime,link,partial(classify,include_plan=True),cli)
+        if failure=="revoked":
+            sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,parent_id,content)
+                VALUES ('{uid()}','{self.ws}','{self.card}','member','{self.owner}','{self.aid}','取消之前的授权')""")
+            self.assertEqual(resume()["outcome"],"held")
+            self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE scope='{self.key}'"),"0")
+            api.add_comment.assert_not_called()
+            return
+        original=cli.client.request.side_effect
+        def lost(token,req):
+            response=original(token,req)
+            if failure=="change" and req["mode"]=="prepare":
+                sql(f"UPDATE comment SET content='不清晰',revision=2,updated_at=clock_timestamp() WHERE id='{prior['answer_id']}'")
+            if req["mode"]=="consume":
+                raise TimeoutError()
+            return response
+        cli.client.request.side_effect=lost
+        if failure=="change":
+            with self.assertRaises(ValueError):
+                resume()
+            self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE scope='{self.key}'"),"0")
+            api.add_comment.assert_not_called()
+            return
+        result=resume()
+        self.assertEqual(result["outcome"],"registered",result)
+        self.assertEqual(result["handoff"]["status"],"posted")
+        self.assertEqual(resume(),result)
+        self.assertEqual(api.add_comment.call_count,1)
+        self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE scope='{self.key}'"),"1")
+        sql(f"UPDATE comment SET content='暂缓',revision=2,updated_at=clock_timestamp() WHERE id='{reply['answer_id']}'")
+        with self.assertRaises(ValueError):
+            resume()
+        self.assertEqual(api.add_comment.call_count,1)
+
     def test_cover_continuation(self):
         sys.path.insert(0, str(ROOT.parent / "deployment/fanren-cover"))
         self.addCleanup(sys.path.pop, 0)

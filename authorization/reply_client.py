@@ -1,5 +1,6 @@
 """Interpret one verified native reply. No raw text, approval or ticket on the output."""
 from hashlib import sha256
+import json
 import os
 from uuid import UUID
 
@@ -11,7 +12,7 @@ else:
 KINDS = ("approval","choice","adoption","feedback","stop","continuation")
 
 
-def classify(kind, answer_id, *, parent=None):
+def classify(kind, answer_id, *, parent=None, include_plan=False):
     unknown = dict(intent="unknown",source="unavailable",option=None,execution_authorized=False)
     try:
         if kind not in KINDS or str(UUID(answer_id))!=answer_id:
@@ -45,10 +46,12 @@ def classify(kind, answer_id, *, parent=None):
                 return unknown
             source="advisory"
         if source=="native":
+            if include_plan and kind=="continuation" and "\nCONTINUE/1 " in pair["question"]:
+                ref["next_step"]=json.loads(pair["question"].split("\nCONTINUE/1 ",1)[1])
             for key in ("question_parent_id","condition","polarity","aspects"):
                 if key in pair:
                     ref[key]=pair[key]
         return dict(**ref,intent=label,source=source,option=pair.get("option") if source=="native" and label=="select" else None,
                     execution_authorized=False)
-    except (ImportError,OSError,ValueError,TypeError,AttributeError,KeyError):
+    except (ImportError,OSError,ValueError,TypeError,AttributeError,KeyError,RecursionError):
         return unknown

@@ -2,12 +2,12 @@
 name: authorization-guard
 description: 核对自部署 Multica 的受管动作、授权复用、撤销与执行回执。适用于授权查询、P023 资格登记、异常对账与升级验收。
 metadata:
-  version: "1.0.18"
+  version: "1.0.19"
 ---
 
 # Authorization Guard
 
-按原问题、答复 ID 和连续修订核范围。选项与反馈不授权。撤销沿原批准或问题直接回复，用 stop-receipt 答复UUID 查原号及在途。无回执不推定可执行。同轮复用已核读数，写前重验权限与版本，结果未知先查原号。
+选择或反馈不授执行权。原题含 CONTINUE/1 时，当前主责用 decision_loop.reply continuation 核前置并续办既有资格登记。只查账用 --read。撤销先停，stop-receipt 按答复 UUID 核在途。
 
 工作区原生 owner/admin 按实际身份和当前权限判断。同一主体同权同范围下，API Token、浏览器、桌面、CLI、MCP 等效，来源仅审计，缺失记 UNKNOWN。见证、委托审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议与历史决定不授执行权。
 

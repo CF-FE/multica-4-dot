@@ -64,3 +64,45 @@ class Reply(unittest.TestCase):
                        dict(intent="yes"), dict(intent="unknown"), dict(option=None)):
             self.assertEqual(self.record(**change)["status"], "needs_review")
         self.assertFalse(self.cp.entries("reply-choice"))
+
+    def test_plan_limits(self):
+        from decision_loop.reply import plan_question
+        version = "a"*64
+        original = self.record(option=version)
+        plan = dict(action="qualification.register", scope="native_"+"f"*32, candidate=version,
+                    purpose="review", intent=str(uuid4()), review=str(uuid4()), review_sha="c"*64,
+                    prior=original["operation_id"])
+        self.assertIn("CONTINUE/1", plan_question(original,plan))
+        for change in (dict(candidate="b"*64),dict(prior=str(uuid4())),dict(action="media.publish"),
+                       dict(job_id="T5"),dict(scope="legacy"),dict(command="register")):
+            with self.assertRaises(ValueError):
+                plan_question(original, plan | change)
+        for verdict in ("mixed","negative","conditional"):
+            with self.assertRaises(ValueError):
+                plan_question(dict(original,intent="feedback",polarity=verdict),plan)
+
+    def test_cross_run_return_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from types import SimpleNamespace
+        from decision_loop.runtime import native_note
+        from decision_loop.receipt import ReceiptContext
+        from unittest.mock import Mock
+        api=Mock()
+        rows=[]
+        api.comments.side_effect=lambda _:list(rows)
+        def post(ctx,key,body):
+            rows.append(dict(content=body,id=str(uuid4()),type="comment",author_type="agent",
+                             author_id=self.agent,issue_id="i",parent_id=None,source_task_id=ctx.run_id,
+                             created_at="2026-12-18T10:00:00Z"))
+        api.add_comment.side_effect=post
+        api.runs.side_effect=lambda _:[dict(id=r["source_task_id"],agent_id=self.agent,
+                                            trigger_comment_id=None) for r in rows]
+        execution=str(uuid4())
+        def recover(_):
+            ctx=ReceiptContext("ws","i",self.agent,str(uuid4()),None)
+            runtime=SimpleNamespace(native=api,context=ctx,checkpoint=self.cp)
+            return native_note(runtime,"qualification-return",execution,dict(execution=execution))
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(recover,range(8)))
+        self.assertEqual(api.add_comment.call_count,1)
+        self.assertEqual(recover(None)["comment_id"],rows[0]["id"])

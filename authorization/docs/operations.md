@@ -134,7 +134,7 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 | adoption | sample.adopt 跨宿主挑战或 cover.adopt 受管执行号 | 候选必须与问题、对象和版本对应。真实宿主覆盖查入口矩阵 |
 | feedback | decision_loop.reply feedback 记录原件并可复核 | 「完整，清晰」只记反馈，不宣告整集通过 |
 | stop | 原生评论变更触发留痕，Guard 在签票与消费时阻止暂停、撤销和冲突 | 「可以，但先不要执行」暂停。同号核在途，不自动重批 |
-| continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 既有封面核账及 decision_loop.reply continuation，仅核原回执，不新增领用或重派 |
+| continuation | cover-cycle inspect SOURCE --continuation ANSWER_UUID | 封面仅核原账。decision_loop.reply continuation 按下文处理明确约定的后续动作 |
 
 选择与反馈使用 `python -m decision_loop.reply choice --issue 原卡 --checkpoint 稳定检查点`，反馈改用 feedback。Mac 已部署入口为 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py`，参数相同。标准输入为 question_id、answer_id、question_revision、answer_revision、question_sha、answer_sha 六字段 JSON。摘要按原始 UTF-8 计算。--read 重新核对原件与检查点。使用现有岗位配置及私有检查点，旧决策恢复命令保持原用途。
 
@@ -145,6 +145,18 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 - 原题明确展示 B、A 时，第二种是 A。多候选可在问题末尾单独一行冻结展示顺序，例如 `CANDIDATES/1 [{"id":"warm-v2","label":"B","name":"温暖"},{"id":"dry-v1","label":"A","name":"干净"}]`。经办人生成，答复者无需书写结构。标签、名称或序号命中多个候选、重复 ID、越界均不能自动落账。选择不签发许可。
 - “完整，但不清晰”记录 mixed 和两项原意。条件另标 conditional，细节依原文摘要核证。复杂表达仅给建议。原文改动后按连续修订重新核对，旧版留证。新候选问题必须先于其答复。仅认已留痕的连续同源编辑，历史断档拒绝推断，绑定后的变更不得自动续权。
 - 新原生自动绑定的批准人可在原问题或原批准下直接回复暂停或撤销。主责在当前原生 Run 用 `python3 -IB native_qualification.py stop-receipt 原回复UUID` 读状态、原 scope、首次同类事件号及已提交数。写入点是原评论事务。回执仅供对账，无回执、错绑或其他停止信号须核原件与在途，不批量撤销、不重试消费。静态历史授权仍按原有安全停用规则。
-- “可以，先核对再处理”只进入既有回执核对。检查点入口 continuation 输入 `{"prior_kind":"feedback","prior":{...},"reply":{...}}`，两个对象各含上述六字段，prior_kind 也可为 choice。新问题直接回复原答复。验证既有回执和当前修订后保存 receipt_checked，重跑同号，条件不明留待核实。任何后续业务写入仍独立验权。
+- “可以，先核对再处理”先核既有回执。检查点入口 continuation 输入 `{"prior_kind":"feedback","prior":{...},"reply":{...}}`，两个对象各含上述六字段，prior_kind 也可为 choice。新问题直接回复原答复。验证既有回执和当前修订后保存 receipt_checked，重跑同号，条件不明留待核实。任何后续业务写入仍独立验权。
 
 升级以 upgrade_sources.py 同事务装载修订记录、现有 capture 更新及精确撤销函数。仅记录变更摘要、版本、时间与连续性，保留原件在 Multica。回退先停写、核未结、保持撤销和日志连续，不还原旧额度或删除修订表。
+
+### 条件满足后续办
+
+复用原生 Run 和原检查点。只有当前主责持有独立有效的原生 qualification.register 授权、独审回件和明确下一步时，才会自动办理一次资格登记。只问查账的原问题、历史 P023、Mailbox 任务和任意外部命令均不适用。G8 不代办，T5 仍由 Worker 独写。已有明确许可和原件时不重复提问。没有可机器核验的动作约定时，沿已有授权由原执行人办理，禁止拼接原话补造接续指令。
+
+1. 在需约定后续动作时，由主责在对应选择或反馈回件下生成问题。运行 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py continuation --issue 原卡 --checkpoint 原检查点 --plan`，仅输出问题。输入 JSON 含 prior_kind、prior 及 plan。prior 为上节六字段，plan 必须且只能含以下字段。公子按原问题简答即可。
+   - action 固定为 qualification.register。scope、candidate、purpose 取自原生授权。candidate 为同版 SHA-256。
+   - intent 是该动作原业务 UUID，跨班和重试不换。review、review_sha 为具名独审评论 UUID 和正文原始摘要。prior 是已核选择或反馈的 operation_id。
+   - choice 的稳定候选 ID 须等于 candidate。feedback 原题为“候选 <candidate> 的验收反馈如何？”，必须全部正向。混合、负面、条件未落实或错版不接续。
+2. 主责收到原生答复后用同一命令去掉 --plan，输入 prior_kind、prior、reply。CLI 从原帖取 CONTINUE/1，核模板、前置及修订。普通查询至 receipt_checked 截止。仅复核已落账检查点加 --read，不触发登记。变更后的动作问题停下核对，不能靠改帖替换原动作。
+3. 受管入口先读原号，准备与消费前核原卡主责、Run、前置和条件，消费按 Guard 票据及最新留痕重验。只有 registered 才向原卡发送 qualification-return 回执，核 handoff.status=posted 和 comment_id。pending 或结果未知先对账，原号重入只补缺失环节，不换号重派。回帖不能代替负责人验收。
+4. 客户端故障暂停自动续办。恢复匹配版 reply.py、reply_client.py、native_qualification.py，先查原登记回执与原卡。禁止重置 Guard 或检查点。此路径由原生主责任务调用，不新增监听进程。

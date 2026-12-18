@@ -16,7 +16,7 @@ import reply_client
 ACTION = "qualification.register"
 
 
-def run(argv):
+def run(argv, *, recheck=None):
     if argv[:1]==["stop-receipt"]:
         parser=argparse.ArgumentParser(description="Read a native pause or withdrawal receipt")
         parser.add_argument("answer_id",type=UUID)
@@ -107,6 +107,10 @@ def run(argv):
     proof = dict(review=dict(id=comment, revision=1, sha=sha))
     body = dict(req, references=proof, version=None, ticket=None)
     for mode, expected in (("prepare","prepared"), ("consume","registered")):
+        # A prepared ticket binds the issue journal. Revalidate the linked evidence
+        # before consumption; subsequent edits invalidate the server-side stamp.
+        if recheck is not None:
+            recheck(scope, execution)
         answer = client.request(token, dict(body, mode=mode))
         if answer.get("result") != expected:
             return dict(status="blocked", execution=execution, reasons=answer.get("reasons", []))
