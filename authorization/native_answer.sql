@@ -14,6 +14,8 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
    WHEN answer ~ '^((可以|同意|批准)[,，。.]?(但|但是)?)?((只限|仅限|限|最多|只允许|只批准)([一二两三四五六七八九十]+|[0-9]+)(次|轮)|仅限本次|前提是免费)[。.!！]*$' THEN 'limited'
    WHEN answer ~ '^(可以|同意|批准|好的?)[，,。.]?(但|但是|不过)?(只|仅|限于|前提是|条件是|除非|不得|不能|必须|最多|不超过).+[。.!！]*$'
         AND answer !~ '([?？]|暂停|撤回|取消|撤销|不同意|不要执行|不执行|暂缓)' THEN 'limited'
+   -- A single paired delimiter around a complete short answer. No embedded quotation or suffix.
+   WHEN answer ~ '^「(可以|同意|批准)」[。.!！]*$' THEN 'yes'
    WHEN answer ~ '^(可以|同意|批准|我同意|我批准|好的|好|同意执行|批准执行)([,，。.]?(就)?(按(你|您)的建议(执行|办|推进)|按这个(办|执行)|这么办|这样办))?[。.!！]*$'
      THEN 'yes'
    WHEN action_name IN ('sample.adopt','cover.adopt') AND option_label='B'

@@ -157,6 +157,17 @@ class Stop(unittest.TestCase):
         self.clarification(cid,text)
         self.assertEqual(self.bind()['status'],'blocked')
 
+    def test_status_quoted_reply(self):
+        for reply in ("他说「同意」","「同意」但暂缓","「同意」？","「不同意」","「同意」「撤销」","「同意","「同意」仅一次"):
+            self.assertNotEqual(sql(f"select release_guard.native_answer('{reply}','recording.claim',NULL)"),'yes')
+        sql(f"update comment set content='「同意」' where id='{self.aid}'")
+        first=self.bind()
+        self.assertEqual(first['status'],'bound')
+        self.assertEqual(self.bind()['status'],'unchanged')
+        self.assertEqual(sql(f"select content from comment where id='{self.aid}'"),'「同意」')
+        self.answer('撤销',self.aid)
+        self.assertEqual(self.bind()['status'],'blocked')
+
     def test_status_source(self):
         self.bind()
         text='Guard 撤销状态未知。'
