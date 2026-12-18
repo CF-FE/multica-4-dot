@@ -137,6 +137,60 @@ EXCEPTION WHEN OTHERS THEN
  THEN RAISE; END IF;
  RETURN NULL;
 END $$;
+-- Keep every raw signal. Only the original independent reviewer can clarify
+-- a descriptive coverage disclaimer, never an instruction, edit or owner stop.
+CREATE OR REPLACE FUNCTION release_guard.signal_pending(j release_guard.journal)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT NOT EXISTS (
+   SELECT FROM release_guard.origin o
+   JOIN public.comment event_note ON event_note.id=j.comment_id AND event_note.issue_id=o.issue_id
+   JOIN public.comment c ON c.issue_id=o.issue_id AND c.id=CASE WHEN event_note.author_type='agent'
+       THEN event_note.id ELSE substring(event_note.content FROM
+          'AUTHZ-STATUS-ONLY/1 ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) ')::uuid END
+   JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.comment_id=c.id AND orig.event='INSERT'
+       AND orig.after_image->>'signals' IS NOT NULL
+   JOIN public.agent_task_queue src ON src.id=c.source_task_id
+   JOIN public.agent a ON a.id=c.author_id AND a.workspace_id=c.workspace_id
+   JOIN public.comment n ON n.issue_id=c.issue_id AND n.workspace_id=c.workspace_id
+        AND n.author_type='agent' AND n.author_id=c.author_id
+   JOIN public.agent_task_queue att ON att.id=n.source_task_id
+   WHERE o.scope=j.scope AND o.config->>'auto_bound'='true' AND j.event='INSERT'
+     AND j.after_image->'signals'='["all"]'::jsonb AND NOT (j.after_image ? 'stop_kind')
+     AND c.workspace_id::text=o.config->>'workspace' AND a.archived_at IS NULL
+     AND c.author_type='agent' AND c.author_id::text=o.config->>'reviewer'
+     AND c.author_id::text<>o.config->>'agent' AND c.author_id::text<>o.config->>'approver'
+     AND c.type='comment' AND c.revision=1 AND c.deleted_at IS NULL
+     AND c.source_task_id::text=orig.after_image->>'source' AND c.author_id::text=orig.after_image->>'author'
+     AND event_note.workspace_id=c.workspace_id AND event_note.type='comment'
+     AND event_note.revision=1 AND event_note.deleted_at IS NULL
+     AND encode(sha256(convert_to(event_note.content,'UTF8')),'hex')=j.after_image->>'sha'
+     -- A quotation must point back to the same clarified source and contain no separate instruction.
+     AND (event_note.id=c.id OR (
+       event_note.author_type='member' AND event_note.author_id::text=o.config->>'approver'
+       AND event_note.created_at>c.created_at AND event_note.created_at<n.created_at
+       AND event_note.parent_id IS DISTINCT FROM (o.config->>'question')::uuid
+       AND event_note.parent_id IS DISTINCT FROM (o.config->>'authorization_source')::uuid
+       AND strpos(event_note.content,'AUTHZ-STATUS-ONLY/1 '||c.id||' '||(orig.after_image->>'sha'))>0
+       AND strpos(c.content,substring(event_note.content FROM '「(Guard[[:space:]]+撤销[^「」。；，,！]{1,24})」'))>0
+       AND regexp_replace(event_note.content,'「Guard[[:space:]]+撤销(状态|历史|记录)(不在(本|该)(次)?(核查|结论|查询|验证)?(范围)?内|未核实|未验证|未知)」','')
+         !~* '撤销|AUTHZ-(STOP|PAUSE|REVOKE)|拒绝|不同意|暂停|终止|撤回|收回|暂缓|取消|作废|不要执行|先别执行'
+       AND regexp_replace(event_note.content,'(当作|视为|标记为|识别为|判为|真实|明确)停止(信号|意图)','','g') !~ '停止'
+     ))
+     AND encode(sha256(convert_to(c.content,'UTF8')),'hex')=orig.after_image->>'sha'
+     AND src.issue_id=c.issue_id AND src.agent_id=c.author_id AND src.status='completed'
+     AND c.created_at BETWEEN src.started_at AND src.completed_at
+     AND n.type='comment' AND n.revision=1 AND n.deleted_at IS NULL
+     AND n.content=concat('/note',chr(10),chr(10),'AUTHZ-STATUS-ONLY/1 ',c.id,' ',orig.after_image->>'sha')
+     AND att.agent_id=c.author_id AND att.issue_id=c.issue_id AND att.status='completed'
+     AND att.started_at>src.completed_at AND n.created_at BETWEEN att.started_at AND att.completed_at
+     AND c.content !~* 'AUTHZ-|拒绝|不同意|暂停|停止|终止|撤回|收回|暂缓|取消|作废|不要执行|先别执行'
+     AND c.content ~ 'Guard[[:space:]]+撤销(状态|历史|记录)'
+     AND regexp_replace(regexp_replace(c.content,
+        '(^|[。；，,！[:space:]]|及)Guard[[:space:]]+撤销(状态|历史|记录)(不在(本|该)(次)?(核查|结论|查询|验证)?(范围)?内|未核实|未验证|未知)([。；，,！[:space:]]|$)', '', 'g'),
+        '未见(针对)?(本次|该)(请求|授权)的撤销[。；，,！[:space:]]', '', 'g') !~ '撤销'
+ )
+$$;
+REVOKE ALL ON FUNCTION release_guard.signal_pending(release_guard.journal) FROM PUBLIC;
 CREATE FUNCTION release_guard.trigger_identity() RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
  SELECT string_agg(format('%s:%s:%s',tgname,oid,xmin),',' ORDER BY tgname)
  FROM pg_trigger WHERE tgrelid='public.comment'::regclass AND tgname IN
@@ -209,7 +263,7 @@ BEGIN
                encode(sha256(convert_to(content,'UTF8')),'hex')) ORDER BY id)
       FROM public.comment WHERE issue_id=target AND workspace_id=ws AND id IN (SELECT jsonb_object_keys(cfg->'anchors')::uuid)),'[]'::jsonb),
    'signals',coalesce((SELECT jsonb_agg(jsonb_build_array(seq,comment_id,after_image->'signals') ORDER BY seq)
-                  FROM release_guard.journal WHERE scope=binding AND after_image->>'signals' IS NOT NULL),'[]'::jsonb),
+                  FROM release_guard.journal j WHERE j.scope=binding AND j.after_image->>'signals' IS NOT NULL AND release_guard.signal_pending(j)),'[]'::jsonb),
    'quality_sources',CASE WHEN cardinality(ids)>0 AND cfg ? 'quality_sources' THEN
      (SELECT coalesce(jsonb_agg(to_jsonb(src) ORDER BY src.id),'[]'::jsonb) FROM (
         SELECT c.id,c.issue_id,c.author_id,c.author_type,c.source_task_id,c.revision,c.created_at,

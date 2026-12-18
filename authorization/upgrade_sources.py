@@ -22,6 +22,18 @@ def sql():
         last = text.index("END $$;", first) + len("END $$;")
         yield text[first:last].replace("CREATE FUNCTION","CREATE OR REPLACE FUNCTION",1)
     yield (root / "reply_stop.sql").read_text().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
+    # Only refresh installed functions. Never replay the read API ACL seed.
+    for filename, name, signature in (("read_api.sql","read_flags","text,uuid"),
+                                       ("reference.sql","reference","text,uuid")):
+        data = (root / filename).read_text()
+        begin = data.index(f"CREATE OR REPLACE FUNCTION release_guard.{name}(")
+        body = data[begin:data.index("$$;",begin)+3]
+        yield f"""DO $refresh$
+        BEGIN
+          IF to_regprocedure('release_guard.{name}({signature})') IS NOT NULL THEN
+            EXECUTE $body${body}$body$;
+          END IF;
+        END $refresh$;"""
     yield "COMMIT;"
 
 

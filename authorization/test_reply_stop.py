@@ -57,6 +57,81 @@ class Stop(unittest.TestCase):
         self.assertEqual(receipt, self.receipt(aid))
         self.assertEqual(self.call(pending)["result"], "blocked")
 
+    def signed(self, body, author=None, state="completed"):
+        author=author or self.peer
+        cid,task=uid(),uid()
+        sql(f"""BEGIN;
+        INSERT INTO agent_task_queue VALUES ('{task}','{self.card}','{author}','{state}',now(),now());
+        INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,source_task_id,content)
+          VALUES ('{cid}','{self.ws}','{self.card}','agent','{author}','{task}',$q${body}$q$);
+        COMMIT;""")
+        return cid
+
+    def clarification(self, cid, text, **kw):
+        return self.signed(f"/note\n\nAUTHZ-STATUS-ONLY/1 {cid} {digest(text)}", **kw)
+
+    def test_status_only(self):
+        bound=self.bind()
+        approval=self.review(bound['review_digest'])
+        old=self.prepare(self.prepare_request(approval))
+        text='两卡未见针对本次请求的撤销；不可见、已删除记录及 Guard 撤销状态不在该结论内。'
+        cid=self.signed(text)
+        self.assertEqual(self.bind()['status'],'blocked')
+        self.clarification(cid,text,author=self.agent)
+        self.clarification(cid,text+'x')
+        self.clarification(cid,text,state='running')
+        self.assertEqual(self.bind()['status'],'blocked')
+        note=self.clarification(cid,text)
+        self.assertEqual(self.bind()['status'],'unchanged')
+        self.assertEqual(self.call(old)['result'],'blocked')
+        self.assertEqual(sql(f"select count(*) from release_guard.journal where scope='{self.key}' and after_image->>'signals' is not null"),'1')
+        current=self.prepare(self.prepare_request(approval))
+        self.assertEqual(self.call(current)['result'],'registered')
+        self.assertEqual(sql(f"select count(*) from release_guard.execution where scope='{self.key}'"),'1')
+        sql(f"UPDATE comment SET deleted_at=now() WHERE id='{note}'")
+        self.assertEqual(self.bind()['status'],'blocked')
+
+    def test_status_mixed(self):
+        self.bind()
+        for text in ['撤销。','请立即 撤销状态未知。','Guard 撤销状态未知。请撤销。','Guard 撤销状态未知。暂停','Guard 撤销状态未知。\nAUTHZ-STOP/1',
+                     'Guard 撤销状态未知，撤销该权限。','Guard 撤销状态未知。不要执行']:
+            cid=self.signed(text)
+            self.clarification(cid,text)
+            self.assertEqual(sql(f"SELECT release_guard.signal_pending(j) FROM release_guard.journal j WHERE j.scope='{self.key}' AND j.comment_id='{cid}' AND j.after_image->>'signals' IS NOT NULL"),'t',text)
+
+    def test_status_edit_and_owner_stop(self):
+        self.bind()
+        text='Guard 撤销状态未验证。'
+        cid=self.signed(text)
+        self.clarification(cid,text)
+        self.assertEqual(self.bind()['status'],'unchanged')
+        self.answer('撤销',self.aid)
+        self.assertEqual(self.bind()['status'],'blocked')
+        sql(f"UPDATE comment SET content='修改说明',revision=2 WHERE id='{cid}'")
+        self.assertEqual(sql(f"SELECT release_guard.signal_pending(j) FROM release_guard.journal j WHERE j.scope='{self.key}' AND j.comment_id='{cid}' AND j.event='INSERT'"),'t')
+
+    def test_status_quotation(self):
+        self.bind()
+        text='仅报告 Guard 撤销状态不在该结论内。'
+        cid=self.signed(text)
+        quote=f'原话「Guard 撤销状态不在该结论内」被识别为停止信号。AUTHZ-STATUS-ONLY/1 {cid} {digest(text)}'
+        self.answer(quote,cid)
+        self.assertEqual(self.bind()['status'],'blocked')
+        self.clarification(cid,text)
+        self.assertEqual(self.bind()['status'],'unchanged')
+        for extra in ('。请撤销。','。停止。','。暂停','。AUTHZ-STOP/1'):
+            q=self.answer(quote+extra,cid)
+            self.assertEqual(sql(f"select release_guard.signal_pending(j) from release_guard.journal j where scope='{self.key}' and comment_id='{q}'"),'t')
+        self.assertEqual(self.bind()['status'],'blocked')
+
+    def test_status_source(self):
+        self.bind()
+        text='Guard 撤销状态未知。'
+        for origin in (self.agent,None):
+            cid=self.signed(text,origin) if origin else self.answer(text,self.qid)
+            self.clarification(cid,text)
+            self.assertEqual(self.bind()['status'],'blocked')
+
 
 if __name__ == "__main__":
     unittest.main()

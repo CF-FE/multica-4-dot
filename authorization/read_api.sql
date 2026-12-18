@@ -28,7 +28,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
    'attestation_present', EXISTS(SELECT FROM release_guard.attestation t
       WHERE (t.scope,t.epoch,t.challenge,t.changes)=(o.scope,o.epoch,o.challenge,o.changes)),
    'signal_present', EXISTS(SELECT FROM release_guard.journal j
-      WHERE j.scope=o.scope AND j.after_image->>'signals' IS NOT NULL))
+      WHERE j.scope=o.scope AND j.after_image->>'signals' IS NOT NULL AND release_guard.signal_pending(j)))
  FROM release_guard.origin o
  JOIN public.issue i ON i.id=o.issue_id AND i.workspace_id=(o.config->>'workspace')::uuid
       AND i.project_id=(o.config->>'project')::uuid

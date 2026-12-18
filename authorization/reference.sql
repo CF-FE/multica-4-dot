@@ -15,7 +15,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog SE
        OR EXISTS(SELECT FROM release_guard.fault f WHERE f.issue_id=i.id) THEN 'unknown'
      WHEN p.lead_type IS DISTINCT FROM 'agent' OR p.lead_id IS DISTINCT FROM (o.config->>'agent')::uuid
        OR i.assignee_type IS DISTINCT FROM 'agent' OR i.assignee_id IS DISTINCT FROM (o.config->>'agent')::uuid
-       OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=o.scope AND j.after_image->>'signals' IS NOT NULL)
+       OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=o.scope AND j.after_image->>'signals' IS NOT NULL AND release_guard.signal_pending(j))
        OR EXISTS(SELECT FROM jsonb_each(o.config->'anchors') a
           WHERE NOT EXISTS (SELECT FROM public.comment n WHERE n.id=a.key::uuid AND n.issue_id=i.id
            AND n.workspace_id=i.workspace_id AND n.author_type=a.value->>0 AND n.author_id=(a.value->>1)::uuid

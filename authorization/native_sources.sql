@@ -208,7 +208,7 @@ BEGIN
      AND trigger_identity=release_guard.trigger_identity() AND boot=pg_postmaster_start_time())
    OR EXISTS(SELECT FROM release_guard.fault WHERE issue_id=iid)
    OR coalesce((cfg->>'question_revision')::bigint,1)<>q.revision OR release_guard.proof(k)->>'valid' IS DISTINCT FROM 'true'
-   OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=k AND j.after_image->>'signals' IS NOT NULL)
+   OR EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=k AND j.after_image->>'signals' IS NOT NULL AND release_guard.signal_pending(j))
  THEN RETURN jsonb_build_object('status','blocked','reason','revoked_or_disputed'); END IF;
  RETURN jsonb_build_object('status',mode,'scope',k,'source_id',aid,'review_digest',cfg->>'review_digest',
         'channel',cfg->>'channel','execution_authorized',false);
@@ -334,7 +334,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
          AND release_guard.native_authority(c) AND release_guard.proof(o.scope)->>'valid'='true'
          AND (c->>'valid_from')::timestamptz<=clock_timestamp()
          AND ((c->>'valid_until') IS NULL OR (c->>'valid_until')::timestamptz>clock_timestamp())
-         AND NOT EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=binding AND j.after_image->>'signals' IS NOT NULL)
+         AND NOT EXISTS(SELECT FROM release_guard.journal j WHERE j.scope=binding AND j.after_image->>'signals' IS NOT NULL AND release_guard.signal_pending(j))
          AND NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=o.issue_id)
          AND (SELECT count(*) FROM release_guard.ticket WHERE scope=o.scope AND used_at IS NOT NULL)<(c->>'max_uses')::int
          AND review.id IS NOT NULL THEN 'eligible' ELSE 'blocked' END)
