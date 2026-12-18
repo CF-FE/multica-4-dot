@@ -30,9 +30,9 @@
     "gap": "无本动作绑定，手工路径未核。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T23:59:04+08:00",
-    "version": "ac998798",
-    "evidence": "Mac 共享包已切换并读回，两个待回程队列为空。新原生来源只做隔离验证。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "ad10744f",
+    "evidence": "Mac 主责活动包读回；无真实业务写入。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -47,9 +47,9 @@
     "gap": "整集只读校验已迁移，正式采用仍缺可执行许可。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T07:51:50+08:00",
-    "version": "10c027b3",
-    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "4ab61169",
+    "evidence": "受管包切换，双卡只读通过。两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -64,9 +64,9 @@
     "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T08:17:45+08:00",
-    "version": "10c027b3",
-    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "4ab61169",
+    "evidence": "受管包切换，双卡只读通过。CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -81,9 +81,9 @@
     "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T08:17:45+08:00",
-    "version": "10c027b3",
-    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "4ab61169",
+    "evidence": "受管包切换，双卡只读通过。CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -98,9 +98,9 @@
     "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T08:17:45+08:00",
-    "version": "10c027b3",
-    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "4ab61169",
+    "evidence": "受管包切换，双卡只读通过。CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -115,9 +115,9 @@
     "gap": "仅真实排版可按原许可办理。受管路径拒绝生图派发和领用，不能拦截外部制图。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-17T23:59:04+08:00",
-    "version": "ac998798",
-    "evidence": "Mac 共享包已切换并读回，两个待回程队列为空。新原生来源只做隔离验证。"
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "version": "ad10744f",
+    "evidence": "Mac 主责活动包读回；无真实业务写入。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -237,11 +237,11 @@
     "host": "win-work",
     "entry": "cover-guard / cover_index.py",
     "state": "partial",
-    "gap": "负责人在 Mac。Win 同卡受派岗位、自然采用回执及人工替换仍待核。",
+    "gap": "缺 Windows 本机项目负责人 Run，未验证真实采用。",
     "policy_version": "d8efb74",
-    "version": "b5d4144",
-    "verified_at": "2026-12-18T00:31:35+08:00",
-    "evidence": "Win 隔离 5 项通过，已核历史 r16 PNG 与索引。没有改写生产索引。"
+    "version": "cc2f34e",
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "evidence": "固定续办入口部署读回；隔离 HTTPS 到写者、负责人核收及回程通过，原生评论接口使用替身。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -256,9 +256,9 @@
     "state": "partial",
     "gap": "手工发帖和同时替换受信配置仍可绕过，需核新版本实际制作读取。",
     "policy_version": "d8efb74",
-    "version": "b5d4144",
-    "verified_at": "2026-12-18T00:31:35+08:00",
-    "evidence": "受管发帖隔离核验，四集九份输入与固定摘要一致。"
+    "version": "cc2f34e",
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "evidence": "固定续办入口部署读回；隔离 HTTPS 到写者、负责人核收及回程通过，原生评论接口使用替身。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -273,8 +273,8 @@
     "state": "partial",
     "gap": "仅新版工作流受管，旧副本与直接改库未封闭。真实在途迁移及采用待验。",
     "policy_version": "d8efb74",
-    "version": "1ff9fcb",
-    "verified_at": "2026-12-18T00:31:35+08:00",
-    "evidence": "隔离联测核负责人原件、同版成品、Guard 和检查点提交，重复读取沿同号。未使用生产授权。"
+    "version": "cc2f34e",
+    "verified_at": "2026-12-18T10:24:20+08:00",
+    "evidence": "固定续办入口部署读回；隔离 HTTPS 到写者、负责人核收及回程通过，原生评论接口使用替身。"
   }
 ]
