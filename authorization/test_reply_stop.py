@@ -142,6 +142,21 @@ class Stop(unittest.TestCase):
         summary('请立即撤销。')
         self.assertEqual(self.bind()['status'],'blocked')
 
+    def test_status_baseline(self):
+        text='核查范围不含以下内容。Guard 撤销状态未验证。'
+        cid=self.signed(text)
+        self.clarification(cid,text)
+        self.assertEqual(self.bind()['status'],'bound')
+        self.assertEqual(self.bind()['status'],'unchanged')
+        self.answer('撤销',self.aid)
+        self.assertEqual(self.bind()['status'],'blocked')
+
+    def test_status_baseline_mixed(self):
+        text='Guard 撤销状态未验证。请撤销。'
+        cid=self.signed(text)
+        self.clarification(cid,text)
+        self.assertEqual(self.bind()['status'],'blocked')
+
     def test_status_source(self):
         self.bind()
         text='Guard 撤销状态未知。'

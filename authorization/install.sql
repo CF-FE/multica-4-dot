@@ -144,7 +144,7 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
  SELECT NOT EXISTS (
    SELECT FROM release_guard.origin o
    JOIN public.comment event_note ON event_note.id=j.comment_id AND event_note.issue_id=o.issue_id
-   JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.event='INSERT'
+   JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.event IN ('INSERT','baseline')
        AND orig.after_image->>'signals' IS NOT NULL
    JOIN public.comment c ON c.issue_id=o.issue_id AND c.id=orig.comment_id
    JOIN public.agent_task_queue src ON src.id=c.source_task_id
@@ -152,7 +152,31 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
    JOIN public.comment n ON n.issue_id=c.issue_id AND n.workspace_id=c.workspace_id
         AND n.author_type='agent' AND n.author_id=c.author_id
    JOIN public.agent_task_queue att ON att.id=n.source_task_id
-   WHERE o.scope=j.scope AND o.config->>'auto_bound'='true' AND j.event='INSERT'
+   WHERE o.scope=j.scope AND o.config->>'auto_bound'='true' AND j.event IN ('INSERT','baseline')
+     AND (j.event<>'baseline' OR (
+       (j.after_image->>'author') IS NOT DISTINCT FROM event_note.author_id::text
+       AND (j.after_image->>'source') IS NOT DISTINCT FROM event_note.source_task_id::text
+       AND (j.after_image->>'kind') IS NOT DISTINCT FROM event_note.author_type::text
+       AND (j.after_image->>'parent') IS NOT DISTINCT FROM event_note.parent_id::text
+       AND (j.after_image->>'revision') IS NOT DISTINCT FROM event_note.revision::text
+       AND (j.after_image->>'workspace') IS NOT DISTINCT FROM event_note.workspace_id::text
+       AND (j.after_image->>'type') IS NOT DISTINCT FROM event_note.type::text
+       AND (j.after_image->>'id') IS NOT DISTINCT FROM event_note.id::text
+       AND (j.after_image->>'created')::timestamptz IS NOT DISTINCT FROM event_note.created_at
+       AND (j.after_image->>'updated')::timestamptz IS NOT DISTINCT FROM event_note.updated_at
+       AND (j.after_image->>'deleted')::timestamptz IS NOT DISTINCT FROM event_note.deleted_at))
+     AND (orig.event<>'baseline' OR (
+       (orig.after_image->>'author') IS NOT DISTINCT FROM c.author_id::text
+       AND (orig.after_image->>'source') IS NOT DISTINCT FROM c.source_task_id::text
+       AND (orig.after_image->>'kind') IS NOT DISTINCT FROM c.author_type::text
+       AND (orig.after_image->>'parent') IS NOT DISTINCT FROM c.parent_id::text
+       AND (orig.after_image->>'revision') IS NOT DISTINCT FROM c.revision::text
+       AND (orig.after_image->>'workspace') IS NOT DISTINCT FROM c.workspace_id::text
+       AND (orig.after_image->>'type') IS NOT DISTINCT FROM c.type::text
+       AND (orig.after_image->>'id') IS NOT DISTINCT FROM c.id::text
+       AND (orig.after_image->>'created')::timestamptz IS NOT DISTINCT FROM c.created_at
+       AND (orig.after_image->>'updated')::timestamptz IS NOT DISTINCT FROM c.updated_at
+       AND (orig.after_image->>'deleted')::timestamptz IS NOT DISTINCT FROM c.deleted_at))
      AND j.after_image->'signals'='["all"]'::jsonb AND NOT (j.after_image ? 'stop_kind')
      AND c.workspace_id::text=o.config->>'workspace' AND a.archived_at IS NULL
      AND c.author_type='agent' AND c.author_id::text=o.config->>'reviewer'
