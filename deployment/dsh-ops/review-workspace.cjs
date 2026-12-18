@@ -48,7 +48,8 @@ function selectWorkspace(env, cwd, read, dirs, overrides = {}) {
   const issue = read("issue","get",run.issue_id);
   if (issue?.id !== run.issue_id || issue.workspace_id !== ws || !uuid(issue.project_id) ||
       !["in_review","in_progress"].includes(issue.status) ||
-      issue.assignee_type !== "agent" || !uuid(issue.assignee_id) || issue.assignee_id === agent) return null;
+      issue.assignee_type !== "agent" || !uuid(issue.assignee_id) ||
+      (issue.status === "in_review" && issue.assignee_id === agent)) return null;
   const project = read("project","get",issue.project_id);
   if (project?.id !== issue.project_id || project.workspace_id !== ws || project.archived_at) return null;
   const runtime = one(read("runtime","list"),run.runtime_id);

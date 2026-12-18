@@ -136,3 +136,17 @@ test("daemon reports cwd late, authoritative project resource is still required"
   f.data["runtime list"][0].daemon_id=id(50);
   assert.equal(f.select(),null);
 });
+
+test("assigned diagnostic still requires explicit delegation and never self-review",()=>{
+  const f=fixture(), c=f.data["issue comment"][0], issue=f.data["issue get"];
+  issue.assignee_id=f.env.MULTICA_AGENT_ID;
+  issue.status="in_progress";
+  assert.equal(f.select(),null);
+  c.content=JSON.stringify({mode:"isolated_review",issue:c.issue_id,agent:issue.assignee_id,source:c.source_task_id});
+  assert.ok(f.select());
+  issue.status="in_review";
+  assert.equal(f.select(),null);
+  issue.status="in_progress";
+  c.author_id=issue.assignee_id;
+  assert.equal(f.select(),null);
+});

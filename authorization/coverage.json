@@ -61,12 +61,12 @@
     "host": "win-work",
     "entry": "role_cast.py · 领用",
     "state": "partial",
-    "gap": "仅独立身份包通过，未证明生产写者可用。禁止借用 Mac 令牌。",
+    "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T07:51:50+08:00",
+    "verified_at": "2026-12-18T08:17:45+08:00",
     "version": "10c027b3",
-    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
+    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -78,12 +78,12 @@
     "host": "win-work",
     "entry": "role_cast / audio_speed_supervisor → managed_voice",
     "state": "partial",
-    "gap": "旧直调已删除。共享模型访问与生产岗仍待核验。",
+    "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T07:51:50+08:00",
+    "verified_at": "2026-12-18T08:17:45+08:00",
     "version": "10c027b3",
-    "evidence": "11 笔桥接、18 笔历史请求核账。无原生 Run 拒绝执行。"
+    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",
@@ -95,12 +95,12 @@
     "host": "win-work",
     "entry": "role_cast.py · 返工",
     "state": "partial",
-    "gap": "旧回退已删除。其他模型与人工路径未隔离。",
+    "gap": "没有获授语音生产权限的 Windows 原生岗。高权限宿主仍可访问权重。",
     "workspace_policy": "原生身份与对象校验，L2/L3 受管，L3 独审",
     "policy_version": "292e51d",
-    "verified_at": "2026-12-18T07:51:50+08:00",
+    "verified_at": "2026-12-18T08:17:45+08:00",
     "version": "10c027b3",
-    "evidence": "两卡经 Mac 现行选择器在 Win 只读核验，摘要 c1e785b1、a9d0840f。模型和写入均未启动。"
+    "evidence": "CLOU-174 产物处理隔离 Run 01a28681-a000-711d-ad75-7cbc1bf32cec。Guard 核身份通过、领用绑定 0。两套权重拒读，角色代码只读。9 项为合成测试。"
   },
   {
     "scope": "grant_210f208765244193a32e5090b7472ef2",

@@ -11,8 +11,11 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent/"win"), str(HERE.parent/"common"), str(HERE.parents[1]),
-                str(HERE.parents[4]/"fanren-work/scripts")]
+if (HERE / "audio_speed_supervisor.py").is_file():
+    sys.path.insert(0, str(HERE))
+else:
+    sys.path[:0] = [str(HERE.parent/"win"), str(HERE.parent/"common"), str(HERE.parents[1]),
+                    str(HERE.parents[4]/"fanren-work/scripts")]
 import audio_speed_supervisor as s
 import managed_voice
 

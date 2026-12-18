@@ -2,10 +2,12 @@
 
 ## 现行工作方式
 
+隔离委派沿本次 Run 默认根。pwsh 省略 workdir，先用 Get-Location 核实。禁止猜路径或复用前一次目录。工具要求必填时 workdir 可传空字符串，justification 填实际用途。标准库测试用 DSH 专用 Python。遇 ENOENT 先查工具实际传入的目录和程序，不以此认定 ACL 被拒或解释器缺失。
+
 宿主只按 Multica 原生在途身份、委派和项目执行方式选目录，无项目、岗位、卡号、路径或评论措辞配置。启动器不读取 review-workspace.json。普通生产与工程沿原生目录执行。以下条件全部满足时才分离工作区。
 
 1. Agent 最近 50 项与原 Issue 在途列表都唯一命中当前 running Run，工作区、任务、岗位、运行时、实际 cwd、触发评论与委派源一致。须为 precise 的 comment delegation，evidence.ref_id 与原触发相同。人工 fresh 重跑须在最近任务中精确核回原委派、同一岗位、运行时及触发。启动时 work_dir 可尚未上报，已有值必须匹配。
-2. Issue 在 in_review，受托岗位与主责不同，项目未归档。原生委派来源与未删除、未编辑的触发记录一致，不解析正文。主责、委派人均无需是项目负责人。普通 in_progress 委派没有隔离意图证明，保留原目录。需要在进行中卡片隔离审核时，由委派 Run 在原生定向评论首行写紧凑 JSON `{"mode":"isolated_review","issue":"卡UUID","agent":"受托岗位UUID","source":"本次委派Run UUID"}`，按此键序代入实际 ID。只选目录，不授予权限。审核中卡片的非主责原生委派无需声明。
+2. Issue 在 in_review，受托岗位与主责不同，项目未归档。原生委派来源与未删除、未编辑的触发记录一致，不解析正文。主责、委派人均无需是项目负责人。普通 in_progress 委派保留原目录。进行中的工程验收允许本卡主责接受另一岗位的明确隔离委派，仍须核完整委派链。只选工作目录，不授审核资格或生产许可。需要在进行中卡片隔离审核时，由委派 Run 在原生定向评论首行写紧凑 JSON `{"mode":"isolated_review","issue":"卡UUID","agent":"受托岗位UUID","source":"本次委派Run UUID"}`，按此键序代入实际 ID。只选目录，不授予权限。审核中卡片的非主责原生委派无需声明。
 3. runtime list 的当前 daemon 对应 project resource list 唯一 local_directory，execution_mode 为 in_place，目录等于实际 cwd。原生 worktree 保留。原生读回缺失、身份不符或资源不明均不切换。需原地写的工作应由实际执行者作为原生 assignee 承接或走原地工程路径，不能从自由文本判断非主责受托人的写入需求。
 
 从运行账号的 LOCALAPPDATA 派生 MulticaReview 私有根，按工作区、项目、Issue、岗位和 Run 五项标识的 JSON 数组计算 SHA-256 子目录。只重写该任务的 execute.cwd，移除旧会话复用，限制子进程 TEMP、TMP、TMPDIR 到与工作根同级的 <摘要>-tmp，避免 DSH 拒绝嵌套的临时根。实际路径重定向、与生产目录重叠或创建受限时拒绝启动。退出仅清理仍在原位置的空 tmp，非空证据保留。重启重新核在途，同号复用，不同 Run 隔离。原生守护进程的项目锁、账号 ACL、岗位和模型均不改变。目录选择不认证听辨能力，也不授予生产权限。
