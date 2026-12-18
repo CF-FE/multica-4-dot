@@ -216,4 +216,8 @@ Multica Backend Cloud 1.0.24（splugrel_6b2476ba85408191b137b58a56a6474b），�
 
 ## 1.0.28 跨岗接续
 
-[原私有插件](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b24a31613c481919ab0be8a9b6d3d50，六文件读回一致。G8 只核受管动作结果、负责人核收及同号回程。平台 Guard r23、后端 r68、协作 r90、Qwen r66 分别启用 3、9、16、1 岗，19 岗挂载和参考附件不变。未改巡查和 Decision Service。Todo 云端新会话实载与实际安装号。[验收](../authorization/docs/acceptance.md#2026-12-18-跨岗接续与核收)
+[原私有插件](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b24a31613c481919ab0be8a9b6d3d50，六文件读回一致。G8 只核受管动作结果、负责人核收及同号回程。平台 Guard r23、后端 r68、协作 r90、Qwen r66 分别启用 3、9、16、1 岗，19 岗挂载和参考附件不变。未改巡查和 Decision Service。
+
+**云端新会话内容验收 PASS。** 据公子转交的 2026-12-18 云端 Dot 回执，实读 [1.0.28 随包目录](https://github.com/CF-FE/multica-4-dot/tree/ae79d70/plugin/multica-backend/skills/multica-dot) 中的 `SKILL.md`、`references/reconciliation.md` 和 `references/private-approval.md`，三份均与 `ae79d70` 逐字一致。55 项工具可见，Guard 六项只读查询均调用成功。两条原巡查均启用、正文一致，共用游标与未结账，保留 Worker 独写。本次未派工、重放、扣额或修改计划、权限及自定义指令。
+
+**活动安装号 UNKNOWN。** 会话未独立返回安装号，待安装入口提供时补记。发行包比对、会话实读和实际写入验权分开取证。工程已按验证范围收口，见[生产边界与自然验证 Todo](../authorization/docs/acceptance.md#1028-工程收口与自然观察)。
