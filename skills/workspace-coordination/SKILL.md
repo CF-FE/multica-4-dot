@@ -2,12 +2,12 @@
 name: workspace-coordination
 description: Multica 主责沿原 Issue 接回件、核在途、续办和解阻；协调员落实对口，云端 Dot 按授权下发委托、回收结果并提出跨项目建议。
 metadata:
-  version: "1.28.18"
+  version: "1.28.19"
 ---
 
 # Multica 与云端 Dot 协作规范
 
-按原题顺序选版，分项保留正负反馈。原生主责在同一检查点处理 continuation，限明确约定且仍获权的动作。只查账不扩展，原号已完成只补回程。
+按原题顺序选版，正负反馈分项留证。主责同轮核 writer-result；awaiting_review 用 continuation --recover 执行号 --review 提交具名结论、缺项和下一步。待回程只用 --recover，勿重做业务。
 
 工作区原生 owner/admin 按实际身份和当前权限判断。同一主体同权同范围下，API Token、浏览器、桌面、CLI、MCP 等效，来源仅审计，缺失记 UNKNOWN。见证、委托审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议与历史决定不授执行权。
 

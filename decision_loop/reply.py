@@ -10,10 +10,12 @@ from hashlib import sha256
 from pathlib import Path
 
 if __package__:
-    from .runtime import resolve, native_note
+    from .runtime import resolve
+    from .handoff import handoff, recover
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from decision_loop.runtime import resolve, native_note
+    from decision_loop.runtime import resolve
+    from decision_loop.handoff import handoff, recover
 
 INTENTS = {"choice": "select", "feedback": "feedback"}
 
@@ -101,13 +103,23 @@ def record_reply(cp, kind, original, classify, *, read=False, verified=None):
     return dict(saved, status="recorded", operation_id=operation)
 
 
+ACTIONS = {"artifact.freeze":"正式冻结", "episode.accept":"整集验收", "cover.adopt":"正式采用封面", "sample.adopt":"正式采用样板"}
+
+
+def inputs_hash(inputs):
+    return sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False, allow_nan=False,
+                             separators=(",", ":")).encode()).hexdigest()
+
+
 def plan_question(prior, plan):
-    """Only a native qualification with its own existing grant can be continued."""
+    """A plan narrows an existing grant. Never take command names from a reply."""
+    external = isinstance(plan,dict) and plan.get("action") in ACTIONS
     if not isinstance(plan, dict) or set(plan) != {
         "action", "scope", "candidate", "purpose", "intent", "review", "review_sha", "prior"
-    } or not all(isinstance(x, str) for x in plan.values()):
+    } | ({"inputs_sha"} if external else set()) or not all(isinstance(x, str) for x in plan.values()):
         raise ValueError("expected a native qualification plan")
-    if (plan["action"] != "qualification.register" or plan["prior"] != prior["operation_id"]
+    if ((external and not re.fullmatch("[0-9a-f]{64}",plan["inputs_sha"]))
+            or (not external and plan["action"] != "qualification.register") or plan["prior"] != prior["operation_id"]
             or not re.fullmatch("native_[0-9a-f]{32}", plan["scope"])
             or not re.fullmatch("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}", plan["purpose"])
             or not all(re.fullmatch("[0-9a-f]{64}", plan[k]) for k in ("candidate", "review_sha"))
@@ -121,11 +133,12 @@ def plan_question(prior, plan):
         condition = "同版反馈全部正向"
     else:
         raise ValueError("prior condition unmet")
-    return (f"是否继续核对{condition}及独审，满足原许可后办理一次资格登记并回报原卡？"
+    title = ACTIONS.get(plan["action"], "资格登记")
+    return (f"是否继续核对{condition}及独审，满足原许可后办理一次{title}并回报原卡？"
             + "\nCONTINUE/1 " + json.dumps(plan, sort_keys=True, separators=(",", ":")))
 
 
-def continue_verified(rt, link, classify, registration):
+def continue_verified(rt, link, classify, registration, *, inputs=None):
     """Resume from the same native Run. Never dispatch an agent or write a mailbox."""
     cp = rt.checkpoint
     evidence = {}
@@ -146,14 +159,32 @@ def continue_verified(rt, link, classify, registration):
         raise ValueError("changed next action")
     scope = plan["scope"]
     business = dict(operation_id=plan["intent"], resource=scope, version=plan["candidate"])
-    execution = registration.client.operation(plan["action"], business, cp.project_id)
+    external = plan["action"] in ACTIONS
+    execution = plan["intent"] if external else registration.client.operation(plan["action"], business, cp.project_id)
+    parent = link["reply"]["answer_id"]
+    if plan["action"] == "artifact.freeze":
+        # The official freeze must be posted under its pre-authorized thread.
+        parent = inputs.get("parent") if isinstance(inputs,dict) else None
+    if not parent or rt.context.parent_id != parent:
+        raise ValueError("return thread differs from native request")
     args = [plan["candidate"], plan["purpose"], "--intent", plan["intent"]]
+
+    from decision_loop.handoff import check_route
+    check_route(rt, parent)
 
     def recheck(bound_scope, bound_execution):
         if ((bound_scope, bound_execution) != (scope, execution) or rt.native.bind(cp) != rt.context
                 or record_reply(cp, "continuation", link, classify, read=True) != dict(checked, status="verified")):
             raise ValueError("continuation changed")
 
+    if external:
+        if not isinstance(inputs,dict) or inputs_hash(inputs) != plan["inputs_sha"]:
+            raise ValueError("local inputs differ from frozen action")
+        from decision_loop.resume import execute_once
+        status, proof = execute_once(rt, registration.client, plan, inputs, recheck)
+        if status != "completed":
+            return dict(checked, outcome=status, execution=execution)
+        return deliver(rt, checked, plan, execution, status, proof)
     try:
         result = registration.run(["register", *args, "--review", plan["review"], plan["review_sha"]],
                                   recheck=recheck)
@@ -165,10 +196,14 @@ def continue_verified(rt, link, classify, registration):
     if (result["scope"] != scope or result["execution"] != execution or result["action"] != plan["action"]
             or result["refs"] != [plan["review"]] or rt.native.bind(cp) != rt.context):
         raise ValueError("receipt mismatch")
-    note = dict(action=plan["action"], execution=execution, status="registered", scope=scope,
-                prior=plan["prior"], candidate=plan["candidate"], purpose=plan["purpose"])
-    returned = native_note(rt, "qualification-return", execution, note)
-    return dict(checked, outcome="registered", execution=execution, handoff=returned)
+    return deliver(rt, checked, plan, execution, "registered",
+                   inputs_hash([scope,execution,result["refs"],result["version"]]))
+
+
+def deliver(rt, checked, plan, execution, status, proof):
+    result = dict(action=plan["action"], execution=execution, status=status,
+                  scope=plan["scope"], candidate=plan["candidate"], proof=proof)
+    return dict(checked, outcome=status, execution=execution, handoff=handoff(rt,result))
 
 
 def main():
@@ -178,20 +213,33 @@ def main():
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--plan", action="store_true", help="Print a continuation question only")
     parser.add_argument("--read", action="store_true", help="revalidate an existing checkpoint reply")
+    parser.add_argument("--recover", type=UUID, help="Reconcile native handoff only, never run a writer")
+    parser.add_argument("--review", action="store_true", help="Lead verdict on stdin, only with --recover")
     args = parser.parse_args()
+    if args.review and not args.recover or args.recover and (args.kind!="continuation" or args.plan or args.read):
+        parser.error("recovery requires continuation without --plan or --read")
     try:
         if __package__:
             from authorization.reply_client import classify
         else:
             from reply_client import classify
         rt = resolve(args.kind, args.issue, args.checkpoint)
+        if args.recover:
+            verdict = json.load(sys.stdin) if args.review else None
+            print(json.dumps(recover(rt,str(args.recover),review=verdict)))
+            return 0
         data = json.load(sys.stdin)
+        inputs = data.pop("inputs",None) if args.kind=="continuation" else None
         if args.plan:
             if args.kind != "continuation" or args.read or data["prior_kind"] not in INTENTS:
                 raise ValueError("invalid question request")
             prior = record_reply(rt.checkpoint, data["prior_kind"], data["prior"], classify, read=True)
             if prior["status"] != "verified":
                 raise ValueError("unconfirmed prerequisite")
+            if data["plan"]["action"] in ACTIONS:
+                if not isinstance(inputs, dict):
+                    raise ValueError("local writer inputs required")
+                data["plan"]["inputs_sha"] = inputs_hash(inputs)
             print(plan_question(prior, data["plan"]))
             return 0
         if args.kind == "continuation" and not args.read:
@@ -200,7 +248,7 @@ def main():
             else:
                 import native_qualification
             from functools import partial
-            result = continue_verified(rt, data, partial(classify, include_plan=True), native_qualification)
+            result = continue_verified(rt, data, partial(classify, include_plan=True), native_qualification, inputs=inputs)
         else:
             result = record_reply(rt.checkpoint, args.kind, data, classify, read=args.read)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, sqlite3.Error, ImportError):

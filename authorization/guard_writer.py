@@ -71,7 +71,7 @@ def resolve(action):
     return actor,token,result["bindings"]
 
 
-def authorize(action, execution, nonce, context):
+def authorize(action, execution, nonce, context, *, recheck=None):
     actor,token,rules=context
     matches = [c for c in rules if c["action"] == action and c["adapter"] == "external_effect"
                and all(c[k] == actor[k] for k in ("workspace","project","issue","agent"))
@@ -87,6 +87,8 @@ def authorize(action, execution, nonce, context):
             raise PermissionError("missing native writer challenge")
         req["nonce"]=nonce
     for mode, status in (("prepare","prepared"), ("consume","committed")):
+        if recheck is not None:
+            recheck(cfg, execution)
         result = request(token, req)
         if not (result["mode"] == mode and result["result"] == status and result["reasons"] == []
                 and result["execution"] == execution and result["scope"] == cfg["id"]
@@ -122,7 +124,7 @@ def run_attested(action, subject, effect, *, context=None):
     return _execute(action, subject, None, effect, context=context, attested=True)
 
 
-def _execute(action, subject, nonce, effect, *, context=None, attested=False):
+def _execute(action, subject, nonce, effect, *, context=None, attested=False, recheck=None):
     """The commit spends the attempt. A lost response or exception never retries the writer."""
     execution = "unresolved"
     try:
@@ -138,7 +140,7 @@ def _execute(action, subject, nonce, effect, *, context=None, attested=False):
             source, review = rule["authorization_source"], rule["review_ref"]["id"]
             require(valid_uuid(source) and valid_uuid(review) and rule["id"]=="native_"+UUID(source).hex,
                     "missing native approval or review")
-        token, signature, report = authorize(action, execution, nonce, context)
+        token, signature, report = authorize(action, execution, nonce, context, **({"recheck": recheck} if recheck else {}))
         if nonce and not signature:
             raise PermissionError("missing Guard confirmation")
     except Exception as exc:

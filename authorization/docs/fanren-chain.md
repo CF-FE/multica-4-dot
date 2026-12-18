@@ -127,3 +127,11 @@ Mac 生产包从 d7a67d20 切换 e662ce16，stage、enable、verify 实读一致
 - Mac 的原卡冻结入口位于 ~/.config/authorization-guard/freeze_script.py。角色包按实际文件计算。原选择器算得 934262a7，Win 只有 cdc29186，差异为 guard_writer.py。先验证新包再切 Mac 客户端。该轮两端曾选 0341cc7b，现行 10c027b3。Mac 共享引擎 ac998798，两个待回程队列为零。
 - Win 的 D:/fanren-workspace/cover-guard 存放受管封面写者，用户私有 .config/authorization-guard 提供整集 Guard 客户端。fanren-work、fanren-auth 仅更新已核对的工作流、入口和两个 Skill，保留各自分支及原有修改。未覆盖 D:/fanren-work 下独立历史资料、_work 审核副本和手工修改路径。Win 临时目录使用已有 python-tempfile-v1 受管解释器及私有可写目录。整集原件先同步文件字节，Windows 再读回硬链接，避免用 POSIX 目录描述符导致权限拒绝。此处没有承诺断电后目录项持久性。
 - 切换前限定工作区查到两个 intake.sqlite 与一个 slots.sqlite，均非整集 checkpoint。未见整集写入进程，未迁移未知路径的历史状态。只读核对历史 LF 及 Windows CRLF 版本，禁用旧写入入口回滚。新客户端或服务故障先停对应写者，按原号对账。备份见[发布记录](acceptance.md#受管写入与加载优化)。
+
+### 条件接续实际范围
+
+[动作与核收操作](operations.md#受管写者及最终回程)。资格登记、正式冻结、样板内部采用、封面索引及整集验收使用固定写者。只在原生负责人同时是获权执行人时复用在途 Run。跨人换任必须重新核身份与交接，不能让新岗冒用旧检查点。Windows 当前没有凡人负责人本机 Run，因此封面采用保留隔离验证和代码部署证据，未在线强制。
+
+- cover.claim 保留设计师原派发触发、layout 限制及槽位事务。项目负责人不代领，后续沿原交件回程。独立制图 cover.produce 未受控。
+- recording.claim、recording.produce、recording.rework 保留 Win 受管写者、本机身份、父领用与 GPU 窗口约束。无合格生产岗，不从 Mac 自动调用。recording.batch、recording.reuse 没有独立执行点。
+- media.publish 缺最终受控渠道，不自动发布。representative.register 历史单不重放。上述未接入动作不因核收或通用入口存在而推定完成。

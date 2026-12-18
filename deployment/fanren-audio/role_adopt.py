@@ -24,7 +24,7 @@ MARK = "FANREN-ROLE-SELECTION/1 "
 REVIEWERS = {"57fee1c5-429c-4f28-86a6-1194def8b3bd", "55018af7-7e18-404a-ba44-fe1a17167945"}
 
 
-def owner_evidence(config, issue, read, download, current=None, draft=None):
+def owner_evidence(config, issue, read, download, current=None, draft=None, *, continuation=None):
     """Discover from the enrolled thread. Inputs cannot nominate another card, actor or file."""
     ws, owner = config["workspace_id"], config["owner"]
     p = config["episodes"][issue]
@@ -86,7 +86,17 @@ def owner_evidence(config, issue, read, download, current=None, draft=None):
         live, = [run for run in read("issue","runs",issue,"--active") if run["agent_id"] == owner]
         require(live["id"] == current and live["status"] == "running" and live["issue_id"] == issue
                 and live["workspace_id"] == ws, "not the active owner Run")
-        if current != r["id"]:
+        if continuation is not None:
+            require(continuation == signed["id"] and draft is None, "wrong frozen owner signature")
+            # A subsequent Run may be triggered by the conditional reply. Preserve
+            # the original coordinator's explicit handoff under the signed receipt.
+            handoff, = [row for row in notes if row["parent_id"] == signed["id"]
+                        and row["author_id"] == COORDINATOR and "adopt-role" in row["content"]
+                        and signed["id"] in row["content"]]
+            note(handoff, COORDINATOR, "member")
+            require(instant(signed["created_at"]) < instant(handoff["created_at"]) <= instant(live["started_at"]),
+                    "coordinator handoff outside this Run")
+        elif current != r["id"]:
             handoff = rows[live["trigger_comment_id"]]
             note(handoff, COORDINATOR, "member")
             require(handoff["parent_id"] == signed["id"] and "adopt-role" in handoff["content"]
@@ -137,7 +147,7 @@ def owner_evidence(config, issue, read, download, current=None, draft=None):
     return proof, document, package
 
 
-def submit(bridge, issue, mode, payload, recheck):
+def submit(bridge, issue, mode, payload, recheck, *, delegated=None):
     cmd = command(bridge,issue,assembly=mode)
     env = {k:v for k,v in os.environ.items() if not k.upper().startswith("MULTICA_")}
     with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=env) as proc:
@@ -166,6 +176,8 @@ def submit(bridge, issue, mode, payload, recheck):
                             "unconfirmed assembly write")
                     return result
                 recheck()
+                if delegated is not None:
+                    return delegated("sample.adopt", subject, response["nonce"], commit)
                 client = Path.home()/".config/authorization-guard/guard_writer.py"
                 try:
                     guard = runpy.run_path(str(client))["run_delegated"]
@@ -195,7 +207,9 @@ def sign(read, proof, document):
              "--allow-external-file","--idempotency-key",key)
 
 
-def main(root, release, mode, issue):
+def main(root, release, mode, issue, *, continuation=None):
+    if continuation is not None:
+        require(mode in ("adopt-preview", "adopt-role"), "continuation cannot sign")
     config = scopes()
     profile = config["episodes"][issue]
     cli = os.environ.get("MULTICA_CLI_PATH") or "multica"
@@ -233,6 +247,9 @@ def main(root, release, mode, issue):
         def original():
             if run:
                 require((root/"production/active").read_text().strip() == release.name, "release changed")
+            if continuation is not None:
+                return owner_evidence(config, issue, read, download, run,
+                                      continuation=continuation.owner_comment)
             return owner_evidence(config,issue,read,download,run,draft)
         def recheck():
             require(original()[0] == proof and proof["owner_attachment"], "authority changed before commit")
@@ -240,8 +257,13 @@ def main(root, release, mode, issue):
         def send(action):
             payload = dict(proof=proof, document=base64.b64encode(document).decode(),
                            package=base64.b64encode(package).decode())
+            if continuation is not None:
+                return submit(bridge, issue, action, payload, recheck, delegated=continuation.delegate)
             return submit(bridge,issue,action,payload,recheck)
         proof,document,package = original()
+        if continuation is not None:
+            require(proof["owner_attachment"], "signature required; no automatic signing")
+            continuation.verify(config, proof)
         if not proof["owner_attachment"]:
             preview = send("adopt-preview")
             require(draft and preview["status"] == "preview" and preview["receipt"] == proof["confirmation"]
@@ -259,4 +281,11 @@ def main(root, release, mode, issue):
         response = continue_signed(proof,inspect,lambda: send("adopt-role")) if run else inspect()
         require(response["receipt"] == proof["owner_comment"] and
                 response["selections"] == proof["choice"]["selections"], "unconfirmed selection")
+        if continuation is not None:
+            if run:
+                actual = inspect()
+                require(actual["status"] == "already_applied"
+                        and all(actual[k] == response[k] for k in ("issue_id","receipt","selections","index_sha256")),
+                        "unconfirmed selection readback")
+            return response
         print(json.dumps(response, ensure_ascii=False))

@@ -110,7 +110,10 @@ class Business(unittest.TestCase):
         question=cli.run(["question",*args,"--terms",self.peer,"1",self.payload["valid_from"],self.payload["valid_until"]])
         sql(f"UPDATE comment SET content=$q${question}$q$ WHERE id='{self.qid}'")
         binding=cli.run(["bind",*args])
-        self.review(binding["review_digest"])
+        review=self.review(binding["review_digest"])
+        from decision_loop import writers
+        with patch.dict(writers.WRITERS,{"episode.accept":suite.repo/"workflows/episode-delivery/workflow.py"}):
+            self.auto_followup("choice",external=(binding, review, subject, dict(state=request.state,evidence=request.evidence)))
         result=module["execute"](request)
         self.assertEqual(result["step"],"accepted")
         self.assertEqual(module["execute"](request)["acceptance_execution"],result["acceptance_execution"])
@@ -154,6 +157,102 @@ class Business(unittest.TestCase):
                 record_reply(cp,"continuation",link,classify,read=True)
             self.assertEqual(len(cp.entries("reply-continuation")), 1)
 
+    def test_auto_sample(self):
+        from decision_loop import sample
+        signed=uid()
+        proof=dict(issue_id=self.card,owner_comment=signed,receipt_sha256="d"*64)
+        encode=cli.client.canonical
+        digest=lambda raw:fixture.sha256(raw).hexdigest()
+        subject=dict(operation_id=signed,resource=self.card,issue_id=self.card,receipt_sha256=proof["receipt_sha256"],
+                     version=digest(encode(proof)))
+        execution=cli.client.operation("sample.adopt",subject,self.proj)
+        nonce=fixture.digest(uid())
+        applied=[]
+        def process(cmd,**kw):
+            if cmd[0]!="/usr/bin/openssl":
+                return fixture.reader(cmd,**kw)
+            self.assertEqual(kw["input"],f"guard.dispatch/v1\n{nonce}\n{self.task}\n{execution}".encode())
+            return subprocess.CompletedProcess(cmd,0,stdout=b"isolated")
+        def main(root,release,mode,issue,*,continuation):
+            continuation.verify(dict(project_id=self.proj),proof)
+            def commit(signature,task):
+                self.assertEqual((signature,task),(b64encode(b"isolated").decode(),self.task))
+                applied.append(issue)
+            if mode=="adopt-role":
+                continuation.delegate("sample.adopt",subject,nonce,commit)
+            return dict(issue_id=issue,receipt=signed,internal_only=True,index_sha256="b"*64,
+                        status="already_applied" if applied else "preview")
+        stub=SimpleNamespace(main=main,encode=encode,digest=digest)
+        with patch.object(subprocess,"run",side_effect=process), patch.object(sample,"_load",return_value=(stub,"synthetic")):
+            self.external_case("sample.adopt","isolated",subject,
+                               dict(issue=self.card,release="c"*64,owner_comment=signed))
+        self.assertEqual(applied,[self.card])
+
+    def test_auto_freeze(self):
+        import runpy
+        from decision_loop import writers
+        code=runpy.run_path(str(ROOT.parent/"deployment/fanren-audio/freeze_script.py"))["run"].__globals__
+        parent,asset=uid(),uid()
+        data=b"synthetic script"
+        inputs=dict(parent=parent,attachment=asset,sha=fixture.sha256(data).hexdigest(),version="v1")
+        sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content)
+                VALUES ('{parent}','{self.ws}','{self.card}','member','{self.owner}','script')""")
+        meta=dict(id=asset,issue_id=self.card,workspace_id=self.ws,comment_id=parent,
+                  uploader_id=self.owner,uploader_type="member",size_bytes=len(data))
+        def native(actor,token,*args):
+            if args[:2]==("attachment","download"):
+                (Path(args[-1])/"test.txt").write_bytes(data)
+                return dict(id=asset)
+            if args[:3]==("issue","comment","list"):
+                rows=json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE id='{parent}' OR parent_id='{parent}'"))
+                next(r for r in rows if r["id"]==parent)["attachments"]=[meta]
+                return rows
+            if args[:3]==("issue","comment","add"):
+                self.assertEqual(args[5],parent)
+                sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,parent_id,source_task_id)
+                  VALUES ('{uid()}','{self.ws}','{self.card}','agent','{self.agent}',$q${args[7]}$q$,'{parent}','{self.task}')""")
+                return {}
+            if args[0]=="project":
+                return dict(workspace_id=self.ws,id=self.proj,lead_type="agent",lead_id=self.agent)
+            return dict(id=self.card,workspace_id=self.ws,project_id=self.proj,assignee_type="agent",
+                        assignee_id=self.agent,status_category="in_progress")
+        code["native"]=native
+        code["guard"]=cli.client
+        subject,=code["run"]("plan",**inputs)
+        with patch.object(writers,"_load",return_value=code):
+            self.external_case("artifact.freeze","internal_script_freeze",subject,inputs)
+        self.assertEqual(sql(f"SELECT count(*) FROM comment WHERE issue_id='{self.card}' AND content LIKE 'SCRIPT-FREEZE/1 %'"),"1")
+
+    def test_auto_cover(self):
+        from decision_loop import writers
+        import runpy
+        path=ROOT.parent/"deployment/fanren-cover/test_cover_index.py"
+        with patch.object(sys,"path",[str(path.parent),*sys.path]):
+            case=runpy.run_path(str(path))["Index"]()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        m=case.setUp.__globals__["writer"]
+        case.project.update(workspace_id=self.ws,id=self.proj,lead_id=self.agent)
+        case.issue.update(workspace_id=self.ws,id=self.card,project_id=self.proj,assignee_id=self.agent)
+        case.row["issue_id"]=self.card
+        (case.home/"policy.json").write_text(json.dumps(dict(workspace=self.ws,project=self.proj,
+            designer=case.row["author_id"],lead=self.agent)))
+        inputs=dict(zip(("episode","version","comment","asset"),case.args[:4]))
+        subject,=m.run("plan",guard=cli.client,**inputs)
+        with patch.object(writers,"_load",return_value=vars(m)):
+            self.external_case("cover.adopt","episode_cover_only",subject,dict(inputs,previous_index=None))
+        self.assertTrue(case.path.exists())
+
+    def external_case(self,action,purpose,subject,inputs):
+        manifest=Path(self.enterContext(TemporaryDirectory()))/"operations.json"
+        manifest.write_text(json.dumps([subject]))
+        args=["auto",purpose,"--action",action,"--subjects",str(manifest)]
+        question=cli.run(["question",*args,"--terms",self.peer,"1",self.payload["valid_from"],self.payload["valid_until"]])
+        sql(f"UPDATE comment SET content=$q${question}$q$ WHERE id='{self.qid}'")
+        binding=cli.run(["bind",*args])
+        review=self.review(binding["review_digest"])
+        self.auto_followup("choice",external=(binding,review,subject,inputs),action=action,purpose=purpose)
+
     def test_auto_choice(self):
         self.auto_followup("choice")
 
@@ -166,7 +265,7 @@ class Business(unittest.TestCase):
     def test_auto_changed_condition(self):
         self.auto_followup("feedback", "change")
 
-    def auto_followup(self, kind, failure=None):
+    def auto_followup(self, kind, failure=None, external=None, action="episode.accept", purpose="isolated"):
         from decision_loop.checkpoint import Checkpoint
         from decision_loop.reply import record_reply, plan_question, continue_verified
         from decision_loop.receipt import ReceiptContext, NativeReceiptError
@@ -184,18 +283,27 @@ class Business(unittest.TestCase):
               VALUES ('{a}','{self.ws}','{self.card}','member','{self.owner}','{answer}','{q}',clock_timestamp());""")
             return dict(question_id=q,answer_id=a,question_revision=1,answer_revision=1,
                         question_sha=fixture.digest(question),answer_sha=fixture.digest(answer))
-        grant=self.call(self.request)
-        review=self.review(grant["review_digest"])
-        version=self.payload["candidate"]
+        inputs=None
+        if external:
+            grant,review,subject,inputs=external
+            execution=cli.client.operation(action,subject,self.proj)
+            version=fixture.sha256(cli.client.canonical([execution])).hexdigest()
+        else:
+            grant=self.call(self.request)
+            review=self.review(grant["review_digest"])
+            version=self.payload["candidate"]
         prior=(pair(f"候选 {version} 的验收反馈如何？","完整，清晰") if kind=="feedback" else
                pair("选哪一个？\nCANDIDATES/1 "+json.dumps([dict(id=version,label="B"),dict(id="other",label="A")]),"采用 B"))
         event=record_reply(cp,kind,prior,classify)
         plan=dict(action="qualification.register",candidate=version,purpose="isolated",intent=uid(),
                   scope=self.key,prior=event["operation_id"],review=review["id"],review_sha=review["sha"])
+        if external:
+            from decision_loop.reply import inputs_hash
+            plan.update(action=action,purpose=purpose,intent=execution,inputs_sha=inputs_hash(inputs))
         question=plan_question(event,plan)
         reply=pair(question,"可以，先核对再处理",prior["answer_id"])
         link=dict(prior_kind=kind,prior=prior,reply=reply)
-        ctx=ReceiptContext(self.ws,self.card,self.agent,self.task,reply["answer_id"])
+        ctx=ReceiptContext(self.ws,self.card,self.agent,self.task,inputs["parent"] if external and action=="artifact.freeze" else reply["answer_id"])
         api=Mock()
         api.bind.return_value=ctx
         api.comments.side_effect=lambda _:json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE issue_id='{self.card}'"))
@@ -208,7 +316,7 @@ class Business(unittest.TestCase):
         runtime=SimpleNamespace(context=ctx,native=api,checkpoint=cp)
         from functools import partial
         def resume():
-            return continue_verified(runtime,link,partial(classify,include_plan=True),cli)
+            return continue_verified(runtime,link,partial(classify,include_plan=True),cli,inputs=inputs)
         if failure=="revoked":
             sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,parent_id,content)
                 VALUES ('{uid()}','{self.ws}','{self.card}','member','{self.owner}','{self.aid}','取消之前的授权')""")
@@ -221,7 +329,7 @@ class Business(unittest.TestCase):
             response=original(token,req)
             if failure=="change" and req["mode"]=="prepare":
                 sql(f"UPDATE comment SET content='不清晰',revision=2,updated_at=clock_timestamp() WHERE id='{prior['answer_id']}'")
-            if req["mode"]=="consume":
+            if req["mode"]==("report" if external else "consume"):
                 raise TimeoutError()
             return response
         cli.client.request.side_effect=lost
@@ -232,15 +340,22 @@ class Business(unittest.TestCase):
             api.add_comment.assert_not_called()
             return
         result=resume()
-        self.assertEqual(result["outcome"],"registered",result)
-        self.assertEqual(result["handoff"]["status"],"posted")
+        self.assertEqual(result["outcome"],"completed" if external else "registered",result)
+        self.assertEqual(result["handoff"]["status"],"awaiting_review")
         self.assertEqual(resume(),result)
         self.assertEqual(api.add_comment.call_count,1)
         self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE scope='{self.key}'"),"1")
+        from decision_loop.handoff import recover
+        verdict=dict(execution=result["execution"],result_id=result["handoff"]["result_id"],
+                     scope=self.key,conclusion="isolated evidence verified",missing="none",next="return")
+        final=recover(runtime,result["execution"],review=verdict)
+        self.assertEqual(final["status"],"returned")
+        self.assertEqual(recover(runtime,result["execution"]),final)
+        self.assertEqual(api.add_comment.call_count,3)
         sql(f"UPDATE comment SET content='暂缓',revision=2,updated_at=clock_timestamp() WHERE id='{reply['answer_id']}'")
         with self.assertRaises(ValueError):
             resume()
-        self.assertEqual(api.add_comment.call_count,1)
+        self.assertEqual(api.add_comment.call_count,3)
 
     def test_cover_continuation(self):
         sys.path.insert(0, str(ROOT.parent / "deployment/fanren-cover"))

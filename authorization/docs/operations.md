@@ -151,12 +151,29 @@ bind 按原卡、动作、对象和用途取唯一 AUTHZ-REQUEST/1 及直接答�
 
 ### 条件满足后续办
 
-复用原生 Run 和原检查点。只有当前主责持有独立有效的原生 qualification.register 授权、独审回件和明确下一步时，才会自动办理一次资格登记。只问查账的原问题、历史 P023、Mailbox 任务和任意外部命令均不适用。G8 不代办，T5 仍由 Worker 独写。已有明确许可和原件时不重复提问。没有可机器核验的动作约定时，沿已有授权由原执行人办理，禁止拼接原话补造接续指令。
+复用原生 Run 和原检查点。限当前项目负责人在主责 Run 内处理已明确约定、具独立有效授权及独审的动作。只问查账的原问题、历史 P023、Mailbox 任务和任意外部命令均不适用。G8 不代办，T5 仍由 Worker 独写。已有明确许可和原件时不重复提问。没有可机器核验的动作约定时，沿已有授权由原执行人办理，禁止拼接原话补造接续指令。
 
 1. 在需约定后续动作时，由主责在对应选择或反馈回件下生成问题。运行 `python3 -IB ~/.config/authorization-guard/decision_loop/reply.py continuation --issue 原卡 --checkpoint 原检查点 --plan`，仅输出问题。输入 JSON 含 prior_kind、prior 及 plan。prior 为上节六字段，plan 必须且只能含以下字段。公子按原问题简答即可。
-   - action 固定为 qualification.register。scope、candidate、purpose 取自原生授权。candidate 为同版 SHA-256。
+   - 资格登记 action 为 qualification.register。其他固定写者见下表。scope、candidate、purpose 取自原生授权。candidate 为同版 SHA-256。
    - intent 是该动作原业务 UUID，跨班和重试不换。review、review_sha 为具名独审评论 UUID 和正文原始摘要。prior 是已核选择或反馈的 operation_id。
    - choice 的稳定候选 ID 须等于 candidate。feedback 原题为“候选 <candidate> 的验收反馈如何？”，必须全部正向。混合、负面、条件未落实或错版不接续。
 2. 主责收到原生答复后用同一命令去掉 --plan，输入 prior_kind、prior、reply。CLI 从原帖取 CONTINUE/1，核模板、前置及修订。普通查询至 receipt_checked 截止。仅复核已落账检查点加 --read，不触发登记。变更后的动作问题停下核对，不能靠改帖替换原动作。
-3. 受管入口先读原号，准备与消费前核原卡主责、Run、前置和条件，消费按 Guard 票据及最新留痕重验。只有 registered 才向原卡发送 qualification-return 回执，核 handoff.status=posted 和 comment_id。pending 或结果未知先对账，原号重入只补缺失环节，不换号重派。回帖不能代替负责人验收。
+3. 受管入口先读原号，准备与消费前核原卡主责、Run、前置和条件，消费按 Guard 票据及最新留痕重验。登记核 registered，其他动作复验实际结果后才交负责人核收。pending 或结果未知先对账，原号重入只补缺失环节，不换号重派。回帖不能代替负责人验收。
 4. 客户端故障暂停自动续办。恢复匹配版 reply.py、reply_client.py、native_qualification.py，先查原登记回执与原卡。禁止重置 Guard 或检查点。此路径由原生主责任务调用，不新增监听进程。
+
+### 受管写者及最终回程
+
+资格登记保留原业务 UUID。下列四种动作的 intent 用实际写者按 subject 和项目生成的 execution UUID，candidate 为授权原件中的候选摘要。生成计划及续办均在标准输入顶层另传 inputs。程序将其规范化摘要写入 CONTINUE/1，禁止在评论附本机路径、访问令牌或票据。不可从留言载入命令、模块或写者地址。--plan 仅生成原题。--read 仅读原检查点。没有明确下一步不写业务。
+
+| action | inputs 必需字段 | 复核效果 |
+| --- | --- | --- |
+| artifact.freeze | parent、attachment、sha、version，可另给 attachment_comment | 当前触发须为已授权冻结父帖，核附件、版本及唯一冻结评论 |
+| sample.adopt | issue、release、owner_comment | 仅现行包及既有签认，保留协调员交接和 Win 挑战，复读 already_applied 与索引 |
+| cover.adopt | episode、version、comment、asset、previous_index，首次为 null | 仅 Windows 固定索引入口，核原 PNG、前版、批准与独审 ID |
+| episode.accept | state、evidence | 仅本机既有可信状态文件，沿受管验收事务落账并重验成品摘要和终态 |
+
+除冻结父帖外，当前触发须为接续答复。原生路由先核当前项目负责人和执行 Run，实际写者再核 scope、执行号、独审及前置。Guard 已提交而未确认结果只查同号。committed、writer_returned 都不能代替业务完成。未证实结果不发成功回件。已证实效果但报告丢失只补 Guard 报告。不可跨渠道代发，不接管 T5。
+
+1. 主责本人执行直接复用本 Run，无需再次提及自己。writer-result 是实际效果的证据，awaiting_review 时由负责人在同一 Run 对照原件作判断。缺权限、换任或线程不匹配时停止该段，按原号交接，不伪造原签名。
+2. 用同一 issue、checkpoint 和 continuation，附加 `--recover 执行UUID --review`。标准输入为负责人亲自核实的 JSON，字段为 execution、result_id（原结果评论）、scope、conclusion、missing、next。没有缺项时明确写无。只允许当前负责人，不能由调用方填报身份。lead-review 实际读回后自动沿原帖发送 lead-return，核 returned 与 comment_id。核收允许报告未通过，不能用写者成功代替质量结论。
+3. 丢响应或跨班仅传 `--recover 执行UUID`，复核原帖与绑定的 Run，不调用写者。允许原触发、已核结果或审核评论下的原生续办。已认领而无法确认的发送保留 pending，人工先核原帖，不重发。纯历史 qualification-return 存在时沿原回执复核。
