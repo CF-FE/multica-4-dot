@@ -205,3 +205,7 @@ Multica Backend Cloud 1.0.24（splugrel_6b2476ba85408191b137b58a56a6474b），�
 ## 1.0.25 答复治理
 
 [原私有 Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b248d5721bc8191b49f98ee95be796c。六份文件读回一致，App、受众及只读权限不变。Decision Service 原有 choice 足够，包未变。平台原 ID 更新 Guard r20、后端 r65、协作 r87，启用岗位 3、9、16，19 岗挂载及附件核对一致。Todo 目标云端新会话实载与实际安装号。见[验收记录](../authorization/docs/acceptance.md#62ff027-增量发布)。
+
+## 1.0.26 条件接续
+
+[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 发行 splugrel_6b248fd6c0448191b3684078eb147778，原 App 和私有范围不变，六文件核对一致。G8 只核同号结果与回程。平台 Guard r21、后端 r66、协作 r88，启用 3、9、16 岗，19 岗挂载与附件一致。Decision Service 接口及插件未变。Todo 新会话实载和发行号。[隔离验收](../authorization/docs/acceptance.md#cbb7fa9-条件接续)
