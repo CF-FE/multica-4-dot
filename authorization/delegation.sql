@@ -12,26 +12,6 @@ CREATE TABLE IF NOT EXISTS release_guard.delegate_identity (
  subject uuid NOT NULL, workspace uuid NOT NULL, project uuid NOT NULL,
  expires_at timestamptz NOT NULL, PRIMARY KEY(actor,workspace,project)
 );
--- A disabled subject cannot be replaced in place to inherit old decisions.
-CREATE OR REPLACE FUNCTION release_guard.retire_delegate() RETURNS trigger
-LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN
- -- Operator only: same live service subject, no reactivation or reassignment.
- IF TG_OP='UPDATE' AND starts_with(OLD.actor,'oauth:') AND OLD.active AND NEW.active
-    AND OLD.expires_at>clock_timestamp() AND NEW.expires_at>OLD.expires_at
-    AND NEW.expires_at<=clock_timestamp()+interval '90 days'
-    AND (to_jsonb(NEW)-'expires_at')=(to_jsonb(OLD)-'expires_at')
-    AND EXISTS(SELECT FROM release_guard.delegation d WHERE d.delegate=OLD.actor
-     AND d.project=OLD.project AND d.workspace=OLD.workspace AND d.status='active'
-     AND d.valid_from<=clock_timestamp() AND release_guard.mandate_live(d,d.project))
- THEN RETURN NEW; END IF;
- IF TG_OP='DELETE' OR NOT OLD.active OR NEW.active OR
-    (to_jsonb(NEW)-'active')<>(to_jsonb(OLD)-'active')
- THEN RAISE EXCEPTION 'identity is immutable'; END IF;
- RETURN NEW;
-END $$;
-CREATE OR REPLACE TRIGGER retire_delegate BEFORE UPDATE OR DELETE ON release_guard.delegate_identity
- FOR EACH ROW EXECUTE FUNCTION release_guard.retire_delegate();
 CREATE TABLE IF NOT EXISTS release_guard.delegation (
  id uuid PRIMARY KEY, instance text NOT NULL CHECK(length(trim(instance))>0),
  principal uuid NOT NULL, delegate text NOT NULL CHECK(length(trim(delegate)) BETWEEN 1 AND 160),
@@ -50,6 +30,52 @@ CREATE TABLE IF NOT EXISTS release_guard.delegation (
  until_revoked boolean NOT NULL, CHECK(until_revoked=(expires_at IS NULL)),
  CHECK(delegate<>principal::text)
 );
+-- G8 only. Bind the identity to the original mandate, never the date of a retry.
+ALTER TABLE release_guard.delegate_identity ADD COLUMN IF NOT EXISTS g8_mandate uuid
+ REFERENCES release_guard.delegation(id);
+CREATE OR REPLACE FUNCTION release_guard.g8_identity_default() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog SET timezone='Asia/Shanghai' AS $$
+DECLARE deadline timestamptz;
+BEGIN
+ SELECT d.valid_from + interval '3 years' INTO STRICT deadline
+ FROM release_guard.delegation d WHERE d.id=NEW.g8_mandate AND d.delegate=NEW.actor
+  AND d.workspace=NEW.workspace AND d.project=NEW.project AND d.scope_kind='project'
+  AND NEW.actor='oauth:'||NEW.subject::text AND d.status='active'
+  AND d.purpose='internal_delivery' AND d.actions=ARRAY['delivery.signoff']
+  AND d.until_revoked AND d.valid_from<=clock_timestamp() FOR SHARE NOWAIT;
+ NEW.expires_at:=coalesce(NEW.expires_at,deadline);
+ IF NOT isfinite(deadline) OR NEW.expires_at>deadline OR NEW.expires_at<=clock_timestamp()
+ THEN RAISE EXCEPTION 'invalid G8 identity period'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER g8_identity_default BEFORE INSERT ON release_guard.delegate_identity
+ FOR EACH ROW WHEN (NEW.g8_mandate IS NOT NULL) EXECUTE FUNCTION release_guard.g8_identity_default();
+
+-- Operator-only entry point. The parent carries the verified project and
+-- service subject. Conflicts are never upserts or extensions.
+CREATE OR REPLACE FUNCTION release_guard.register_g8_identity(parent_id uuid, deadline timestamptz DEFAULT NULL)
+RETURNS timestamptz LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE result timestamptz;
+BEGIN
+ INSERT INTO release_guard.delegate_identity(actor,active,subject,workspace,project,g8_mandate,expires_at)
+ SELECT d.delegate,true,substr(d.delegate,7)::uuid,d.workspace,d.project,d.id,deadline
+ FROM release_guard.delegation d WHERE d.id=parent_id AND starts_with(d.delegate,'oauth:')
+ RETURNING expires_at INTO STRICT result;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION release_guard.register_g8_identity(uuid,timestamptz) FROM PUBLIC;
+
+-- A disabled subject cannot be replaced in place to inherit old decisions.
+CREATE OR REPLACE FUNCTION release_guard.retire_delegate() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF TG_OP='DELETE' OR NOT OLD.active OR NEW.active OR
+    (to_jsonb(NEW)-'active')<>(to_jsonb(OLD)-'active')
+ THEN RAISE EXCEPTION 'identity is immutable'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER retire_delegate BEFORE UPDATE OR DELETE ON release_guard.delegate_identity
+ FOR EACH ROW EXECUTE FUNCTION release_guard.retire_delegate();
 CREATE TABLE IF NOT EXISTS release_guard.delegation_request (
  request_id uuid PRIMARY KEY, parent uuid NOT NULL REFERENCES release_guard.delegation(id),
  revision bigint NOT NULL CHECK(revision>0), scope text UNIQUE NOT NULL REFERENCES release_guard.origin(scope),
@@ -146,7 +172,8 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
    AND sp.archived_at IS NULL AND sp.visibility='workspace'
    AND (d.scope_kind='workspace' OR sp.id=d.project)
    AND CASE WHEN starts_with(a.actor,'oauth:') THEN
-      a.actor='oauth:'||a.subject::text AND d.scope_kind='project' AND d.project=target
+      a.g8_mandate=d.id
+      AND a.actor='oauth:'||a.subject::text AND d.scope_kind='project' AND d.project=target
       AND d.actions=ARRAY['delivery.signoff'] AND d.purpose='internal_delivery'
       AND d.by_action AND d.unmetered AND d.until_revoked
       AND NOT EXISTS(SELECT FROM public.member n WHERE n.user_id=a.subject)

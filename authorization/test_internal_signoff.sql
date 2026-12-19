@@ -24,8 +24,33 @@ BEGIN
  INSERT INTO journal(scope,comment_id,event,after_image) SELECT k,id,'baseline',release_guard.image(n,cfg) FROM public.comment n WHERE id=d.evidence;
  INSERT INTO origin(scope,config,issue_id,started,baseline_sha256,trigger_identity,roots,rows)
   SELECT k,cfg,d.issue,clock_timestamp(),encode(sha256(convert_to(jsonb_agg(after_image)::text,'UTF8')),'hex'),trigger_identity(),1,1 FROM journal WHERE scope=k;
- INSERT INTO delegate_identity VALUES(who,true,sub,d.workspace,d.project,now()+interval '1 day');
+ d.valid_from:=clock_timestamp()-interval '1 hour';
  INSERT INTO delegation SELECT d.*;
+ BEGIN
+  INSERT INTO delegate_identity(actor,active,subject,workspace,project,g8_mandate)
+   VALUES(who,true,sub,d.workspace,gen_random_uuid(),d.id);
+  ASSERT false;
+ EXCEPTION WHEN no_data_found THEN NULL; END;
+ BEGIN
+  INSERT INTO delegate_identity VALUES(who,true,sub,d.workspace,d.project,now()+interval '4 years',d.id);
+  ASSERT false;
+ EXCEPTION WHEN raise_exception THEN NULL; END;
+ BEGIN
+  INSERT INTO delegate_identity VALUES(who,true,sub,d.workspace,d.project,now()+interval '1 day',d.id);
+  ASSERT (SELECT expires_at=now()+interval '1 day' FROM delegate_identity WHERE actor=who);
+  RAISE SQLSTATE 'P0004' USING MESSAGE='short';
+ EXCEPTION WHEN SQLSTATE 'P0004' THEN IF SQLERRM<>'short' THEN RAISE;END IF; END;
+ BEGIN
+  PERFORM register_g8_identity(d.id,clock_timestamp()+interval '200 milliseconds');
+  PERFORM pg_sleep(.25);
+  PERFORM internal_signoff(who,d.project,NULL,NULL,NULL,NULL);
+  ASSERT false;
+ EXCEPTION WHEN no_data_found THEN NULL; END;
+ PERFORM register_g8_identity(d.id);
+ BEGIN PERFORM register_g8_identity(d.id); ASSERT false; EXCEPTION WHEN unique_violation THEN NULL; END;
+ ASSERT NOT has_function_privilege('release_guard_reader','release_guard.register_g8_identity(uuid,timestamptz)','EXECUTE');
+ ASSERT (SELECT expires_at AT TIME ZONE 'Asia/Shanghai'=(d.valid_from AT TIME ZONE 'Asia/Shanghai')+interval '3 years'
+   FROM delegate_identity WHERE actor=who);
  ASSERT internal_signoff(who,d.project,NULL,NULL,NULL,NULL)->'pending'='[]';
  BEGIN PERFORM internal_signoff(who,gen_random_uuid(),NULL,NULL,NULL,NULL);ASSERT false;EXCEPTION WHEN no_data_found THEN NULL;END;
  BEGIN PERFORM internal_signoff('oauth:'||gen_random_uuid(),d.project,NULL,NULL,NULL,NULL);ASSERT false;EXCEPTION WHEN no_data_found THEN NULL;END;
@@ -58,8 +83,7 @@ BEGIN
  END LOOP;
  ASSERT (SELECT count(*)=2 FROM internal_receipt);
  ASSERT NOT EXISTS(SELECT FROM ticket);
- UPDATE delegate_identity SET expires_at=clock_timestamp()+interval '30 days' WHERE actor=who;
- BEGIN UPDATE delegate_identity SET expires_at=clock_timestamp()+interval '91 days' WHERE actor=who;
+ BEGIN UPDATE delegate_identity SET expires_at=expires_at+interval '1 second' WHERE actor=who;
   ASSERT false;EXCEPTION WHEN raise_exception THEN NULL;END;
  UPDATE delegate_identity SET active=false WHERE actor=who;
  BEGIN UPDATE delegate_identity SET active=true,expires_at=clock_timestamp()+interval '60 days' WHERE actor=who;
