@@ -1,6 +1,25 @@
 # 受托审批与执行授权
 
-先查当前原卡及已批准的动作。CLOU-121 的代表轮登记已有单次原件，缺的是独立核源。经办人沿原号补证，不能请 Dot 重新批准来跳过阻断。已有拒绝、暂停或撤销先停止相应执行，在途按原号核对。
+先核已有许可，见证、逐件签认与实际执行各自核权。CLOU-121 代表轮已登记一次、余量为零，禁止重放。
+
+## G8 项目级内部签认
+
+腾讯 cloud-work 凡人项目的[委托原件 r1](http://10.207.56.3:3000/cloud-work/issues/CLOU-115#comment-01a28c5b-832a-7616-bf83-958faad34879)由 owner 账号按公子指示代录。[原卡交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-115#comment-01a28c73-efa2-7768-b066-4822325edf59)列出逐件操作。父委托 dc1d9ef8-c924-4002-8bbc-3057a861c55d 持续至撤销，仅适用于 delivery.signoff。无其他项目、正式接受、录音、领用、加额、付费、部署、发布、转委托或扩权权限。每个项目须有独立主体标识、原件与映射。
+
+1. 在进行中或审核中的原卡，对同版清单原始字节取 SHA-256 小写十六进制 H。清单列交付范围、必交文件及定位、各项摘要、保留项。独审原生 Run 留评，首行写 `INTERNAL-REVIEW/1 H pass` 或 `INTERNAL-REVIEW/1 H hold`，下一行写核验依据和结论。核实独立资格与实际材料，无证或未通过用 hold。
+2. 独审 Run 完成后，当前项目负责人用另一个原生 Run 直接回复该评论，正文仅 `INTERNAL-SIGNOFF/1 H`。两者都可带独立 /note 前缀。须原始 r1 且两个 Run 完成。换版用新评和新请求，旧待签失效。退回后补证可同摘要重送，已通过或上送的同件禁止再签。
+3. 专属 OAuth 调 `get_approval_connection(project_id)` 查 delegation。state=active 时核 source、identity_expires_at、pending 和 more。最多返回最早 20 项，办理后重查。server_tools 复用 tools/list 的当前身份过滤，不证明宿主已刷新。按 issue_id、review_id 和 request_id 复读原件及同版清单，review_pass 只是岗位声明，G8 仍须逐件判断。缺证 return，重大争议 escalate 并沿原路交公子，符合才 approve。用 `decide_delegation(request_id, revision=1, choice, reason)`，超时先按原号 `get_delegation_receipt(project_id, request_id)`。记录回执并交主责核收。失联、状态不明或工具不可见时停签，禁借见证代办。
+4. 回执仅存 release_guard.internal_receipt，不能取票。正式 episode.accept 仍须实际执行端独立验权。批准人直接回复委托根帖暂停或撤销，核实后由管理员按父号更新状态和修订。账户撤访或源卡留痕断链须停签。不得删帖恢复。
+
+### 运维
+
+专属身份首次有效至北京时间 2027-03-19 11:55，提前 30 天由运维核同一机密客户端、主体、项目授权、启用状态、实时回读和撤销记录。只在有效期内将原行 expires_at 续至不超过当前时间加 90 天。凭据轮换须两端同时核对，不延长业务权限。到期或停用不能靠续期恢复。无自动续期任务。
+
+安装依赖 native_answer.sql、native_sources.sql、delegation.sql、delegation_read.sql 和 internal_signoff.sql。源卡首次登记在同一事务锁定原生评论后核当前原件、基线、工作区触发器指纹和父委托，专用 scope 为 mandate_source_ 加去连字符的原件 UUID。仅留痕，禁生成业务授权。项目成员行锁需非登录角色 release_guard_owner 的 project_member 三列读及 added_by 单列 UPDATE。入口只用行锁。数据库不可绕过原件直接设有效。
+
+2026-12-19 腾讯备份 /var/backups/guard-signoff.wIunxCdn，Vultr 旧代码 /var/backups/ds-signoff.GEKFtf6G/original。回退先暂停父项并递增 revision，按原号核在途及回执，撤专属映射和 systemd 专用凭据挂载，再还原服务代码并复验原查询。保留账本、停令、历史回执及本轮撤权修正，不整库覆盖。腾讯验证基线 106 条、20 根、缺父 0，原卡交接后第 107 条增量留痕。隔离验证不替代真实签件。
+
+## 原生成员受托审批
 
 只有新的判断落入有效委托时才走受托审批。委托决定只在上级已核定的边界内生效。普通项目操作沿用原生权限，没有额外巡查或审批服务。决策建议、见证与执行许可分别记录。外发、治理规则调整、提权、超界及转委托不适用。
 

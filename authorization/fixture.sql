@@ -12,6 +12,7 @@ INSERT INTO public.agent_task_queue SELECT '77777777-7777-4777-8777-777777777777
 INSERT INTO public.task_token(token_hash,task_id,workspace_id,user_id,agent_id,expires_at) SELECT 'fixture',q.id,i.workspace_id,gen_random_uuid(),q.agent_id,now()+interval '1 day' FROM public.agent_task_queue q,public.issue i;
 INSERT INTO public.comment(id,workspace_id,issue_id,author_type,author_id,content)
 SELECT gen_random_uuid(),workspace_id,id,'agent',assignee_id,'ordinary' FROM public.issue;
+CREATE TABLE public.project_member(workspace_id uuid,project_id uuid,user_id uuid,added_by uuid,created_at timestamptz DEFAULT now());
 CREATE TABLE public.member(id uuid default gen_random_uuid(),workspace_id uuid,user_id uuid,role text,created_at timestamptz DEFAULT now()-interval '1 day');
 CREATE TABLE public.agent(id uuid primary key,workspace_id uuid,owner_id uuid,archived_at timestamptz);
 CREATE TABLE public.attachment(id uuid primary key,workspace_id uuid,issue_id uuid,comment_id uuid,url text,size_bytes bigint);

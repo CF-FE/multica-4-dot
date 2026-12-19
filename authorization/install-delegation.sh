@@ -7,6 +7,14 @@ cd /opt/multica-guard
 pg(){ docker exec -i multica-postgres-1 psql -XqAt -U multica -v ON_ERROR_STOP=1 "$@"; }
 test ! -e /etc/multica-guard/delegates.json
 test "$(pg -c "SELECT to_regclass('release_guard.delegation') IS NULL")" = t
+# This legacy installer must fail before any downtime on an older schema.
+test "$(pg -c "SELECT to_regprocedure('release_guard.native_answer(text,text,text)') IS NOT NULL AND
+ to_regclass('guard_evidence.native_workspace') IS NOT NULL AND
+ to_regprocedure('release_guard.extra_identity(uuid)') IS NOT NULL AND
+ EXISTS(SELECT FROM pg_attribute WHERE attrelid='public.project_member'::regclass AND attname='added_by' AND NOT attisdropped)")" = t || {
+ echo 'Missing native source functions or project membership schema. Stop before cutover.' >&2
+ exit 1
+}
 python3 -IB compatibility.py --live /opt/multica --installed
 backup=$(mktemp -d /var/backups/guard-delegation.XXXXXXXX)
 echo "$backup"

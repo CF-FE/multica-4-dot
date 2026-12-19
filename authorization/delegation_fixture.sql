@@ -10,6 +10,8 @@ INSERT INTO delegation SELECT gen_random_uuid(),'tencent',author_id,'cloud-dot',
  FROM comment c JOIN issue i ON i.id=c.issue_id WHERE c.content='verified';
 INSERT INTO delegate_identity SELECT delegate,true,gen_random_uuid(),workspace,project,expires_at FROM delegation;
 INSERT INTO member(workspace_id,user_id) SELECT workspace,subject FROM delegate_identity;
+UPDATE member SET role='owner' WHERE user_id IN (SELECT principal FROM delegation);
+UPDATE member SET role='member' WHERE user_id IN (SELECT subject FROM delegate_identity);
 UPDATE origin SET config=config||jsonb_build_object('instance_id','tencent','delegation_id',(SELECT id FROM delegation))
  WHERE scope IN ('test.recording.claim','test.cover.claim','test.media.publish');
 INSERT INTO delegation_request(request_id,parent,revision,scope,frozen)

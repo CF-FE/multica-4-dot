@@ -52,8 +52,11 @@ else
   shadow <sources.sql
   shadow <effect.sql
   shadow <context.sql
+  shadow <native_answer.sql
+  shadow <native_sources.sql
   shadow <delegation.sql
   shadow <delegation_read.sql
+  shadow <internal_signoff.sql
 fi
 test "$(shadow -c "SELECT NOT has_table_privilege('release_guard_reader','release_guard.attestation','INSERT') AND NOT has_table_privilege('release_guard_board','release_guard.ticket','SELECT') AND has_function_privilege('release_guard_reader','release_guard.bind(text,uuid,text,uuid[],text,uuid,text,uuid)','EXECUTE')")" = t
 # For the current image only, recreate the exact state before the last reversible index migration.

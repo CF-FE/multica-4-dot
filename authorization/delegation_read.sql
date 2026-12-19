@@ -31,17 +31,9 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
  CROSS JOIN LATERAL (SELECT o.intact AND NOT o.suspended AND o.boot=pg_postmaster_start_time()
     AND o.trigger_identity=release_guard.trigger_identity()
     AND NOT EXISTS(SELECT FROM release_guard.fault WHERE issue_id=o.issue_id)
-    AND EXISTS(SELECT FROM release_guard.delegate_identity a JOIN public.member m
-      ON m.user_id=a.subject AND m.workspace_id=i.workspace_id
-      WHERE a.actor=d.delegate AND a.workspace=i.workspace_id AND a.project=i.project_id
-      AND a.active AND a.expires_at>now())
-    AND EXISTS(SELECT FROM public.comment e JOIN public.member m
-      ON m.user_id=d.principal AND m.workspace_id=i.workspace_id
-      WHERE e.id=d.evidence AND e.issue_id=d.issue AND e.workspace_id=d.workspace
-      AND e.revision=d.evidence_revision AND e.deleted_at IS NULL AND e.author_type='member'
-      AND e.author_id=d.principal AND encode(sha256(convert_to(e.content,'UTF8')),'hex')=d.evidence_sha) AS ok) live
+    AND release_guard.mandate_live(d,i.project_id) AS ok) live
  WHERE o.scope=binding AND release_guard.can_read(binding,viewer,'connector')
- AND EXISTS(SELECT FROM public.member m WHERE m.workspace_id=i.workspace_id AND m.user_id=viewer)
+ AND release_guard.member_visible(i.workspace_id,i.project_id,viewer)
 $$;
 REVOKE ALL ON FUNCTION release_guard.delegation_read(text,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION release_guard.delegation_read(text,uuid) TO release_guard_board;
