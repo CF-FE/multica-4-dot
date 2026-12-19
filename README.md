@@ -7,6 +7,7 @@
 | 要办的事 | 现行入口 |
 | --- | --- |
 | 交办、复审与交接 | [岗位分工](skills/workspace-coordination/SKILL.md) · [G8 提案](skills/workspace-coordination/SKILL.md#g8-如何提出值得采纳的建议) · [自部署工作流](docs/deploy/self-hosted-workflow-routing.md) · [ADR-010](docs/decisions/010-self-hosted-workflow-routing.md) |
+| 按交付契约协作 | [v3 协作方案](docs/v3/project-collaboration-proposal.md) · [通用交付契约](docs/v3/contracts/delivery.md) · [首件执行方案](docs/v3/project-collaboration-implementation-plan.md) · [ADR-011](docs/v3/decisions/011-delivery-contracts.md) |
 | 召回经验、记录选择与结果 | [决策召回与结果回收](docs/decision-recall-loop.md) · [ADR-008](docs/decisions/008-decision-recall-and-outcomes.md) |
 | 查授权、执行前重验、核回执 | [Authorization Guard](authorization/README.md) · [操作 Skill](skills/authorization-guard/SKILL.md) |
 | 解阻、等待与防重 | [原生唤醒](docs/native-wakeup-cloud.md) · [云端巡查](docs/g8-project-patrol-prompt.md) · [解阻操作](docs/unblock-operations.md) · [设计与验收](docs/project-unblock-loop.md) · [ADR-006](docs/decisions/006-project-unblock-loop.md) |
