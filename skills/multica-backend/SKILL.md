@@ -2,14 +2,14 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.28"
+  version: "0.16.29"
 ---
 
 # Multica 后端接入
 
 reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 continuation --delegated 接手。负责人用原检查点 --receive 结果评论号，核实后加 --review。读回 LEAD-RETURN/1，禁止代签或重复唤醒。
 
-工作区原生 owner/admin 按实际身份和当前权限判断。同一主体同权同范围下，API Token、浏览器、桌面、CLI、MCP 等效，来源仅审计，缺失记 UNKNOWN。见证、委托审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议与历史决定不授执行权。
+按实际身份和范围核 owner/admin。等权渠道仅作审计，缺失记 UNKNOWN。见证、审批、执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议不授执行权。
 
 ## 项目核收
 
@@ -21,7 +21,7 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 
 ## 实例接入与任务操作
 
-win-work DSH 新会话运行标准库 Python 临时目录任务，先核[受管解释器与原岗探针](references/access.md#win-work-dsh-临时目录)。隔离委派沿当前 Run 默认工作根，pwsh 的 workdir 缺省或留空，不猜目录、不扩大生产 ACL。
+`in_progress` 卡每次定向委派 win-work DSH 隔离审核（含同帖补件、复验），按本次真实 source 核[首行 isolated_review 声明](references/governance.md#项目核收)。仅选目录，不加权限。沿 Run 默认工作根，pwsh 不指定 workdir。新会话先核[临时目录探针](references/access.md#win-work-dsh-临时目录)。
 
 云端 `read_issue_thread` 随连接的原生读取范围生效。核实例、工作区、项目、Issue 和原评论 UUID。读取失败先核连接身份、项目可见性、卡片归属与分页，必要时用获准的 CLI 账号分开补证。不要为排查读取把项目加到 `audit_thread_projects`，该项控制普通定向回复，实例已启用写动作时加项可能放开回复。
 
@@ -34,7 +34,7 @@ win-work DSH 新会话运行标准库 Python 临时目录任务，先核[受管�
 
 ## Daemon 与原卡验证
 
-CLOU-121 P023 代表轮的授权状态使用[腾讯服务端撤销核验](references/access.md#腾讯服务端撤销核验)。原生 CLI 读原件和卡片归属，按 authorization-guard 区分只读查询和资格登记，只有登记由负责人沿原任务在线消费一次凭据。未接入项目不套用。P023 采用原生评论 UUID 关联 Decision Service，镜像仅供对账。原生暂停撤销立即停新，不等镜像刷新。Decision Service 的 `get_v2_guard_reference` 用 project_id 和原批准评论 UUID（source_id）核 observed_at、sequence 及脱敏回执。观察时间、查询时间和同步完成时间分开。镜像不授执行权，实时诊断及按执行号对账仍查 Guard。腾讯只读看板 http://10.207.56.3:18741/ 仅在 EasyTier 内网使用，在同一浏览器用获准 Multica 账号登录。按项目、任务、等级或执行号核回执。无访问权时不转交 Cookie、任务令牌或短票。
+受管动作按[腾讯服务端撤销核验](references/access.md#腾讯服务端撤销核验)查原件和实际写者。P023 额度已用尽，只读对账。
 
 涉及上游工单、GitHub Issue 等外部回件，按[外部等待复查](references/cli-v0.16.0.md#外部等待复查)核实事件来源和回收人。按实际阻塞程度选择原生复查间隔，调档先核历史、剩余次数及截止时间，沿原规则操作。只读跟进不包含对外发言授权。
 

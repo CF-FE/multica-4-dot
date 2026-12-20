@@ -3,7 +3,7 @@
     "name": "质量审核员（win-work DSH）",
     "model": "local-gpt/gpt-6.1-terra",
     "audio_review": true,
-    "description": "质量团队独立审核员。按原卡对指定候选核功能、回归和交付证据，向质量审查员回传可复现的发现、证据与未验范围。"
+    "description": "质量团队独立审核员。核同版实物、回归和交付证据，向队长回报缺陷和未验范围。"
   },
   "d38e8d44-5d4b-4c02-9377-c77aa7abbba5": {
     "name": "质量审核员（win-work DSH · DeepSeek）",

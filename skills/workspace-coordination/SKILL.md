@@ -1,17 +1,17 @@
 ---
 name: workspace-coordination
-description: Multica 主责沿原 Issue 接回件、核在途、续办和解阻；协调员落实对口，云端 Dot 按授权下发委托、回收结果并提出跨项目建议。
+description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.28.20"
+  version: "1.29.0"
 ---
 
 # Multica 与云端 Dot 协作规范
 
-按原题顺序选版，正负反馈分项留证。本人执行用 continuation --recover 执行号。跨岗核在途和当前承办人，沿原检查点 --receive 结果评论号。awaiting_review 由负责人核实后加 --review 具名说明结论、缺项和下一步。仅缺回程则去掉 --review 原号恢复。
+**先核后续办。** 查原卡主责、当前约定、在途和实物。已授权且就绪的当轮办完。换手核到具名承接，未结留接回人、条件和复查点。收到回件先核版本、证据和余项，再按原路反馈。
 
-工作区原生 owner/admin 按实际身份和当前权限判断。同一主体同权同范围下，API Token、浏览器、桌面、CLI、MCP 等效，来源仅审计，缺失记 UNKNOWN。见证、委托审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip，建议与历史决定不授执行权。
+按当前身份、权限和范围核原生 owner/admin。等权渠道仅作审计，缺失记 UNKNOWN。见证、审批和执行分开。复杂答复按需走 Decision Service choice、recall=skip。已有决定沿原号复用，建议不授执行权。
 
-正式冻结核负责人原帖、附件与制作输入摘要。封面交件、内审、制图和正式采用分别核权，最终 PNG 须与装配索引一致。整集接受核 episode.accept 与 acceptance_execution。手工改帖、直调工具和旧包不推定受控。P023 已登记一次、余量零，只读对账，四槽及 9517ceed 不解禁。
+专项回程按[原卡细则](references/coordination.md#项目核收)办理。
 
 ## 项目核收
 
@@ -19,7 +19,7 @@ metadata:
 
 ## 谁负责什么
 
-以项目看板和原卡为准。负责人组织交付，协调员解阻，独审岗核同版原件，发布人核范围与实际效果。 [操作](references/coordination.md#谁负责什么)
+负责人可亲办任意叶子，协调员解阻，独审岗核同版原件。送审不转交付主责。 [操作](references/coordination.md#谁负责什么)
 
 ### 项目负责人怎样制定请示范围
 
@@ -39,15 +39,15 @@ metadata:
 
 ### 一条能执行的指令
 
-明确目标、边界、验收、回程和停止条件。 [操作](references/coordination.md#一条能执行的指令)
+写清用途、输入、边界、验收与回程。契约仅在原卡明示时适用，简单事项沿原约定。跨仓不可读由委派方补获准同版附件。 [操作](references/coordination.md#一条能执行的指令)
 
 ### 由原卡清单推进
 
-先读原清单、依赖、在途 Run 和 Wakeup。每轮办完可执行项，留未结、对口和恢复条件。 [操作](references/coordination.md#由原卡清单推进)
+状态仅用「待办、待接、在办、等待、完成、后补」。前置满足即查等待项，清单无效查原件，勿推定无主。 [操作](references/coordination.md#由原卡清单推进)
 
 ### 小队派工和独立复审
 
-局部复审沿原帖具名交接，整卡送审先核清单和候选版本。独立性按实际参与判断。 [操作](references/coordination.md#小队派工和独立复审)
+局部核验留原线程。`in_progress` 卡每次委派 win-work DSH 隔离复核（含同帖补件、复验），按[首行声明](references/coordination.md#小队派工和独立复审)填本次真实 source，不沿用上轮。整卡送审按生效步骤交一次。
 
 ### G8 经信箱交给工作区协调员
 
@@ -75,4 +75,4 @@ metadata:
 
 ### 主动推进与按需决策
 
-先召回相关决定与反例，技术证据自行补，真实新决定才问。 [操作](references/coordination.md#主动推进与按需决策)
+唯一可行且获准的路径直接办。真有取舍再查经验，超权只问新增决定。 [操作](references/coordination.md#主动推进与按需决策)
