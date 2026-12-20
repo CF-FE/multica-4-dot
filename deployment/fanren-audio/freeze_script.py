@@ -5,9 +5,10 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard_writer as guard
@@ -26,9 +27,52 @@ def native(actor, token, *args):
     env = dict(os.environ, MULTICA_TOKEN=token, MULTICA_TASK_ID=actor["task"])
     cli = os.environ["MULTICA_CLI_PATH"]
     require(Path(cli).is_absolute())
-    result = subprocess.run([cli, "--workspace-id", actor["workspace"], "--output", "json", *args],
+    # The download command returns JSON directly and rejects --output.
+    output = [] if args[:2] == ("attachment", "download") else ["--output", "json"]
+    result = subprocess.run([cli, "--workspace-id", actor["workspace"], *output, *args],
                             env=env, capture_output=True, check=True, timeout=60)
     return json.loads(result.stdout)
+
+
+def verify_download(actor, read, meta, expected):
+    # A resumed Run can reuse a workdir. Verify the daemon's issue/agent
+    # marker and allocate a fresh private child for this verified task.
+    root = Path.cwd()
+    marker = root / ".multica" / "daemon_task_context.json"
+    require(guard.valid_uuid(actor["task"]) and root != root.parent
+            and marker.resolve(strict=True) == marker and marker.is_file())
+    context = json.loads(marker.read_bytes())
+    require(context["managed_by"] == "multica-daemon-task"
+            and context["issue_id"] == actor["issue"] and context["agent_id"] == actor["agent"])
+    folder = Path(mkdtemp(prefix=f'.freeze-{actor["task"]}-', dir=root))
+    require(folder.parent == root and folder.resolve(strict=True) == folder)
+    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        original = os.fstat(directory)
+        require(original.st_uid == os.getuid() and stat.S_IMODE(original.st_mode) == 0o700
+                and not os.listdir(directory))
+        saved = read("attachment", "download", meta["id"], "-o", str(folder))
+        name, = os.listdir(directory)
+        path = folder / name
+        size = meta["size_bytes"]
+        require(saved["id"] == meta["id"] and saved["filename"] == name == meta["filename"]
+                and saved["path"] == str(path) and str(saved["size"]) == str(size)
+                and path.resolve(strict=True) == path and os.path.samestat(original, folder.lstat()))
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == size)
+            data = stream.read(size + 1)
+            require(len(data) == size and sha256(data).hexdigest() == expected)
+        # Never clean up by a path supplied by the CLI or recursively remove
+        # unexpected material. Retain failed downloads for reconciliation.
+        require(os.listdir(directory) == [name] and os.path.samestat(original, folder.lstat())
+                and os.path.samestat(info, os.stat(name, dir_fd=directory, follow_symlinks=False)))
+        os.unlink(name, dir_fd=directory)
+        require(os.path.samestat(original, folder.lstat()))
+        folder.rmdir()
+    finally:
+        os.close(directory)
 
 
 def inspect(actor, read, subject, attachment_comment):
@@ -58,13 +102,9 @@ def inspect(actor, read, subject, attachment_comment):
     require(row["issue_id"] == meta["issue_id"] == issue and meta["workspace_id"] == ws
             and row["type"] == "comment" and row["revision"] == 1 and not row.get("deleted_at")
             and row["id"] == meta["comment_id"] and row["author_id"] == meta["uploader_id"]
-            and row["author_type"] == meta["uploader_type"] and 0 < meta["size_bytes"] <= 8_388_608)
-    with TemporaryDirectory() as tmp:
-        saved = read("attachment","download",attachment,"-o",tmp)
-        path, = Path(tmp).resolve().iterdir()
-        require(saved["id"] == attachment and path.resolve() == path and path.is_file()
-                and path.stat().st_size == meta["size_bytes"]
-                and sha256(path.read_bytes()).hexdigest() == subject["version"])
+            and row["author_type"] == meta["uploader_type"]
+            and type(meta["size_bytes"]) is int and 0 < meta["size_bytes"] <= 8_388_608)
+    verify_download(actor, read, meta, subject["version"])
     return notes
 
 

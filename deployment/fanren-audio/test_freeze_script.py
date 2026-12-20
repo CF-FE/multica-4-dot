@@ -1,4 +1,9 @@
+from contextlib import chdir
+import json
+import os
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -18,13 +23,19 @@ def uid():
 class Freeze(unittest.TestCase):
     def setUp(self):
         self.actor = a = {k:uid() for k in ("workspace","issue","project","task","agent")}
+        self.workspace = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(chdir(self.workspace))
+        self.marker = self.workspace/".multica"/"daemon_task_context.json"
+        self.marker.parent.mkdir()
+        self.marker.write_text(json.dumps(dict(managed_by="multica-daemon-task",
+                                               issue_id=a["issue"],agent_id=a["agent"])))
         self.data = b"fixture"
         self.args = (uid(),uid(),sha256(self.data).hexdigest(),"v2")
         self.team = dict(id=a["project"],workspace_id=a["workspace"],lead_id=a["agent"],lead_type="agent")
         self.card = dict(id=a["issue"],workspace_id=a["workspace"],assignee_id=a["agent"],assignee_type="agent",
                          project_id=a["project"],status_category="in_progress")
         self.meta = dict(comment_id=self.args[0],id=self.args[1],issue_id=a["issue"],workspace_id=a["workspace"],
-                         uploader_type="agent",uploader_id=uid(),size_bytes=len(self.data))
+                         uploader_type="agent",uploader_id=uid(),size_bytes=len(self.data),filename="test.tsv")
         self.rows = [dict(id=self.args[0],type="comment",revision=1,attachments=[self.meta],issue_id=a["issue"],
                           author_id=self.meta["uploader_id"],author_type="agent")]
         self.rules = []
@@ -45,8 +56,13 @@ class Freeze(unittest.TestCase):
 
     def native(self, actor, token, *args):
         if args[:2] == ("attachment","download"):
-            (Path(args[-1])/"test.tsv").write_bytes(self.data)
-            return dict(id=args[2])
+            folder = Path(args[-1])
+            self.assertEqual(folder.parent,self.workspace)
+            self.assertTrue(folder.name.startswith(".freeze-"+actor["task"]+"-"))
+            self.assertEqual(folder.stat().st_mode & 0o777,0o700)
+            path = folder/"test.tsv"
+            path.write_bytes(self.data)
+            return dict(id=args[2],path=str(path),filename=path.name,size=str(len(self.data)))
         if args[:3] == ("issue","comment","add"):
             self.writes.append(args)
             self.rows.append(dict(id=uid(),issue_id=actor["issue"],author_id=actor["agent"],author_type="agent",
@@ -98,6 +114,71 @@ class Freeze(unittest.TestCase):
         with patch.dict(f.os.environ, MULTICA_CLI_PATH="multica"), patch.object(f.guard, "native_identity", return_value=(actor["task"],"fixture")):
             with self.assertRaises(PermissionError):
                 original_native(actor,"fixture","issue","get",actor["issue"])
+
+    def test_only_download_omits_output(self):
+        a = self.actor
+        prefix = ["/fixture/multica","--workspace-id",a["workspace"]]
+        with patch.dict(os.environ,MULTICA_CLI_PATH=prefix[0]), patch.object(
+                f.guard,"native_identity",return_value=(a["task"],"fixture")), patch.object(
+                f.subprocess,"run",return_value=subprocess.CompletedProcess([],0,b"{}")) as invoke:
+            for args in (["attachment","download",self.args[1],"-o","/fixture/output"],
+                         ["issue","get",a["issue"]],["project","get",a["project"]],
+                         ["issue","comment","list",a["issue"]],["issue","comment","add",a["issue"]]):
+                self.assertEqual(original_native(a,"fixture",*args),{})
+                fmt = [] if args[:2] == ["attachment","download"] else ["--output","json"]
+                self.assertEqual(invoke.call_args.args[0],prefix+fmt+args)
+                self.assertTrue(invoke.call_args.kwargs["check"])
+            invoke.side_effect = subprocess.CalledProcessError(1,["fixture"])
+            with self.assertRaises(subprocess.CalledProcessError):
+                original_native(a,"fixture","attachment","download",self.args[1])
+            self.assertEqual(invoke.call_count,6)
+
+    def test_requires_bound_workdir_and_leaves_no_verified_download(self):
+        self.assertEqual(list(self.workspace.iterdir()),[self.marker.parent])
+        for key in ("agent_id","issue_id","managed_by"):
+            data = json.loads(self.marker.read_bytes())
+            self.marker.write_text(json.dumps({**data,key:uid()}))
+            with self.assertRaises(PermissionError):
+                f.run("freeze",*self.args)
+            self.marker.write_text(json.dumps(data))
+        self.marker.unlink()
+        with self.assertRaises(FileNotFoundError):
+            f.run("freeze",*self.args)
+        self.assertEqual(self.writes,[])
+
+    def test_untrusted_result_stops_before_guard_or_write(self):
+        outside = self.workspace/"outside"
+        outside.write_bytes(self.data)
+        for fault in ("id","size","filename","path","extra","symlink","hardlink","changed","moved","failed"):
+            def download(actor,token,*args):
+                result = self.native(actor,token,*args)
+                if args[:2] != ("attachment","download"):
+                    return result
+                path = Path(result["path"])
+                if fault in result:
+                    result[fault] = str(outside) if fault=="path" else uid()
+                elif fault=="extra":
+                    (path.parent/"extra").write_bytes(b"keep")
+                elif fault in ("symlink","hardlink"):
+                    path.unlink()
+                    (path.symlink_to if fault=="symlink" else path.hardlink_to)(outside)
+                elif fault=="changed":
+                    path.write_bytes(b"x"*len(self.data))
+                elif fault=="moved":
+                    path.parent.rename(self.workspace/"moved")
+                    path.parent.mkdir()
+                    path.write_bytes(self.data)
+                elif fault=="failed":
+                    raise subprocess.CalledProcessError(1,["fixture"])
+                return result
+            with self.subTest(fault=fault), patch.object(f,"native",side_effect=download), patch.object(
+                    f.guard,"request") as request:
+                with self.assertRaises((OSError,ValueError,subprocess.CalledProcessError)):
+                    f.run("freeze",*self.args)
+                request.assert_not_called()
+                self.assertEqual(outside.read_bytes(),self.data)
+                self.assertFalse(self.writes)
+        self.assertEqual(next(self.workspace.glob(".freeze-*/extra")).read_bytes(),b"keep")
 
     def test_distinct_attachment_thread(self):
         original = uid()

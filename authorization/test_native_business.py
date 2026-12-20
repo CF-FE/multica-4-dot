@@ -190,19 +190,26 @@ class Business(unittest.TestCase):
 
     def test_auto_freeze(self):
         import runpy
+        from contextlib import chdir
         from decision_loop import writers
         code=runpy.run_path(str(ROOT.parent/"deployment/fanren-audio/freeze_script.py"))["run"].__globals__
+        workspace=Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(chdir(workspace))
+        marker=workspace/".multica"/"daemon_task_context.json"
+        marker.parent.mkdir()
+        marker.write_text(json.dumps(dict(managed_by="multica-daemon-task",issue_id=self.card,agent_id=self.agent)))
         parent,asset=uid(),uid()
         data=b"synthetic script"
         inputs=dict(parent=parent,attachment=asset,sha=fixture.sha256(data).hexdigest(),version="v1")
         sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content)
                 VALUES ('{parent}','{self.ws}','{self.card}','member','{self.owner}','script')""")
         meta=dict(id=asset,issue_id=self.card,workspace_id=self.ws,comment_id=parent,
-                  uploader_id=self.owner,uploader_type="member",size_bytes=len(data))
+                  uploader_id=self.owner,uploader_type="member",size_bytes=len(data),filename="test.txt")
         def native(actor,token,*args):
             if args[:2]==("attachment","download"):
-                (Path(args[-1])/"test.txt").write_bytes(data)
-                return dict(id=asset)
+                path=Path(args[-1])/"test.txt"
+                path.write_bytes(data)
+                return dict(id=asset,filename=path.name,path=str(path),size=str(len(data)))
             if args[:3]==("issue","comment","list"):
                 rows=json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE id='{parent}' OR parent_id='{parent}'"))
                 next(r for r in rows if r["id"]==parent)["attachments"]=[meta]
