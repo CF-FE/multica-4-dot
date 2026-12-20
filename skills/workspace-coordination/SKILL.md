@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.30.2"
+  version: "1.31.0"
 ---
 
 # Multica 与云端 Dot 协作规范
@@ -23,7 +23,7 @@ metadata:
 
 ### 项目负责人怎样制定请示范围
 
-授权内自主处理，只有超界或实质歧义才合并请示新增项。 [操作](references/coordination.md#项目负责人怎样制定请示范围)
+项目专责查项目概览，单次授权查原件。拆分、回件或条件变化当轮续办。缺证先补，确需决定就沿原路请示并核送达、接回和实办。 [操作](references/coordination.md#项目负责人怎样制定请示范围)
 
 ### mac-work 项目登记器维护授权
 
