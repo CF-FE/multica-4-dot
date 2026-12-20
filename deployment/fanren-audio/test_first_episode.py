@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import os
 import wave
 import io
 from pathlib import Path
@@ -231,25 +232,78 @@ class FirstEpisodeTests(TestCase):
         self.assertEqual(proposal["projected"]["first"],1)
         self.assertEqual(list(self.folder.iterdir()),[self.inputs])
 
+    def receive_fixture(self,files):
+        # Exercise the receiver in the existing test workspace. All bytes are
+        # isolated fixtures, with no operational keys or installed enrollment.
+        import first_release
+        dst=self.root/"received"
+        dst.mkdir()
+        for name,data in files.items():
+            with (dst/name).open("xb") as f:
+                f.write(data)
+        pin=fe.digest(files["SHA256.json"])
+        self.assertEqual(first_release.verify(dst,pin),pin)
+        return dst
+
     def test_private_candidate_rejects_unpinned_and_disabled_inputs(self):
         import first_release
         self.enterContext(patch.object(first_release,"baseline",return_value=fe.load(fe.canonical(self.spec))))
         src=self.put("fixture.json",self.spec)
         spec=self.inputs/src["file"]
-        dst=self.root/"candidate"
         shared={key:b"isolated" for key in first_release.SHARED}
         with self.assertRaises(ValueError):
-            first_release.build(spec,"0"*64,self.inputs,dst,shared,None)
-        self.assertFalse(dst.exists())
+            first_release.assemble(spec,"0"*64,self.inputs,shared,None)
         with self.assertRaises(KeyError):
-            first_release.build(spec,src["sha256"],self.inputs,dst,shared,None)
+            first_release.assemble(spec,src["sha256"],self.inputs,shared,None)
         self.enterContext(patch.object(fc,"attest"))
-        manifest=first_release.build(spec,src["sha256"],self.inputs,dst,shared,None)
-        self.assertEqual(manifest,fe.digest((dst/"SHA256.json").read_bytes()))
-        self.assertIn(src["sha256"],(dst/"first_cast.py").read_text())
+        files=first_release.assemble(spec,src["sha256"],self.inputs,shared,None)
+        self.assertIn(src["sha256"].encode(),files["first_cast.py"])
         self.assertEqual(fc.ENROLLED,{})
-        with self.assertRaises(ValueError):
-            first_release.build(spec,src["sha256"],self.inputs,dst,shared,None)
+        disabled=self.put("disabled.json",dict(self.spec,enabled=False))
+        with self.assertRaisesRegex(ValueError,"missing approved contracts"):
+            first_release.assemble(self.inputs/disabled["file"],disabled["sha256"],self.inputs,shared,None)
+
+    def test_private_publisher_or_receiver_only(self):
+        import first_release
+        self.enterContext(patch.object(first_release,"baseline",return_value=self.spec))
+        self.enterContext(patch.object(fc,"attest"))
+        src=self.put("fixture.json",self.spec)
+        dst=self.root/"candidate"
+        args=(self.inputs/src["file"],src["sha256"],self.inputs,dst,
+              {key:b"isolated" for key in first_release.SHARED},None)
+        if os.name=="posix":
+            manifest=first_release.build(*args)
+            self.assertEqual(manifest,fe.digest((dst/"SHA256.json").read_bytes()))
+            self.assertEqual(dst.stat().st_mode & 0o777,0o700)
+            with self.assertRaisesRegex(ValueError,"new physical directory"):
+                first_release.build(*args)
+        else:
+            with self.assertRaisesRegex(ValueError,"private publishing host"):
+                first_release.build(*args)
+            self.assertFalse(dst.exists())
+
+    def test_receiver_checks_pinned_manifest_inventory_and_content(self):
+        import first_release
+        self.enterContext(patch.object(first_release,"baseline",return_value=self.spec))
+        self.enterContext(patch.object(fc,"attest"))
+        src=self.put("fixture.json",self.spec)
+        files=first_release.assemble(self.inputs/src["file"],src["sha256"],self.inputs,
+                                     {key:b"isolated" for key in first_release.SHARED},None)
+        pin=fe.digest(files["SHA256.json"])
+        dst=self.receive_fixture(files)
+        with self.assertRaisesRegex(ValueError,"hash mismatch"):
+            first_release.verify(dst,"0"*64)
+        extra=dst/"other.txt"
+        extra.write_bytes(b"extra")
+        with self.assertRaisesRegex(ValueError,"inventory"):
+            first_release.verify(dst,pin)
+        extra.unlink()
+        (dst/"role_cast.py").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError,"hash mismatch"):
+            first_release.verify(dst,pin)
+        (dst/"role_cast.py").unlink()
+        with self.assertRaisesRegex(ValueError,"inventory"):
+            first_release.verify(dst,pin)
 
     def test_reject_unrelated_gpu_owner_and_quality_hold(self):
         foreign=uid(42)
@@ -304,12 +358,11 @@ class FirstEpisodeTests(TestCase):
                              started_at=born,completed_at=born) for c in notes]
             return notes
         ref=self.put("approved.json",spec)
-        dst=self.root/"release"
         shared={key:b"fixture" for key in first_release.SHARED}
         for change in [dict(author_id=uid(9)), dict(parent_id=uid(8)), dict(revision=2)]:
             with patch.dict(notes[-1],change),self.assertRaises(ValueError):
-                first_release.build(self.inputs/ref["file"],ref["sha256"],self.inputs,dst,shared,read)
-        first_release.build(self.inputs/ref["file"],ref["sha256"],self.inputs,dst,shared,read)
+                first_release.assemble(self.inputs/ref["file"],ref["sha256"],self.inputs,shared,read)
+        dst=self.receive_fixture(first_release.assemble(self.inputs/ref["file"],ref["sha256"],self.inputs,shared,read))
         with patch.object(fc,"ENTRY",dst/"first_cast.py"),patch.dict(fc.ENROLLED,{self.issue:ref["sha256"]}):
             fc.attest(fc.installed(self.issue),read)
             with patch.dict(notes[0],content="changed"),self.assertRaises(ValueError):

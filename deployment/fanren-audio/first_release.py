@@ -1,5 +1,6 @@
 """Build a pinned candidate in a NEW private folder only. No active release changes."""
 import argparse
+import os
 import subprocess
 from pathlib import Path
 import sys
@@ -31,7 +32,7 @@ def check_baseline(spec):
     # The same pinned project index caps expiry and every quota in compile_profile.
 
 
-def build(path, expected, inputs, dst, sources, read):
+def assemble(path, expected, inputs, sources, read):
     raw = path.read_bytes()
     require(digest(raw)==expected,"different release input")
     spec = load(raw)
@@ -47,19 +48,41 @@ def build(path, expected, inputs, dst, sources, read):
     require(files["first_cast.py"].count(key)==1,"unreviewed adapter")
     files["first_cast.py"]=files["first_cast.py"].replace(key,b"ENROLLED = "+canonical({uid:expected}))
     files["first-active.json"]=raw
-    manifest=canonical({name:digest(blob) for name,blob in files.items()})
+    files["SHA256.json"]=canonical({name:digest(blob) for name,blob in files.items()})
+    return files
+
+
+def verify(dst, expected):
+    """Read back the transferred package against the publisher's manifest pin."""
+    from first_episode import asset
+    require(dst.is_absolute() and dst.resolve(strict=True)==dst, "redirected release directory")
+    raw=asset(dst,dict(file="SHA256.json",sha256=expected))
+    manifest=load(raw)
+    names=set(SHARED+EXTRA+("first-active.json",))
+    require(set(manifest)==names and {p.name for p in dst.iterdir()}==names|{"SHA256.json"},
+            "unexpected release inventory")
+    for name in names:
+        asset(dst,dict(file=name,sha256=manifest[name]))
+    return expected
+
+
+def build(path, expected, inputs, dst, sources, read):
+    require(os.name=="posix", "build on the private publishing host, verify on Windows")
+    files=assemble(path,expected,inputs,sources,read)
     require(dst.resolve()==dst and not dst.exists(),"use a new physical directory")
     dst.mkdir(mode=0o700)
+    require(dst.stat().st_mode & 0o777 == 0o700, "private release directory required")
     for name,blob in files.items():
         with (dst/name).open("xb") as stream:
             stream.write(blob)
-        require((dst/name).read_bytes()==blob,"release candidate drift")
-    with (dst/"SHA256.json").open("xb") as stream:
-        stream.write(manifest)
-    return digest(manifest)
+    return verify(dst,digest(files["SHA256.json"]))
 
 
 if __name__=="__main__":
+    if sys.argv[1:2]==["verify"]:
+        _,_,folder,expected=sys.argv
+        print(verify(Path(folder).absolute(),expected))
+        sys.exit()
     import role_package
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path",type=Path)
