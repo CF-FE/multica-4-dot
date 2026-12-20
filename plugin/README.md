@@ -14,7 +14,9 @@
 
 ### v3 交接与责任复查
 
-2026-12-20 更新[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 原 USER / PRIVATE 发行，版本 1.0.29，发行 ID `splugrel_6b2724d14ed08191a62944acf17fa92d`。两份清单只升版本，沿用原 App、权限、展示信息与私聊核证参考。其余两份 Skill 文件来自 `0dff5eb`。全部六文件逐字节读回一致。本地连接实读凡人篇章父卡与四行清单。G8 新会话加载仍待独立回执。[云端指令和计划同步状态](../docs/g8-project-patrol-prompt.md#v3-同步状态)单独记录。
+2026-12-20 在同一私有插件发布 **1.0.30**，发行 ID `splugrel_6b272c0b63c88191b6d1dc0745a3e6b9`。更新多成果拆分与原生层级核查，六个文件逐字节回读一致，原 App、权限、展示与核证参考未改。G8 运行时实载另核。
+
+2026-12-20 更新[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 原 USER / PRIVATE 发行，版本 1.0.29，发行 ID `splugrel_6b2724d14ed08191a62944acf17fa92d`。两份清单只升版本，沿用原 App、权限、展示信息与私聊核证参考。其余两份 Skill 文件来自 `0dff5eb`。全部六文件逐字节读回一致。本地连接实读凡人篇章父卡与四行清单。据公子转交的 G8 回执，云端实读三个随包文件与 `585c0e5` 一致，并核读 CLOU-176、177。运行环境未暴露安装发行号。[云端指令和计划同步状态](../docs/g8-project-patrol-prompt.md#v3-同步状态)单独记录。
 
 ### 历史发行
 
