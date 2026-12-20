@@ -37,11 +37,15 @@ def require(ok, reason="invalid_native_response"):
         raise NativeSourceError(reason)
 
 
-def eligible(project, workspace):
+def visible_project(project, workspace):
     return (project.get("workspace_id") == workspace and project["archived_at"] is None
-            and project.get("visibility") == "workspace" and project.get("lead_type") == "agent"
-            and project.get("lead_id") and project.get("status") not in
+            and project.get("visibility") == "workspace" and project.get("status") not in
             {"paused", "cancelled", "closed", "completed", "done"})
+
+
+def eligible(project, workspace):
+    return (visible_project(project, workspace) and project.get("lead_type") == "agent"
+            and project.get("lead_id"))
 
 
 def open_card(card):
@@ -233,6 +237,62 @@ class Pickup(NativeSource):
             raise NotificationNotSent(exc.code) from None
 
 
+def _ownership_subject(project, card, user, since):
+    """Identify only explicit gaps. Free-form instructions need human review."""
+    if (not open_card(card) or card["blocked_count"] or card.get("parent_issue_id")
+            or card.get("archived_at") or card.get("deleted_at") or card.get("restricted")
+            or card.get("metadata") or card.get("properties") or card.get("requester_id")
+            or "parent_issue_id" not in card or card.get("creator_type") != "member"
+            or card.get("creator_id") != user):
+        return None
+    if project["lead_type"] is None and project["lead_id"] is None:
+        return "project:" + project["id"]
+    if project["lead_type"] not in ("agent", "member") or not project["lead_id"]:
+        return None
+    if (card["assignee_type"] is None and card["assignee_id"] is None
+            and _time(card["created_at"]) >= since and card["status_category"] in ("todo", "in_progress")
+            and not (card["description"] or "").strip()):
+        return "issue:" + card["id"]
+    return None
+
+
+class OwnershipPickup(Pickup):
+    """An Issue-level responsibility check. There is no originating comment."""
+
+    issue_level = True
+
+    def _instruction(self, marker, *, coordinator=None):
+        header = dict(self._scope, coordinator_id=coordinator or self._coordinator,
+                      marker=marker, issuer=self._user_id, type="ownership-review.v1")
+        return json.dumps(header, separators=(",", ":"), sort_keys=True) + (
+            "\n请现任协调员仅查本卡及项目的主责。先查任命、原卡和已办，成员主责有效。"
+            "项目缺任命按项目合并一次，交有权人处理。已有主责请其接回，确认缺手才按原授权"
+            "交接一次，记录依据、接回人和复查点。投递未知只对账，不自唤醒，不改权限、"
+            "不激活暂停工作，不代办生产、付费或签认。")
+
+    def _current_send_view(self):
+        require(self._enabled and self._appointment and self.guard(), "pickup_stopped")
+        card = self._bind()
+        project = self._get("/api/projects/" + self._project, dict)
+        require(visible_project(project, self._workspace) and project["id"] == self._project
+                and card["revision"] == self.revision
+                and (project["lead_type"], project["lead_id"]) == self.lead
+                and _ownership_subject(project, card, self._user_id, self.since) == self.subject,
+                "ownership_changed")
+        with closing(sqlite3.connect(Path(self._db_path).absolute().as_uri() + "?mode=ro", uri=True)) as db:
+            require(db.execute("SELECT 1 FROM unblock_owner_watch WHERE workspace=? AND subject=? "
+                               "AND opened=?", (self._workspace, self.subject, self.opened)).fetchone(),
+                    "ownership_epoch_changed")
+        # No past or concurrent handoff on this anchor. Never mine comments
+        # for instructions, invent a parent, or retry a historical wakeup.
+        require(not self._issue_runs(), "ownership_history")
+        require(not self._get(self._issue_path + "/comments", list, incomplete_headers=_INCOMPLETE_COMMENTS),
+                "ownership_history")
+        rules = self._wakeup_rows()
+        require(not rules, "wakeup_exists")
+        return card, rules
+
+
 def pages(get, resource, **filters):
     seen = set()
     total = None
@@ -254,15 +314,135 @@ def pages(get, resource, **filters):
 
 def _recover(db, path, base, report):
     keys = db.execute("SELECT scope_key,checkpoint_id FROM unblock_notifications "
-                      "WHERE receipt_json IS NULL AND checkpoint_id LIKE 'pickup:%'").fetchall()
+                      "WHERE receipt_json IS NULL AND (checkpoint_id LIKE 'pickup:%' "
+                      "OR checkpoint_id LIKE 'ownership:%')").fetchall()
     for scope, key in keys:
         instance, workspace, project, issue, post = json.loads(scope)
         if (instance, workspace) != (base["instance_id"], base["workspace_id"]):
             continue
-        source = Pickup(dict(base, project_id=project, issue_id=issue, thread_id=post), path,
-                        recovery_only=True)
+        receiver = OwnershipPickup if key.startswith("ownership:") else Pickup
+        source = receiver(dict(base, project_id=project, issue_id=issue, thread_id=post), path,
+                          recovery_only=True)
         result = reconcile_existing(path, scope, key, source.lookup)
         report["checks"].append(dict(issue=issue, source=post, **result))
+
+
+def _ownership_episode(db, ws, subject, now):
+    """A vacancy lasts across edits and releases until a real assignment appears."""
+    with db:
+        db.execute("""INSERT OR IGNORE INTO unblock_owner_watch
+                   (workspace, subject, opened, due) VALUES (?,?,?,?)""",
+                   (ws, subject, now.isoformat(), (now + GRACE).isoformat()))
+        return db.execute("SELECT opened,due,cursor FROM unblock_owner_watch WHERE workspace=? AND subject=?",
+                          (ws, subject)).fetchone()
+
+
+def _check_ownership(db, path, base, projects, cards, excluded, get, report, since, now, write, guard):
+    """Use the same two directory pages. Only expand a due, unresolved vacancy."""
+    ws = base["workspace_id"]
+    if write:
+        db.execute("""CREATE TABLE IF NOT EXISTS unblock_owner_watch (
+            workspace TEXT, subject TEXT, opened TEXT NOT NULL, due TEXT NOT NULL,
+            cursor INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(workspace,subject))""")
+        # A filtered-out project, a move or an incomplete read is not a recovery.
+        restored = ["project:" + pid for pid, p in projects.items()
+                    if p.get("lead_type") in {"member", "agent"} and p.get("lead_id")]
+        restored.extend("issue:" + c["id"] for c in cards if c.get("workspace_id") == ws
+                        and c.get("assignee_type") in {"member", "agent", "squad"} and c.get("assignee_id"))
+        with db:
+            db.executemany("DELETE FROM unblock_owner_watch WHERE workspace=? AND subject=?",
+                           ((ws, key) for key in restored))
+
+    groups = {}
+    review = report["ownership"] = []
+    for card in cards:
+        issue = card["id"]
+        if issue in excluded or card.get("workspace_id") != ws or card.get("duplicate_of"):
+            continue
+        project = projects.get(card.get("project_id"))
+        if not project:
+            if "project_id" in card and card["project_id"] is None:
+                review.append(dict(issue=issue, status="no_project"))
+            continue
+        try:
+            subject = _ownership_subject(project, card, base["expected_user_id"], since)
+            if subject:
+                groups.setdefault(subject, []).append(card)
+            elif not project.get("lead_id") or not card.get("assignee_id"):
+                review.append(dict(issue=issue, status="manual_review"))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            report["unknown"].append([issue, type(exc).__name__])
+
+    # The existing delivery loop runs first. Keep the extra read load bounded
+    # even when a large project loses its appointment or is being imported.
+    remaining = 8
+    for subject, choices in sorted(groups.items()):
+        row = dict(subject=subject, count=len(choices), status="preview")
+        review.append(row)
+        try:
+            if not write:
+                continue
+            episode = _ownership_episode(db, ws, subject, now)
+            if not episode:
+                row["status"] = "changed"
+                continue
+            opened, due, cursor = episode
+            if now < _time(due):
+                row.update(status="waiting", due=due)
+                continue
+            tag = "ownership:" + hashlib.sha256(json.dumps(
+                [base["instance_id"], ws, subject, opened]).encode()).hexdigest()
+            claim = db.execute("SELECT receipt_json FROM unblock_notifications WHERE checkpoint_id=?",
+                               (tag,)).fetchone()
+            if claim:
+                row["status"] = "verify_handoff" if claim[0] else "unknown_delivery"
+            else:
+                row["status"] = "manual_review"
+                ordered = sorted(choices, key=lambda c: c["id"])
+                # Skip previously examined, ineligible anchors on a later pass.
+                start = cursor % len(ordered)
+                for card in (ordered[start:] + ordered[:start])[:2]:
+                    if not remaining:
+                        row.update(status="deferred", reason="inspection_budget")
+                        break
+                    remaining -= 1
+                    cursor += 1
+                    issue, pid = card["id"], card["project_id"]
+                    root = "/api/issues/" + issue
+                    if (get(root + "/task-runs?scope=issue&view=timeline", ("X-Active-Runs-Truncated",))
+                            or get(root + "/comments", _INCOMPLETE_COMMENTS)
+                            or get(root + "/wakeups")):
+                        continue
+                    row.update(issue=issue, status="deferred")
+                    binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
+                    reg = dict(base, project_id=pid, issue_id=issue, notifications_enabled=True, roles={})
+                    source = OwnershipPickup(bind_appointment(reg, binding), path,
+                                             appointment_reader=read_appointment)
+                    source.subject, source.since, source.guard = subject, since, guard
+                    source.opened = opened
+                    source.revision = card["revision"]
+                    source.lead = (projects[pid]["lead_type"], projects[pid]["lead_id"])
+                    source._poll_basis = (None, {"checkpoint_id": tag})
+                    hold = source.check_ready()
+                    if hold:
+                        row["reason"] = hold
+                        break
+                    scope = json.dumps([base["instance_id"], ws, pid, issue, None], separators=(",", ":"))
+                    row.update(reconcile(path, scope, tag, source.send, source.lookup))
+                    break
+            # The receipt only confirms delivery. Recheck responsibility even
+            # without an activity change. Never re-send to escalate an open case.
+            if row.get("reason") != "inspection_budget":
+                delay = GRACE if row["status"] == "deferred" or cursor < len(choices) else timedelta(minutes=15)
+                next_check = (now + delay).isoformat()
+                with db:
+                    db.execute("""UPDATE unblock_owner_watch SET due=?, cursor=?
+                               WHERE workspace=? AND subject=? AND opened=? AND due=?""",
+                               (next_check, cursor, ws, subject, opened, due))
+                row["due"] = next_check
+        except (NativeHTTPError, ValueError, KeyError, TypeError, OSError, AttributeError, sqlite3.Error) as exc:
+            report["unknown"].append([subject, type(exc).__name__])
 
 
 def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: True,
@@ -298,11 +478,15 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
         if mode == "drain":
             return report
         if write:
+            if settings.get("ownership_since"):
+                db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unblock_owner_once
+                    ON unblock_notifications(checkpoint_id) WHERE checkpoint_id GLOB 'ownership:*'""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unblock_pickup_once
                 ON unblock_notifications(checkpoint_id) WHERE checkpoint_id GLOB 'pickup:*'""")
             db.execute("""CREATE TABLE IF NOT EXISTS unblock_pickup_seen (
                 workspace TEXT, issue TEXT, fingerprint TEXT NOT NULL, PRIMARY KEY(workspace, issue))""")
-        projects = {p["id"]: p for p in pages(get, "projects") if eligible(p, ws)}
+        directory = {p["id"]: p for p in pages(get, "projects") if visible_project(p, ws)}
+        projects = {pid: p for pid, p in directory.items() if eligible(p, ws)}
         report["projects"] = len(projects)
         statuses = get("/api/issue-statuses")["statuses"]
         require(statuses and all(s["workspace_id"] == ws for s in statuses))
@@ -374,5 +558,9 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                                    (ws, issue, fingerprint))
             except (NativeHTTPError, ValueError, KeyError, TypeError, OSError, AttributeError, sqlite3.Error) as exc:
                 report["unknown"].append([issue, type(exc).__name__])
+        # Keep ownership discovery separate from receipt eligibility and its activity cache.
+        if settings.get("ownership_since"):
+            _check_ownership(db, db_path, base, directory, cards, excluded, get, report,
+                             _time(settings["ownership_since"]), now, write, guard)
     report["discovery_reads"] = requests
     return report

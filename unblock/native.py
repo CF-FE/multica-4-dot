@@ -105,13 +105,20 @@ def _id(value, field):
 class NativeSource:
     """Read and remind on a frozen registration. The caller owns persistent send claims."""
 
+    issue_level = False
+
     def __init__(self, registration: Mapping, *, recovery_only=False, appointment_reader=None):
         if not isinstance(registration, Mapping):
             raise NativeSourceError("invalid_registration")
         self._scope = {
             field: _id(registration.get(field), field) for field in _SCOPE[1:]
+            if not (self.issue_level and field == "thread_id")
             if field != "coordinator_id" or not recovery_only
         }
+        if self.issue_level:
+            if registration.get("thread_id") is not None:
+                raise NativeSourceError("unexpected_parent_comment")
+            self._scope["thread_id"] = None
         self._recovery_only = recovery_only
         self._scope["instance_id"] = _token(registration.get("instance_id"), "invalid_instance_id")
         self._user_id = _id(registration.get("expected_user_id"), "expected_user_id")

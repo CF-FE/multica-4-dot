@@ -198,6 +198,172 @@ class PickupTransportTest(unittest.TestCase):
         with sqlite3.connect(self.database) as db:
             return db.execute("SELECT marker, receipt_json FROM unblock_notifications").fetchall()
 
+    def empty_card(self):
+        self.settings["ownership_since"] = self.cutover
+        self.issue.update(assignee_type=None, assignee_id=None, description="",
+                          creator_type="member", creator_id=USER, parent_issue_id=None)
+        self.comments.clear()
+
+    def test_new_unassigned_issue_has_one_issue_level_review_after_grace(self):
+        self.empty_card()
+        self.tick()
+        self.issue.update(revision=8, updated_at=self.now.isoformat())
+        self.tick(179)
+        self.assertFalse(self.posts)
+        self.tick(181)
+        sent, = self.posts
+        self.assertIsNone(sent["parent_comment_id"])
+        self.assertEqual(sent["agent_id"], COORDINATOR)
+        self.assertIn("ownership-review.v1", sent["instruction"])
+        self.assertIn(ISSUE, sent["instruction"])
+        self.issue.update(revision=9)
+        self.tick(400)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_ownership_recheck_without_activity_and_recurrence(self):
+        self.empty_card()
+        self.tick()
+        self.tick(181)
+        self.assertEqual(self.tick(1082)["ownership"][0]["status"], "unknown_delivery")
+        self.assertEqual(len(self.posts), 1)
+        self.issue.update(assignee_id=USER, assignee_type="member")
+        self.tick(1090)
+        self.issue.update(assignee_id=None, assignee_type=None)
+        self.tick(1100)
+        self.tick(1300)
+        # An unresolved registration is never overridden by a new episode.
+        self.assertEqual(len(self.posts), 1)
+
+    def test_ownership_preview_and_protected_cases(self):
+        self.empty_card()
+        report = self.tick(applying=False)
+        self.assertEqual(report["ownership"][0]["status"], "preview")
+        self.assertFalse(self.claims())
+        self.tick()
+        original = self.issue.copy()
+        for delta in (dict(parent_issue_id=PREVIOUS_CASE), dict(description=CHECKLIST),
+                      dict(description="等待授权"), dict(metadata={"managed": True}),
+                      dict(status_category="backlog"), dict(creator_id=OTHER_RULE),
+                      dict(blocked_count=1), dict(restricted=True)):
+            self.issue.update(delta)
+            self.tick(210)
+            self.issue.update(original)
+            for key in delta.keys() - original.keys():
+                del self.issue[key]
+        self.project["visibility"] = "private"
+        self.tick(225)
+        self.assertFalse(self.posts)
+
+    def test_ownership_no_race_with_handoff_or_appointment_change(self):
+        self.empty_card()
+        self.tick()
+        self.issue.update(assignee_id=USER, assignee_type="member")
+        self.tick(150)
+        self.assertEqual(self.tick(210)["ownership"], [])
+        self.issue.update(assignee_id=None, assignee_type=None)
+        self.tick(250)
+        self.appointment_read.side_effect = [self.appointment, dict(self.appointment, generation="b"*32)]
+        self.tick(440)
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+
+    def test_ownership_historical_or_inflight_evidence_defers_to_original_handler(self):
+        self.empty_card()
+        self.tick()
+        self.runs.append({"status":"queued", "id":RUN, "agent_id":LEAD,
+                          "issue_id":ISSUE, "workspace_id":WS, "project_id":PROJECT})
+        self.tick(181)
+        self.runs.clear()
+        self.comments.append(self.source)
+        self.tick(1200)
+        self.comments.clear()
+        self.rules.append({"enabled":True})
+        self.tick(2400)
+        self.assertEqual(self.posts, [])
+
+    def test_ownership_issue_level_recovery_after_ack_loss_and_drain(self):
+        self.empty_card()
+        self.lose_ack = True
+        self.tick()
+        self.tick(185)
+        self.assertIsNone(self.claims()[0][1])
+        self.assertEqual(self.posts[0]["parent_comment_id"], None)
+        started = (self.now + timedelta(seconds=1)).isoformat()
+        self.rules[0].update(enabled=False, last_task_id=RUN, last_task_status="running")
+        event = {"id":RUN, "status":"running", "created_at":started, "started_at":started}
+        self.rule_runs.append(event)
+        self.runs.append({**event, "issue_id":ISSUE, "workspace_id":WS, "agent_id":COORDINATOR})
+        self.settings["mode"] = "drain"
+        self.tick(240)
+        receipt = json.loads(self.claims()[0][1])
+        self.assertEqual(receipt["run_id"], RUN)
+        self.assertIsNone(receipt["thread_id"])
+        self.assertEqual(len(self.posts), 1)
+
+    def test_missing_project_lead_collapses_cards_and_preserves_member_lead(self):
+        self.empty_card()
+        self.issue.update(assignee_type="agent", assignee_id=LEAD)
+        self.extra_issues[OTHER_RULE] = (dict(self.issue, id=OTHER_RULE), [], [], [])
+        self.project.update(lead_type="member", lead_id=USER)
+        self.assertFalse(self.tick()["ownership"])
+        self.project.update(lead_type=None, lead_id=None)
+        self.assertEqual(self.tick(10)["ownership"][0]["count"], 2)
+        self.tick(200)
+        self.tick(405)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0]["agent_id"], COORDINATOR)
+
+    def test_ownership_gate_and_concurrent_sweeps(self):
+        self.empty_card()
+        self.tick()
+        self.assertEqual(self.reservation("claim", "b"*64), "won")
+        self.tick(181)
+        self.assertFalse(self.posts)
+        self.assertEqual(self.reservation("abort", "b"*64), "released")
+        self.tick(200)
+        self.assertFalse(self.posts)  # deferred check keeps its due time
+        with ThreadPoolExecutor(max_workers=2) as threads:
+            for f in [threads.submit(self.tick, 362) for _ in range(2)]:
+                f.result()
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_project_vacancy_rearms_only_after_restoration(self):
+        self.empty_card()
+        self.issue.update(assignee_type="agent", assignee_id=LEAD)
+        self.project.update(lead_type=None, lead_id=None)
+        self.tick()
+        self.tick(181)
+        self.extra_issues[OTHER_RULE] = (dict(self.issue, id=OTHER_RULE), [], [], [])
+        self.tick(1200)
+        self.assertEqual(len(self.posts), 1)
+        self.project.update(lead_type="agent", lead_id=LEAD)
+        self.tick(1210)
+        self.project.update(lead_type=None, lead_id=None)
+        self.tick(1220)
+        self.tick(1410)
+        self.assertEqual([r["issue_id"] for r in self.posts], [ISSUE, OTHER_RULE])
+
+    def test_ownership_old_issue_missing_project_and_member_owner_never_send(self):
+        self.empty_card()
+        self.issue["created_at"] = (self.now - timedelta(days=1)).isoformat()
+        self.assertEqual(self.tick()["ownership"][0]["status"], "manual_review")
+        self.issue.update(project_id=None)
+        self.assertEqual(self.tick(185)["ownership"][0]["status"], "no_project")
+        self.issue.update(project_id=PROJECT, assignee_type="member", assignee_id=USER)
+        self.assertFalse(self.tick(390)["ownership"])
+        self.assertFalse(self.posts)
+
+    def test_ownership_rechecks_before_post_and_does_not_replay_unknown(self):
+        self.empty_card()
+        self.tick()
+        def changed():
+            self.issue.update(assignee_id=LEAD, assignee_type="agent")
+            return True
+        self.tick(200, guard=changed)
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+
     def reservation(self, action, token, owner="cloud"):
         return gate(self.database, action, WS, PROJECT, ISSUE, token, owner)
 

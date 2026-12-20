@@ -15,7 +15,10 @@ DATABASE = Path("/var/lib/multica-unblock/checkpoints.sqlite3")
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "tick"])
+    parser.add_argument("--preview-ownership-since", help="Preview the ownership cutoff without changing settings")
     args = parser.parse_args()
+    if args.preview_ownership_since and args.mode != "preview":
+        parser.error("ownership cutoff override requires preview")
     sys.path.insert(0, str(ROOT / "app"))
     from unblock.__main__ import registrations
     from unblock.pickup import sweep
@@ -38,7 +41,10 @@ def main():
     if not key.startswith("mul_"):
         raise ValueError("operator unavailable")
     os.environ["MULTICA_UNBLOCK_ACCESS_TOKEN"] = key
-    result = sweep(json.loads(settings), cases, DATABASE, datetime.now(timezone.utc),
+    config = json.loads(settings)
+    if args.preview_ownership_since:
+        config["ownership_since"] = args.preview_ownership_since
+    result = sweep(config, cases, DATABASE, datetime.now(timezone.utc),
                    applying=args.mode == "tick", guard=current, connections=bindings, release=ROOT.name)
     result["release"] = ROOT.name
     print(json.dumps(result, ensure_ascii=False))

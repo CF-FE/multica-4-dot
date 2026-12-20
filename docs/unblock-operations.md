@@ -54,7 +54,7 @@ python3 -m unblock recover --config cases.json --issue "$ISSUE_ID" --checkpoint 
 
 ## 腾讯协调端与 G8 原卡交接
 
-腾讯 VPS 的 [systemd 定时器](../deployment/unblock/multica-unblock.timer) 在上一轮结束约一分钟后启动检查。它只处理私有登记中开启提醒的卡。原生 API 走回环，各协调员所属的 Daemon 领取 Multica Run。Windows 原启动脚本保留只读操作。
+腾讯 VPS 的 [systemd 定时器](../deployment/unblock/multica-unblock.timer) 在上一轮结束约一分钟后检查登记项和已启用的工作区。原生 API 走回环，各协调员所属的 Daemon 领取 Multica Run。Windows 原启动脚本保留只读操作。
 
 腾讯写入口使用 `cases.json` 顶层的 `"appointment_ssh_config": "/etc/multica-unblock/appointment-ssh.conf"`。任命只在云网关办理。同一工作区的卡共用最近一次核实的任命，缓存位于原 SQLite 账本的 `unblock_appointment_cache` 表。没有启用卡或已缓存且原卡线索未变的空扫不会连接 Vultr。首次缺缓存，或原生摘要、受信交接出现较新的不同协调员时，按工作区刷新。线索本身不能指定提醒对象。
 
@@ -89,12 +89,25 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 
 ### 项目如何继承
 
-在已启用的工作区，原生目录中面向工作区可见、未归档、未停用且已有 Agent 负责人任命的项目随原轮发现。新项目无需新增规则、名单或重启。不同项目的工作流状态按原生类别识别。没有授权、私有、不可见或没有 Agent 负责人的项目不自动唤醒。既有在途、排队、目录等待、启用中的唤醒和旧提醒主体优先。阶段前置未完时，仅核已经发生的独立交接回件，不启动下一阶段。普通依赖未清、明确暂缓、待外部许可等沿原等待。历史件仍按原路径处理。
+工作区可见、未归档、未停用且已有 Agent 负责人的项目自动进入**回件复查**。项目缺任命时另走[主责复查](#主责复查)。各项目按原生状态类别识别。既有在途、排队、目录等待、原生唤醒和旧提醒主体优先。阶段前置未完时仅核已经发生的独立交接回件。普通依赖未清、明确暂缓、待外部许可等沿原等待。
 
 1. 原卡先走原生具名交接。退出时用[退出与空闲复查](../skills/workspace-coordination/references/continuation-triggers.md#退出与空闲复查)检查同父补帖、触发和补充评论。交付须另查原件。已签收、已采用、等待及未决原因分开记录。单一写者沿原号补缺。
 2. 腾讯定时器核对工作区及卡片变化。新回件先留三分钟给原执行链。原负责人实际委托的下游有回件却缺接手，或原操作者具名请求绑定的负责人 Run 失败且没有后续办理时，核有无真实缺口。仅带附件或只写在办不构成派发依据。漏提及时需有明确回程语义与实物，静默回件用下述标记。校验失败的卡保留待核。
 3. 原受派下游确需静默回件时，随附件在原委托下首行写 `/note continuation-return.v1`。受信操作者或现任项目负责人在原卡补交清单所需实物时，首行可写 `/note continuation-return.v1 <条目ID>`，替换为实际 ID。清单须前置齐备，待接、待办项也可在依据中直接引用该原评论或附件 ID。普通归档不加标记。不要在静默交件后为同件再部署第二个发送端。
 4. 仅有新事实才取当前协调员任命。发前再读权限、版本、原件、Run 及原生唤醒。原库先持久认领再发一次原生条件唤醒。按原派发与下游 Run、失败源评论或清单行摘要区分事项。后到的同项补件、回执丢失及重启均沿原通知核账。未证实受理的请求保留 unknown。协调员读原件核实，仅确认真实漏接且在既有授权内才沿原帖恢复一次。其他例外仍由原每日查漏处理，不按卡上没有 Run 的时长推断授权。
+
+### 主责复查
+
+可选的 `ownership_since` 启用[快速检查](../unblock/pickup.py)，复用工作区目录、原账本和现任协调员任命。先处理原回件，再看以下两类责任线索。只有可访问、未暂停的项目、受信操作者创建的顶层未阻塞卡能作为提醒入口。跳过旧登记、带受管元数据、属性、请求人或已有执行、评论、唤醒记录的入口。
+
+| 线索 | 去重范围 |
+|---|---|
+| 启用后创建，待办或进行中，未指派且描述为空 | 每卡一次。含自由文字或清单时可能已有约定，交人工核实 |
+| 项目负责人类型与 ID 均为空，且有合格的活动卡可供核查 | 每个项目一次，选一个合格入口。成员任主责不视为缺位。无项目归属、无可用入口或读权不足时不自动派发 |
+
+首次观察后给三分钟正常接手时间，无关编辑不重置。每轮至多展开八个入口，每个缺口至多两个。仅用真实 Issue 级一次唤醒，父评论为空。写前重核任命、权限、版本、原生历史及跨端认领。协调员只核查主责，无权藉此解除暂停、代签或启动生产。
+
+原库 `unblock_owner_watch` 记录本次空缺的首次观察、到期点和选卡位置。恢复指派或项目任命后再次出现缺口才重新计时。通知账 `ownership:` 前缀保留投递凭据，未知时沿原号只查。正常未解决项十五分钟后复查，发送暂缓时三分钟后查。到期不重复发送。日志中 `verify_handoff` 要求查实际承接，`unknown_delivery` 要求查旧号，`manual_review` 和 `no_project` 留给[每日兜底](v3/project-collaboration-implementation-plan.md#工作区主责巡查)。负责人在原卡核接手、恢复与验收。发现、通知、接手耗时分别记录。
 
 ### 发布和回退
 
@@ -110,9 +123,15 @@ PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_*continuation*.py
 ```
 
 - 在腾讯 `/opt/multica-unblock/rollouts/pickup-<摘要前16位>` 解包，核 SHA256SUMS 及其完整摘要。系统管理目录由 root 持有。链接 `/opt/multica-unblock/pickup-current` 指向已核发行。沿原 systemd 服务加载 [20-workspace-pickup.conf](../deployment/unblock/20-workspace-pickup.conf)，daemon-reload 后核原定时器，不启动第二个计时器。
-- 原服务从 `/etc/multica-unblock/cases.json` 中提取当前实例与工作区唯一一致的操作者连接配置。新增 `/etc/multica-unblock/pickup.json` 仅含 instance_id、workspace_id、since（带时区的切换生效时点）与 mode，root:multica-unblock 0640。同目录原子替换，先 observe 预演，读回真实范围和异常，再取准确切换水位改 active。保留切换前边界单供人工对账。恢复原发行时沿用旧水位，不能靠前移水位跳过未决。
+- 原服务从 `/etc/multica-unblock/cases.json` 提取唯一操作者连接。原子更新 `/etc/multica-unblock/pickup.json`，保留 root:multica-unblock 0640、instance_id、workspace_id、since 和 mode。用同一服务身份与凭据执行候选 `pickup.py preview --preview-ownership-since <带时区时间>`，只读核范围和异常。核无未决认领后，按实际启用时点写入 `ownership_since`。原回件水位 since 不变。移除新增键可单独停新，当前发行仍对账。切回旧发行前先核完未决，两端共享防重规则保持不变。
 - 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。未启用旧登记的日志与新检查结果各一行。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
 - 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒，也不停止旧登记。已确认排空后切回上个发行。首次发布需停用时只撤本次 drop-in 并 daemon-reload，保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
+
+### cloud-work 主责复查发布（2026-12-20 北京时间）
+
+腾讯自部署 v0.16.0 的 `internal/service/issue_wakeup.go` 允许空父评论，只有提供父评论时才核归属。隔离 HTTP 测试覆盖无评论新卡、项目缺任命合并、并发认领、冷却、换任、停新和丢回执。用服务原身份只读预演，未见自动发送候选。08:32:22 在原服务空闲、通知和两端认领均无未决时启用。原 `since` 未改，`ownership_since` 为 `2026-12-20T00:32:22.982703+00:00`。原配置在 `/etc/multica-unblock/pickup.pre-ownership-7ce6fa57de6ef7ee.json`，上版为 `pickup-fc1742efb22ee416`。
+
+现行发行清单 SHA-256 为 `7ce6fa57de6ef7ee250ba0630164b3166d5e00f49234d390c5c6aa652b4e1354`。08:33:01、08:34:03 原 timer 自然执行成功，覆盖 3 个已任命项目、18 张活动卡，发现读取分别为 12、6 次。CLOU-11 保留人工复核，零新提醒、零读取异常。无评论触发至真实协调员接手尚待自然样本，不制造无主卡验证。
 
 ### cloud-work 验收记录（2026-12-12 北京时间）
 
