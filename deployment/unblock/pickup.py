@@ -16,9 +16,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "tick"])
     parser.add_argument("--preview-ownership-since", help="Preview the ownership cutoff without changing settings")
+    parser.add_argument("--preview-continuation-since", help="Preview the continuation cutoff without changing settings")
     args = parser.parse_args()
-    if args.preview_ownership_since and args.mode != "preview":
-        parser.error("ownership cutoff override requires preview")
+    if (args.preview_ownership_since or args.preview_continuation_since) and args.mode != "preview":
+        parser.error("cutoff overrides require preview")
     sys.path.insert(0, str(ROOT / "app"))
     from unblock.__main__ import registrations
     from unblock.pickup import sweep
@@ -44,6 +45,8 @@ def main():
     config = json.loads(settings)
     if args.preview_ownership_since:
         config["ownership_since"] = args.preview_ownership_since
+    if args.preview_continuation_since:
+        config["continuation_since"] = args.preview_continuation_since
     result = sweep(config, cases, DATABASE, datetime.now(timezone.utc),
                    applying=args.mode == "tick", guard=current, connections=bindings, release=ROOT.name)
     result["release"] = ROOT.name

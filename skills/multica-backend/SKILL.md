@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.31"
+  version: "0.16.32"
 ---
 
 # Multica 后端接入
@@ -50,7 +50,7 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 
 按 workspace-coordination 查重并拆独立交付。用 `issue create --project <项目> --parent <父卡>` 关联直接父卡，待放行用 `--status backlog`。逐卡核 `project_id`、`parent_issue_id`、主责、状态、依赖及在途，用 `issue children` 对父卡清单。`--blocked-by` 仅表达真实前置，解除后仍须核交件与许可。
 
-先查项目概览中的负责人专责。拆分或收到答复后，核实际输入、许可与在途。`backlog`、`--no-start` 只登记候办或指派。需决定时按项目入口查原请求和回程，`/note` 不能代替请示。原生事件到达后核定向接手与实际结果，送达未知先对账。
+项目专责查概览。`backlog` 和 `--no-start` 不证明接手。每轮按交付目标核原生阻塞、许可、在途和实物。未结核实际下一手或原请示与回程，`/note` 不代替送达。优先复用原生事件，缺可靠回程才补一次有界复查。到期查原号，勿凭无 Run 或等待状态派工。
 
 从目标项目的有效工作流核对交付入口。已经约定只回原卡或原信箱、由发起者验收的任务，项目提供「回执交付」时使用该状态并指定执行者。正常提交独立复审的工作沿用普通执行路径。
 

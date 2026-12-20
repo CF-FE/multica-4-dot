@@ -11,7 +11,7 @@ SOURCES = {
     "20-workspace-pickup.conf": "deployment/unblock/20-workspace-pickup.conf",
     **{"app/unblock/" + name + ".py": "unblock/" + name + ".py"
        for name in ("__init__", "__main__", "appointment", "model", "ledger", "native",
-                    "pickup", "pickup_signals", "wakeup_gate")},
+                    "pickup", "pickup_signals", "continuation", "wakeup_gate")},
     **{"app/mcp/multica_backend/" + name + ".py": "mcp/multica_backend/" + name + ".py"
        for name in ("mailbox", "multica_api", "native_http", "issue_checklist")},
 }

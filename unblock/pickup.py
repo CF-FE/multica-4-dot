@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from .appointment import bind_appointment, read_appointment
+from . import continuation
 from .ledger import NotificationNotSent, reconcile, reconcile_existing
 from .native import (NativeSource, NativeSourceError, NativeHTTP, NativeHTTPError, _id, _time,
                      _INCOMPLETE_COMMENTS, _MARKER)
@@ -122,7 +123,15 @@ def receipt(card, lead, user, runs, comments, since, now):
                 at=at.isoformat(), key="ready-material:" + bound[0]["item_sha256"])
 
 
-def inspect(get, card, lead, user, since, now):
+def _rules(get, card):
+    rules = get("/api/issues/" + card["id"] + "/wakeups")
+    require(isinstance(rules, list) and all(
+        w["issue_id"] == card["id"] and w["workspace_id"] == card["workspace_id"]
+        and type(w["enabled"]) is bool for w in rules))
+    return rules
+
+
+def inspect(get, card, lead, user, since, now, next_since=None):
     issue = _id(card["id"], "issue")
     base = "/api/issues/" + issue
     runs = get(base + "/task-runs?scope=issue&view=timeline", ("X-Active-Runs-Truncated",))
@@ -141,6 +150,15 @@ def inspect(get, card, lead, user, since, now):
     require(len({c["id"] for c in comments}) == len(comments)
             and len({r["id"] for r in runs}) == len(runs))
     signal = receipt(card, lead, user, runs, comments, since, now)
+    if not signal and next_since and START in (card.get("description") or ""):
+        _, owner, review, items = parse(card["description"])
+        signal = continuation.candidate(card, lead, user, runs, comments,
+                                        evaluate(owner, review, items)["items"], next_since, now)
+        if signal:
+            signal, due = continuation.scheduled(signal, _rules(get, card), runs, lead,
+                                                 now, GRACE, outstanding_wakeup)
+            if due:
+                return "covered", due
     if not signal:
         return "quiet", None
     if now - _time(signal["at"]) < GRACE:
@@ -188,9 +206,9 @@ class Pickup(NativeSource):
         lead = self._get("/api/agents/" + self.lead, dict)
         require(lead["workspace_id"] == self._workspace and lead["id"] == self.lead
                 and lead["archived_at"] is None, "lead_unconfirmed")
-        status, found = inspect(lambda path, headers: self._request(
+        status, found = inspect(lambda path, headers=(): self._request(
             "GET", path, incomplete_headers=headers), card, self.lead, self._user_id,
-            self.since, datetime.now(timezone.utc))
+            self.since, datetime.now(timezone.utc), getattr(self, "next_since", None))
         require(status == "candidate" and found == self.signal, "pickup_changed")
         rules = self._wakeup_rows()
         require(not any(outstanding_wakeup(rule) for rule in rules), "wakeup_exists")
@@ -235,6 +253,17 @@ class Pickup(NativeSource):
             if isinstance(exc, NotificationNotSent):
                 raise
             raise NotificationNotSent(exc.code) from None
+
+
+class ContinuationPickup(Pickup):
+    def _instruction(self, marker, *, coordinator=None):
+        header = dict(self._scope, coordinator_id=coordinator or self._coordinator,
+                      marker=marker, issuer=self._user_id, type="continuation-review.v1")
+        return json.dumps(header, separators=(",", ":"), sort_keys=True) + (
+            "\n原卡可能缺下一步。仅请现任协调员核原帖、直接子件、委托与停点、原请示、"
+            "回件、实办和复查安排。已覆盖、有效等待、暂停、拒绝或情况不明只核账。"
+            "确认漏接才交原主责补一次，核到接回；本人主责不自派。受管事项由唯一写者处理。"
+            "提醒不授予执行或审批权，不代发请示、不启动生产、不改权限。")
 
 
 def _ownership_subject(project, card, user, since):
@@ -315,12 +344,13 @@ def pages(get, resource, **filters):
 def _recover(db, path, base, report):
     keys = db.execute("SELECT scope_key,checkpoint_id FROM unblock_notifications "
                       "WHERE receipt_json IS NULL AND (checkpoint_id LIKE 'pickup:%' "
-                      "OR checkpoint_id LIKE 'ownership:%')").fetchall()
+                      "OR checkpoint_id LIKE 'ownership:%' OR checkpoint_id LIKE 'continuation:%')").fetchall()
     for scope, key in keys:
         instance, workspace, project, issue, post = json.loads(scope)
         if (instance, workspace) != (base["instance_id"], base["workspace_id"]):
             continue
-        receiver = OwnershipPickup if key.startswith("ownership:") else Pickup
+        receiver = {"ownership": OwnershipPickup, "continuation": ContinuationPickup,
+                    "pickup": Pickup}[key.partition(":")[0]]
         source = receiver(dict(base, project_id=project, issue_id=issue, thread_id=post), path,
                           recovery_only=True)
         result = reconcile_existing(path, scope, key, source.lookup)
@@ -449,6 +479,8 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
           connections=None, release=None):
     mode = settings["mode"]
     since = _time(settings["since"])
+    next_since = _time(settings["continuation_since"]) if settings.get("continuation_since") else None
+    require(next_since is None or since <= next_since <= now, "invalid_continuation_since")
     ws = _id(settings["workspace_id"], "workspace")
     require(mode in {"active", "observe", "drain"} and since <= now)
     bindings = registered if connections is None else connections
@@ -478,6 +510,9 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
         if mode == "drain":
             return report
         if write:
+            if next_since:
+                db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unblock_continuation_once
+                    ON unblock_notifications(checkpoint_id) WHERE checkpoint_id GLOB 'continuation:*'""")
             if settings.get("ownership_since"):
                 db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unblock_owner_once
                     ON unblock_notifications(checkpoint_id) WHERE checkpoint_id GLOB 'ownership:*'""")
@@ -505,22 +540,36 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                 at = _time(card.get("last_activity_at") or card["updated_at"])
                 if at < since:
                     continue
-                if now - at < GRACE:
+                follow = next_since if next_since and at >= next_since and continuation.eligible(card, lead) else None
+                if now - at < GRACE and not follow:
                     report["grace"] += 1
                     continue
-                fingerprint = json.dumps([release, settings["since"], project["id"], lead,
+                fingerprint = json.dumps([release, settings["since"], settings.get("continuation_since"), project["id"], lead,
                                           card["revision"], at.isoformat()])
-                if write and db.execute("SELECT 1 FROM unblock_pickup_seen WHERE workspace=? "
-                                        "AND issue=? AND fingerprint=?", (ws, issue, fingerprint)).fetchone():
-                    continue
+                if write:
+                    seen = db.execute("SELECT fingerprint FROM unblock_pickup_seen WHERE workspace=? "
+                                      "AND issue=?", (ws, issue)).fetchone()
+                    if seen:
+                        cached, _, retry = seen[0].rpartition("|")
+                        if seen[0] == fingerprint or cached == fingerprint and now < _time(retry):
+                            continue
                 report["inspected"] += 1
-                state, signal = inspect(get, card, lead, base["expected_user_id"], since, now)
+                state, signal = inspect(get, card, lead, base["expected_user_id"], since, now, follow)
                 if state in {"grace", "busy"}:
                     report[state] += 1
                     continue
+                if state == "covered":
+                    report.setdefault("covered", []).append(dict(issue=issue, revisit=signal.isoformat()))
+                    fingerprint += "|" + signal.isoformat()
+                    signal = None
                 if signal:
                     identity = [base["instance_id"], ws, project["id"], issue, signal["key"]]
-                    tag = "pickup:" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+                    followup = signal["key"].startswith("next:")
+                    if not followup and now - at < GRACE:
+                        report["grace"] += 1
+                        continue
+                    prefix = "continuation:" if followup else "pickup:"
+                    tag = prefix + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
                     reg = dict(base, issue_id=issue, thread_id=signal["source_id"], project_id=project["id"],
                                notifications_enabled=True, roles={})
                     scope = scope_key(reg)
@@ -531,15 +580,14 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                     prior = db.execute("SELECT 1 FROM unblock_notifications WHERE checkpoint_id=?",
                                        (tag,)).fetchone()
                     if not prior:
-                        rules = get("/api/issues/" + issue + "/wakeups")
-                        require(isinstance(rules, list) and all(
-                            w["issue_id"] == issue and w["workspace_id"] == ws
-                            and type(w["enabled"]) is bool for w in rules))
+                        rules = _rules(get, card)
                         if any(outstanding_wakeup(rule) for rule in rules):
                             row.update(status="deferred", reason="wakeup_exists")
                             continue
                         binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
-                        source = Pickup(bind_appointment(reg, binding), db_path, appointment_reader=read_appointment)
+                        receiver = ContinuationPickup if followup else Pickup
+                        source = receiver(bind_appointment(reg, binding), db_path, appointment_reader=read_appointment)
+                        source.next_since = follow if followup else None
                         source.lead, source.revision = lead, card["revision"]
                         source.signal, source.since, source.guard = signal, since, guard
                         source._poll_basis = (None, {"checkpoint_id": tag})

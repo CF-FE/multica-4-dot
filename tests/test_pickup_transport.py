@@ -198,6 +198,165 @@ class PickupTransportTest(unittest.TestCase):
         with sqlite3.connect(self.database) as db:
             return db.execute("SELECT marker, receipt_json FROM unblock_notifications").fetchall()
 
+    def stage_return(self):
+        self.settings["continuation_since"] = self.cutover
+        self.issue["description"] = CHECKLIST.replace("待接", "等待").replace(
+            "交给既有原卡负责人核对两份文本", "等待下一步许可")
+        self.comments[0]["content"] = f"[@负责人](mention://agent/{LEAD}) 请核本次交件"
+        self.source.update(author_type="agent", author_id=LEAD, source_task_id=RUN,
+                           attachments=[], content="10:00 完成本步，等待下一步许可。")
+        self.runs.append(dict(id=RUN, agent_id=LEAD, issue_id=ISSUE, workspace_id=WS,
+                              status="completed", trigger_comment_id=THREAD,
+                              created_at=self.cutover, started_at=self.cutover,
+                              completed_at=self.source["created_at"]))
+
+    def test_lead_return_waiting_on_permission_is_not_silently_dropped(self):
+        self.stage_return()
+        self.assertEqual(self.tick(applying=False)["checks"][0]["kind"], "permission_path_unconfirmed")
+        self.assertFalse(self.posts)
+        self.comments.append(dict(self.comments[0], id=ATTACHMENT, content="/note\n归档",
+                                  created_at=self.now.isoformat(), updated_at=self.now.isoformat()))
+        self.issue.update(last_activity_at=self.now.isoformat(), revision=8)
+        self.tick()
+        post, = self.posts
+        self.assertEqual(post["agent_id"], COORDINATOR)
+        self.assertEqual(post["parent_comment_id"], RETURN)
+        self.assertIn("continuation-review.v1", post["instruction"])
+        self.assertNotIn("10:00", post["instruction"])
+        self.issue.update(revision=9)
+        self.tick(15, release="new-build")
+        self.assertEqual(len(self.posts), 1)
+
+    def test_no_followup_on_untrusted_incomplete_or_paused_exchange(self):
+        self.stage_return()
+        for obj, change in [
+            (self.issue, dict(status="backlog")), (self.issue, dict(status="started_3")),
+            (self.issue, dict(assignee_id=SUPPLIER)), (self.issue, dict(stage=2)),
+            (self.issue, dict(metadata={"approval": "unknown"})),
+            (self.issue, dict(blocked_count=1, blocked_by=[dict(via="stage", closed=False)])),
+            (self.comments[0], dict(author_id=SUPPLIER)), (self.source, dict(source_task_id=None)),
+            (self.source, dict(revision=2)), (self.source, dict(content="最迟 15:30 复查")),
+            (self.source, dict(content="外部排期，待回复")), (self.source, dict(content="已经暂停")),
+            (self.source, dict(content="T5 受管")), (self.source, dict(parent_id=OTHER_RULE)),
+            (self.source, dict(content=f"[@经办](mention://agent/{SUPPLIER}) 交接")),
+            (self.source, dict(content=f"[@本人](mention://member/{USER}) 请决定")),
+            (self.runs[0], dict(status="failed")), (self.runs[0], dict(status="running")),
+            (self.settings, dict(continuation_since=self.now.isoformat())),
+            (self.settings, dict(continuation_since=None)),
+        ]:
+            with self.subTest(change=change), patch.dict(obj, change):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments[0]["parent_id"] = ATTACHMENT
+        self.comments.append(dict(self.comments[0], id=ATTACHMENT, parent_id=None, content="明确暂停"))
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.assertFalse(self.posts)
+
+    def test_answer_without_effect_and_scheduled_recheck_bypass_unchanged_cache(self):
+        self.stage_return()
+        self.source["content"] = f"[@公子](mention://member/{USER}) 限定范围请示"
+        reply = dict(self.comments[0], id=ATTACHMENT, parent_id=RETURN,
+                     created_at=self.source["created_at"], updated_at=self.source["created_at"],
+                     content="同意")
+        self.comments.append(reply)
+        self.source["created_at"] = self.source["updated_at"] = (
+            self.now - timedelta(minutes=5)).isoformat()
+        for text in ("收到", "拒绝", "不同意", "暂缓", "先停", "同意吗？", "这次不可以执行", "还没有批准，请等待",
+                     "同意，但不要启动，等我通知。", "同意，条件未齐先不动"):
+            with patch.dict(reply, content=text):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.assertEqual(self.tick(applying=False)["checks"][0]["kind"], "reply_unconfirmed")
+        run = dict(self.runs[0], id=OTHER_RULE, trigger_comment_id=ATTACHMENT,
+                   created_at=reply["created_at"], started_at=reply["created_at"], status="running")
+        self.runs.append(run)
+        self.assertEqual(self.tick()["busy"], 1)
+        run["status"] = "completed"
+        self.rules.append(dict(id=RULE, workspace_id=WS, issue_id=ISSUE, enabled=True,
+                               agent_id=LEAD, kind="at", mode="once", instruction="复查原答复",
+                               next_fire_at=(self.now + timedelta(seconds=10)).isoformat(),
+                               parent_comment_id=ATTACHMENT))
+        self.assertTrue(self.tick()["covered"])
+        self.assertEqual(self.tick(180)["inspected"], 0)
+        self.assertEqual(self.posts, [])
+        self.rules.clear()
+        self.tick(192)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0]["parent_comment_id"], ATTACHMENT)
+
+    def test_expired_followup_real_run_without_result_one_claim_even_on_lost_ack(self):
+        self.stage_return()
+        self.source["content"] = "本阶段完成，最迟 15:30 复查。"
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.runs.append(dict(self.runs[0], id=OTHER_RULE, trigger_comment_id=None))
+        self.rules.append(dict(id=SUPPLIER, workspace_id=WS, issue_id=ISSUE, enabled=False,
+                               agent_id=LEAD, kind="at", mode="once", instruction="到期复查",
+                               parent_comment_id=RETURN, last_task_id=OTHER_RULE, fire_count=1,
+                               last_task_status="completed"))
+        self.lose_ack = True
+        self.assertEqual(self.tick()["checks"][0]["kind"], "due_unconfirmed")
+        self.assertEqual(len(self.claims()), 1)
+        self.assertEqual(len(self.posts), 1)
+        self.assertIsNone(self.claims()[0][1])
+        self.settings.pop("continuation_since")
+        self.settings["mode"] = "drain"
+        self.tick(10, release="next-build")
+        token = self.claims()[0][0].removeprefix("unblock.v1:")
+        self.assertEqual(self.reservation("status", token, "tencent"), "done")
+        self.assertEqual(len(self.posts), 1)
+
+    def test_no_reminder_on_receipt_only_or_stopped_request(self):
+        self.stage_return()
+        for text in ("仅按原线程核实缺口，停止执行。", "只回件，本轮仅登记，不再办理。", "T5 受管单，只等 Worker。"):
+            with patch.dict(self.comments[0], content=self.comments[0]["content"] + text):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        with patch.dict(self.issue, description="本卡暂停，禁止推进。\n" + self.issue["description"]):
+            self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.append(dict(self.comments[0], id=ATTACHMENT, content="全卡暂停"))
+        self.assertFalse(self.tick(applying=False)["checks"])
+
+    def test_continuation_changes_before_send_never_start_a_worker(self):
+        self.stage_return()
+        real = gate
+        def change(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                self.project.update(lead_id=SUPPLIER)
+            return result
+        with patch("unblock.pickup.gate", change):
+            self.tick()
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+
+    def test_completed_stage_with_historical_limits_and_quiet_note(self):
+        self.stage_return()
+        self.comments[0]["parent_id"] = ATTACHMENT
+        self.comments.append(dict(self.comments[0], id=ATTACHMENT, parent_id=None,
+                                  content="不要以等许可为由搁置准备，核时效、撤销。按原入口，T5 受管转达另办。"))
+        self.assertEqual(self.tick(applying=False)["checks"][0]["source"], RETURN)
+        self.comments[0]["content"] += " 暂停"
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments[0]["content"] = f"[@负责人](mention://agent/{LEAD}) 请核收"
+        self.comments[-1]["content"] = "AUTHZ-REQUEST/1 {}"
+        self.assertFalse(self.tick(applying=False)["checks"])
+
+    def test_next_step_check_after_silent_interval_without_redeploy_or_lead_change(self):
+        self.stage_return()
+        self.issue["description"] = CHECKLIST
+        self.assertEqual(self.tick(applying=False)["checks"][0]["kind"], "next_step_unconfirmed")
+        self.issue["description"] = CHECKLIST.replace("待接", "等待")
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.issue["description"] = CHECKLIST
+        self.runs[0]["completed_at"] = (self.now - timedelta(seconds=30)).isoformat()
+        self.assertEqual(self.tick()["grace"], 1)
+        self.assertEqual(self.tick(155, applying=False)["checks"][0]["kind"], "next_step_unconfirmed")
+        self.assertFalse(self.posts)
+
+    def test_concurrent_stage_followup_one_delivery(self):
+        self.stage_return()
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(self.tick, [0, 1]))
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.claims()), 1)
+
     def empty_card(self):
         self.settings["ownership_since"] = self.cutover
         self.issue.update(assignee_type=None, assignee_id=None, description="",

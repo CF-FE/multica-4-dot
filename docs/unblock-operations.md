@@ -109,6 +109,20 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 
 原库 `unblock_owner_watch` 记录本次空缺的首次观察、到期点和选卡位置。恢复指派或项目任命后再次出现缺口才重新计时。通知账 `ownership:` 前缀保留投递凭据，未知时沿原号只查。正常未解决项十五分钟后复查，发送暂缓时三分钟后查。到期不重复发送。日志中 `verify_handoff` 要求查实际承接，`unknown_delivery` 要求查旧号，`manual_review` 和 `no_project` 留给[每日兜底](v3/project-collaboration-implementation-plan.md#工作区主责巡查)。负责人在原卡核接手、恢复与验收。发现、通知、接手耗时分别记录。
 
+### 有主任务的接续复查
+
+腾讯原服务在回件判定之后检查有主卡。配置 `continuation_since` 为独立生效时间，必须带时区，不早于原 `since`。按来源评论时间排除历史事项。先保留旧登记、受管交接、原回件和有效唤醒，卡面或线程信息不全时保留人工核查。只查对工作区可见、有效 Agent 负责人本人受派的 `in_progress` 卡，要求无阶段和原生阻塞、清单有效、有未完成且清单前置已齐的行。规则见 [continuation.py](../unblock/continuation.py)。
+
+| 可查线索 | 必要依据 |
+|---|---|
+| 有主无下一步、等待许可未见请示 | 现任负责人在真实完成的 Run 内直接回受信操作者的定向委派。仍有待办或待接，或等待行明确涉及许可。核同轮交接、请示及暂停等例外 |
+| 答复未见续办 | 受信操作者在负责人具名请示下直接给出可识别的完整短答，没有后续实办回证。仅提示核账，不作授权判断 |
+| 复查已触发但未见回件 | 同一来源评论绑定的负责人一次性定时规则已触发，能核到该 Run 终态，无新回证。仅写了时间不视为已执行 |
+
+保留三分钟交接宽限。进行中、排队和目录等待期间不发送。有效唤醒让路，候选按下次触发和宽限安排重查，缓存不永久吞掉静默到期。无关归档不改变原来源。唯一键按实例、工作区、项目、原卡和来源合并，防重与丢回执沿原账和 `wakeup_gate` 办理。只提醒现任协调员核原件，提醒、接手、实际执行与交付分别核实。检查不判权限，不替原负责人请示。
+
+**覆盖边界。** 缺清单、非负责人受派、复杂或带点名的长答、无父评论绑定的定时器、自由文字表达的独立分支及有冲突的证据，不能依靠分钟规则完整识别。停令和条件筛查只能识别部分表达。正常外部等待、已请示待回复由原主责接回，日巡查实际履约。不要把“零提醒”报告为“没有遗漏”。
+
 ### 发布和回退
 
 从仓库根目录运行以下检查及构建。包内只有清单列出的源文件，issue_checklist.py 取公共 Skill 同源正文。复核宿主原登记、单一发送端及当前权限，使用原服务账号和原凭据来源。其他工作区如需启用，先核该工作区的明确委托、原生操作者绑定和现任协调员读取入口，不复制本工作区配置或令牌。
@@ -125,7 +139,14 @@ PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_*continuation*.py
 - 在腾讯 `/opt/multica-unblock/rollouts/pickup-<摘要前16位>` 解包，核 SHA256SUMS 及其完整摘要。系统管理目录由 root 持有。链接 `/opt/multica-unblock/pickup-current` 指向已核发行。沿原 systemd 服务加载 [20-workspace-pickup.conf](../deployment/unblock/20-workspace-pickup.conf)，daemon-reload 后核原定时器，不启动第二个计时器。
 - 原服务从 `/etc/multica-unblock/cases.json` 提取唯一操作者连接。原子更新 `/etc/multica-unblock/pickup.json`，保留 root:multica-unblock 0640、instance_id、workspace_id、since 和 mode。用同一服务身份与凭据执行候选 `pickup.py preview --preview-ownership-since <带时区时间>`，只读核范围和异常。核无未决认领后，按实际启用时点写入 `ownership_since`。原回件水位 since 不变。移除新增键可单独停新，当前发行仍对账。切回旧发行前先核完未决，两端共享防重规则保持不变。
 - 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。未启用旧登记的日志与新检查结果各一行。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
+- 有主接续可先用候选 `pickup.py preview --preview-continuation-since <带时区时间>` 只读核对。启用或移除 `continuation_since` 均须原子保留其余配置。单独停新后保持新版运行，按原号对账 `continuation:` 未决记录。确认 `receipt_json` 未决和跨端未决都清零再撤新版，保留账本。仅看到 gate 完成不能证明 Run 已启动。
 - 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒，也不停止旧登记。已确认排空后切回上个发行。首次发布需停用时只撤本次 drop-in 并 daemon-reload，保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
+
+### cloud-work 接续复查发布（2026-12-20 北京时间）
+
+11:55:10 沿原计时器切换至 `pickup-56fb924caf105a3b`。清单 SHA-256 为 `56fb924caf105a3b0912c61aeb407fc66a34cc8f2f91ad57180456430257e56d`。新增生效时间 `2026-12-20T03:55:10.797697+00:00`，原两项水位与其他配置保留。回退目标为 `pickup-7ce6fa57de6ef7ee`，原配置备份 `/etc/multica-unblock/pickup.pre-continuation-56fb924caf105a3b.json`。
+
+同身份预演覆盖 3 个项目、20 张活动卡，展开 8 张，无待发送候选和读取异常。原主责检查仍保留 1 条人工核查。切换前核原任命、服务空闲及两类未决均为零。11:56 至 11:58 三轮自然运行均成功，发现阶段读取次数 20、5、5，后两轮识别在途。无新提醒、无未决。隔离测试覆盖并发、防误催及失联恢复。自然漏接后的首次投递、接手和实际恢复尚待验证。
 
 ### cloud-work 主责复查发布（2026-12-20 北京时间）
 
