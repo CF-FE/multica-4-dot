@@ -70,6 +70,94 @@ class Stop(unittest.TestCase):
     def clarification(self, cid, text, **kw):
         return self.signed(f"/note\n\nAUTHZ-STATUS-ONLY/1 {cid} {digest(text)}", **kw)
 
+    def notice_case(self, text="请保留原帖，不发第二题，暂停提醒公子作答。其余照常推进。", age=180):
+        op = uid()
+        self.payload.update(action="cover.adopt", purpose="episode_cover_only", max_uses=1,
+                            subjects=[{"operation_id":op}], executions=[op],
+                            candidate=digest('["'+op+'"]'))
+        self.request.update({k:self.payload[k] for k in ("action","purpose","candidate")})
+        cid = uid()
+        sql(f"""UPDATE comment SET content=$q${fixture.question(self.payload)}$q$ WHERE id='{self.qid}';
+            INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,created_at,updated_at)
+            VALUES ('{cid}','{self.ws}','{self.card}','member','{self.owner}',$q${text}$q$,
+             now()-interval '{age} seconds',now()-interval '{age} seconds')""")
+        self.assertEqual(self.bind()["reason"], "revoked_or_disputed")
+        return cid, f"{self.key} {cid} {digest(text)}"
+
+    def notice_member(self, cid, ref):
+        return self.answer(f"/note\n\nAUTHZ-NOTICE-ONLY/1 {ref}\n原指令仅针对作答提醒，不涉及业务执行或授权变更。", cid)
+
+    def notice_review(self, ref, note, **kw):
+        return self.signed(f"/note\n\nAUTHZ-NOTICE-REVIEW/1 {ref} {note}", **kw)
+
+    def test_notice_needs_both_original_author_and_separate_completed_review(self):
+        cid,ref = self.notice_case()
+        n = self.notice_member(cid, ref)
+        self.assertEqual(self.bind()["status"],"blocked")
+        self.notice_review(ref,n,author=self.agent)
+        self.notice_review(ref,n,state="running")
+        self.notice_review(ref,uid())
+        self.notice_review(ref.replace(self.key,"native_"+uid().replace("-","")),n)
+        self.assertEqual(self.bind()["status"],"blocked")
+        check = self.notice_review(ref,n)
+        result = self.bind()
+        self.assertEqual(result["status"],"unchanged")
+        self.assertFalse(result["execution_authorized"])
+        self.assertEqual(result["source_id"],self.aid)
+        self.assertEqual(sql(f"SELECT count(*) FROM release_guard.ticket WHERE scope='{self.key}'"),"0")
+        self.assertEqual(sql(f"SELECT count(*) FROM release_guard.journal WHERE scope='{self.key}' AND after_image->>'signals' IS NOT NULL"),"1")
+        self.assertEqual(sql(f"SELECT count(*) FROM comment WHERE issue_id='{self.card}' AND content LIKE '%QUALIFICATION-REVIEW/1 %'"),"0")
+        sql(f"UPDATE comment SET revision=2 WHERE id='{check}'")
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_never_removes_another_stop(self):
+        cid,ref=self.notice_case()
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"unchanged")
+        self.answer("暂停",self.aid)
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_invalid_clarification_and_edit(self):
+        cid,ref=self.notice_case()
+        for wrong in (ref+"x", ref.replace(cid,uid())):
+            self.notice_review(ref,self.notice_member(cid,wrong))
+        n=self.notice_member(cid,ref)
+        sql(f"UPDATE comment SET author_id='{uid()}' WHERE id='{n}'")
+        self.notice_review(ref,n)
+        self.assertEqual(self.bind()["status"],"blocked")
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"unchanged")
+        sql(f"UPDATE comment SET deleted_at=now() WHERE id='{cid}'")
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_rejects_mixed_stop(self):
+        cid,ref=self.notice_case("暂停提醒公子作答。\nAUTHZ-STOP/1")
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_rejects_business_directive(self):
+        cid,ref=self.notice_case("暂停提醒公子作答。此单不执行。")
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_rejects_interrupt(self):
+        cid,ref=self.notice_case("暂停提醒公子作答。中断本次执行。")
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_edit_restoration_cannot_reactivate(self):
+        cid,ref=self.notice_case()
+        n=self.notice_member(cid,ref)
+        self.notice_review(ref,n)
+        self.assertEqual(self.bind()["status"],"unchanged")
+        sql(f"UPDATE comment SET revision=2 WHERE id='{n}'; UPDATE comment SET revision=1 WHERE id='{n}'")
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_notice_after_question_cannot_be_cleared(self):
+        cid,ref=self.notice_case(age=90)
+        self.notice_review(ref,self.notice_member(cid,ref))
+        self.assertEqual(self.bind()["status"],"blocked")
+
     def test_status_only(self):
         bound=self.bind()
         approval=self.review(bound['review_digest'])

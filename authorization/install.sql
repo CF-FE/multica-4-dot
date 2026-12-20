@@ -137,7 +137,69 @@ EXCEPTION WHEN OTHERS THEN
  THEN RAISE; END IF;
  RETURN NULL;
 END $$;
--- Keep every raw signal. Only the original independent reviewer can clarify
+-- A pre-request reminder hold is still a signal. Only its author and the
+-- designated independent reviewer together can clarify it for ONE answer.
+-- Do not use this for direct answers, edited records or actual work stops.
+CREATE OR REPLACE FUNCTION release_guard.notice_clarified(j release_guard.journal)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT EXISTS (
+   SELECT FROM release_guard.origin o
+   JOIN public.comment c ON c.issue_id=o.issue_id AND c.id=j.comment_id
+   JOIN public.comment q ON q.issue_id=o.issue_id AND q.id=(o.config->>'question')::uuid
+   JOIN public.comment a ON a.issue_id=o.issue_id AND a.id=(o.config->>'authorization_source')::uuid
+   JOIN public.comment n ON n.issue_id=o.issue_id AND n.parent_id=c.id
+   JOIN public.comment r ON r.issue_id=o.issue_id AND r.author_type='agent'
+       AND r.author_id::text=o.config->>'reviewer'
+   JOIN public.agent_task_queue t ON t.id=r.source_task_id AND t.issue_id=o.issue_id AND t.agent_id=r.author_id
+   JOIN public.agent reviewer ON reviewer.id=t.agent_id AND reviewer.workspace_id=c.workspace_id
+   WHERE o.scope=j.scope AND j.event='baseline' AND j.after_image->'signals'='["all"]'::jsonb
+     AND NOT (j.after_image ? 'stop_kind') AND o.config->>'auto_bound'='true'
+     AND o.config->>'level'='2' AND o.config->>'adapter'='external_effect'
+     AND c.workspace_id::text=o.config->>'workspace' AND c.author_type='member'
+     AND c.author_id::text=o.config->>'approver' AND c.source_task_id IS NULL
+     AND c.created_at<q.created_at AND q.created_at<a.created_at AND a.created_at<=o.started
+     AND q.parent_id IS NULL AND a.parent_id=q.id AND a.author_type='member' AND a.author_id=c.author_id
+     AND c.parent_id IS DISTINCT FROM q.id AND c.parent_id IS DISTINCT FROM a.id
+     AND (c.parent_id IS NULL OR EXISTS (
+       SELECT FROM public.comment parent
+       WHERE parent.id=c.parent_id AND parent.issue_id=c.issue_id AND parent.workspace_id=c.workspace_id
+         AND parent.parent_id IS NULL AND parent.type='comment' AND parent.revision=1
+         AND parent.deleted_at IS NULL AND parent.content !~* 'AUTHZ-'))
+     AND c.type='comment' AND q.type='comment' AND a.type='comment'
+     AND q.workspace_id=c.workspace_id AND a.workspace_id=c.workspace_id
+     AND c.revision=1 AND q.revision=1 AND a.revision=1 AND c.updated_at=c.created_at
+     AND c.deleted_at IS NULL AND q.deleted_at IS NULL AND a.deleted_at IS NULL
+     AND j.after_image->>'id'=c.id::text AND j.after_image->>'type'='comment'
+     AND j.after_image->>'source' IS NULL AND j.after_image->>'deleted' IS NULL
+     AND j.after_image->>'author'=c.author_id::text AND j.after_image->>'kind'='member'
+     AND j.after_image->>'workspace'=c.workspace_id::text AND j.after_image->>'revision'='1'
+     AND (j.after_image->>'parent') IS NOT DISTINCT FROM c.parent_id::text
+     AND (j.after_image->>'created')::timestamptz=c.created_at
+     AND (j.after_image->>'updated')::timestamptz=c.updated_at
+     AND j.after_image->>'sha'=encode(sha256(convert_to(c.content,'UTF8')),'hex')
+     -- Exactly one complete reminder clause, no additional stop language or protocol markers.
+     AND c.content ~ '(^|[。；，,！;[:space:]])(暂停|暂缓|停止)(提醒(公子|本人|成员|审批人)?(作答|答复|回复)|发送作答提醒)([。；！;![:space:]]|$)'
+     AND regexp_replace(c.content,'(暂停|暂缓|停止)(提醒(公子|本人|成员|审批人)?(作答|答复|回复)|发送作答提醒)','')
+         !~* 'AUTHZ-|撤|停|暂|暫|断|斷|止|收回|取消|作废|拒绝|否决|不同意|不批准|不许|不要|先别|不得|勿|别再|搁置|不再|不予|不执行|不开工|不启动|不办理|hold|pause|stop|revoke|cancel'
+     AND n.workspace_id=c.workspace_id AND n.author_type='member' AND n.author_id=c.author_id
+     AND n.source_task_id IS NULL AND n.created_at>o.started AND n.type='comment'
+     AND n.revision=1 AND n.deleted_at IS NULL AND n.updated_at=n.created_at
+     AND n.content=concat('/note',chr(10),chr(10),'AUTHZ-NOTICE-ONLY/1 ',o.scope,' ',c.id,' ',j.after_image->>'sha',
+                         chr(10),'原指令仅针对作答提醒，不涉及业务执行或授权变更。')
+     AND r.workspace_id=c.workspace_id AND r.type='comment' AND r.revision=1 AND r.deleted_at IS NULL
+     AND r.updated_at=r.created_at AND r.author_id<>c.author_id AND r.author_id::text<>o.config->>'agent'
+     AND reviewer.archived_at IS NULL AND t.status='completed' AND t.started_at>n.created_at
+     AND r.created_at BETWEEN t.started_at AND t.completed_at
+     AND r.content=concat('/note',chr(10),chr(10),'AUTHZ-NOTICE-REVIEW/1 ',o.scope,' ',c.id,' ',j.after_image->>'sha',' ',n.id)
+     AND NOT EXISTS (SELECT FROM release_guard.journal h WHERE h.scope=j.scope
+       AND h.comment_id IN(c.id,n.id,r.id) AND h.event NOT IN ('baseline','INSERT'))
+     AND (SELECT count(DISTINCT h.comment_id) FROM release_guard.journal h
+       WHERE h.scope=j.scope AND h.event='INSERT' AND h.comment_id IN (n.id,r.id))=2
+ )
+$$;
+REVOKE ALL ON FUNCTION release_guard.notice_clarified(release_guard.journal) FROM PUBLIC;
+
+-- Keep every raw signal. The existing reviewer-only exception is limited to
 -- a descriptive coverage disclaimer, never an instruction, edit or owner stop.
 CREATE OR REPLACE FUNCTION release_guard.signal_pending(j release_guard.journal)
 RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
@@ -220,7 +282,8 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
      AND regexp_replace(regexp_replace(c.content,
         '(^|[。；，,！[:space:]]|及)Guard[[:space:]]+撤销(状态|历史|记录)(不在(本|该)(次)?(核查|结论|查询|验证)?(范围)?内|未核实|未验证|未知)([。；，,！[:space:]]|$)', '', 'g'),
         '未见(针对)?(本次|该)(请求|授权)的撤销[。；，,！[:space:]]|实时撤销(状态)?(均)?未(独立)?核实', '', 'g') !~ '撤销'
- )
+ ) AND CASE WHEN j.event='baseline' AND j.after_image->>'kind'='member'
+            THEN NOT release_guard.notice_clarified(j) ELSE true END
 $$;
 REVOKE ALL ON FUNCTION release_guard.signal_pending(release_guard.journal) FROM PUBLIC;
 CREATE FUNCTION release_guard.trigger_identity() RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
