@@ -1,0 +1,73 @@
+"""Build a pinned candidate in a NEW private folder only. No active release changes."""
+import argparse
+import subprocess
+from pathlib import Path
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+from first_episode import canonical, compile_profile, digest, load, require, uuid
+
+HERE=Path(__file__).resolve().parent
+SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
+        "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
+EXTRA=("first_episode.py","first_cast.py","first_quota.py")
+
+
+def baseline():
+    # The administrative build target is fixed independently of the candidate.
+    raw = (HERE/"first-179.json").read_bytes()
+    require(digest(raw)=="d630c81dc95030b04b64db4620a98e09556983c9f254c3476f796326161a6282",
+            "project input baseline changed")
+    return load(raw)
+
+
+def check_baseline(spec):
+    base = baseline()
+    for key in ("schema","workspace_id","project_id","issue_id","episode","version","directory",
+                "source","spoken","tsv","mapping","text_grant","text_attachment","reference_index",
+                "pilot_turns","roles","count"):
+        require(canonical(spec.get(key)) == canonical(base[key]), "foreign release input: "+key)
+    # The same pinned project index caps expiry and every quota in compile_profile.
+
+
+def build(path, expected, inputs, dst, sources, read):
+    raw = path.read_bytes()
+    require(digest(raw)==expected,"different release input")
+    spec = load(raw)
+    check_baseline(spec)
+    compile_profile(spec,inputs)
+    uid=uuid(spec["issue_id"])
+    require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"missing reviewer")
+    from first_cast import attest
+    attest(spec,read)
+    files={key:sources[key] for key in SHARED}
+    files.update({name:(HERE/name).read_bytes() for name in EXTRA})
+    key = b"ENROLLED = {}"
+    require(files["first_cast.py"].count(key)==1,"unreviewed adapter")
+    files["first_cast.py"]=files["first_cast.py"].replace(key,b"ENROLLED = "+canonical({uid:expected}))
+    files["first-active.json"]=raw
+    manifest=canonical({name:digest(blob) for name,blob in files.items()})
+    require(dst.resolve()==dst and not dst.exists(),"use a new physical directory")
+    dst.mkdir(mode=0o700)
+    for name,blob in files.items():
+        with (dst/name).open("xb") as stream:
+            stream.write(blob)
+        require((dst/name).read_bytes()==blob,"release candidate drift")
+    with (dst/"SHA256.json").open("xb") as stream:
+        stream.write(manifest)
+    return digest(manifest)
+
+
+if __name__=="__main__":
+    import role_package
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path",type=Path)
+    parser.add_argument("expected")
+    parser.add_argument("inputs",type=Path)
+    parser.add_argument("destination",type=Path)
+    args=parser.parse_args()
+    workspace=uuid(load(args.path.read_bytes())["workspace_id"])
+    def read(*cmd):
+        return load(subprocess.check_output(["multica","--workspace-id",workspace,*cmd,"--output","json"],timeout=30))
+    print(build(args.path,args.expected,args.inputs.absolute(),args.destination.absolute(),role_package.sources(),read))

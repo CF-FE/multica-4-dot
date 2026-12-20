@@ -91,6 +91,8 @@ def check_ticket(ticket, binding, owner, now, wall_seconds):
 
 
 class Cast:
+    job_purpose = "owner_approved_role_continuation"
+
     def __init__(self, binding, *, root=ROOT, entry=ENTRY, profiles=None, clock=None):
         self.root, self.entry = root, entry
         self.clock = clock or (lambda: datetime.now(timezone.utc))
@@ -255,7 +257,10 @@ class Cast:
         require(plan["status"] == "ready", "frozen turn does not fit the authorized generation ceiling")
         return {**plan, "policy_file_sha256": digest}
 
-    def native_job(self, profile, claim, *, plan_new=False):
+    def voice_anchor(self):
+        return ANCHORS[self.binding["episode"], self.binding["character_id"]]
+
+    def native_job(self, profile, claim, *, plan_new=False, plan_only=False):
         episode, ctx = profile
         base = managed_voice
         row = ctx.rows[self.turn]
@@ -273,7 +278,7 @@ class Cast:
         require(phrase["source_slot"]["id"] == self.slot and phrase["source_slot"]["sha256"] == self.binding["text_sha256"]
                 and role["character_id"] == self.binding["character_id"]
                 and sum("\u4e00" <= c <= "\u9fff" for c in text) == self.binding["units"], "native frozen turn changed")
-        candidate, anchor = ANCHORS[self.binding["episode"], self.binding["character_id"]]
+        candidate, anchor = self.voice_anchor()
         original = json.loads(ctx.core.pin(ctx.controls, local(self.root / candidate, self.root), anchor))
         require(all(original[field] == self.binding[field] for field in
                     ("issue_id", "episode", "text_version", "source_sha256", "freeze_sha256", "preset", "seed"))
@@ -305,6 +310,12 @@ class Cast:
                     "recorded generation plan changes the frozen speech or voice parameters")
             unit.update(generation=settings, instruct=plan["draft_instruction"], generation_plan=plan)
         job_ctx = SimpleNamespace(**{**vars(ctx), "units": {self.slot: unit}})
+        if plan_only:
+            require(plan_new, "plan requires the frozen generation parameters")
+            # Project only immutable coordinates. Never create a Job or a ticket.
+            view = SimpleNamespace(ctx=job_ctx, scope=episode.SCOPE, claim_subject=self.claim_subject(),
+                                   action=self.action_key(), ticket=self.binding)
+            return managed_voice.Job.subject(view, self.slot)
         if plan_new:
             claim["managed_adapter"] = ctx.adapter_sha256
         if "managed_adapter" in claim:
@@ -317,7 +328,7 @@ class Cast:
                                 trigger=self.binding["grant_id"], nonce_env=NONCE, budget_env=BUDGET,
                                 ticket=claim["ticket"], action=self.recording_action, claim_subject=self.claim_subject(),
                                 action_key=self.action_key(), extra=dict(schema=schema, authority=claim["ticket"],
-                                character_id=self.binding["character_id"], purpose="owner_approved_role_continuation"))
+                                character_id=self.binding["character_id"], purpose=self.job_purpose))
         return job_ctx, job
 
     def command(self, ctx, worker_entry, *, historical=False):
@@ -464,6 +475,9 @@ class Cast:
             core.write_new(directory / "run.json", {**terminal, "mutex": mutex})
         return self.observed()
 
+    def check_worker(self, ticket):
+        check_window(ticket, self.clock())
+
     def worker(self):
         require(os.environ.get(NONCE), "worker requires the original supervised parent")
         claim = json.loads(local(self.claim / "attempt.json", self.root).read_bytes())
@@ -476,7 +490,7 @@ class Cast:
         require("managed_adapter" in claim, "historical claims are read only")
 
         def check_current():
-            check_window(claim["ticket"], self.clock())
+            self.check_worker(claim["ticket"])
 
         if "continuation" in claim["ticket"]:
             home = Path.home()/".config/authorization-guard"

@@ -1,0 +1,23 @@
+{
+  "schema": "fanren.first-episode/v1",
+  "enabled": false,
+  "workspace_id": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "project_id": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+  "issue_id": "01a29102-9ef6-7976-830f-79c2f0d475af",
+  "episode": "12-01",
+  "version": "v2",
+  "directory": "clou179-1201",
+  "source": {"file":"12-01-v2.md","sha256":"bb0482e7b68a7ca2c534b5aa06729b0bc8692b32bb126cea8a115d35664d02e9"},
+  "spoken": {"file":"12-01-v2-spoken.txt","sha256":"2ff718ff86307333a25ffec20a079959e24522bc85e619d4e3bd40f6ff4d4a45"},
+  "tsv": {"file":"12-01-v2-turn-check.tsv","sha256":"16fcbc5822ba15f268724f2086d3e5e3af324c321a1fbf182f8475bca2445a55"},
+  "mapping": {"file":"12-01-v2-map.json","sha256":"e9042ba4a7e460e32dd42e3fc30f049c78eb1235762cabb90c52f3ad20b5a4d3"},
+  "text_grant":"01a29126-b3a4-71d0-b30c-ba5f7d294e80",
+  "text_attachment":"01a290df-1804-7908-abfa-6cab8330c94e",
+  "valid_until":"2027-01-03T03:41:00Z",
+  "reference_index":{"file":"12-01-C2-index-v1.json","attachment":"01a2923b-b83d-7c9e-ae2d-554955ba9ab8","sha256":"9bb2374066c85a45b3dcd96859a27a2567793c5893f7d989b13adbb48cef92c9"},
+  "pilot_turns":["P001","P052","P053","P054","P055","P056","P057"],
+  "roles":11,
+  "count":58,
+  "limits":{"first":100,"rework":20,"per_slot":2,"claims":120,"calls":120,"gpu_seconds":14400},
+  "contracts":{}
+}
