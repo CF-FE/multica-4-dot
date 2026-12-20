@@ -131,7 +131,7 @@ def _rules(get, card):
     return rules
 
 
-def inspect(get, card, lead, user, since, now, next_since=None):
+def inspect(get, card, lead, user, since, now, next_since=None, failure_since=None):
     issue = _id(card["id"], "issue")
     base = "/api/issues/" + issue
     runs = get(base + "/task-runs?scope=issue&view=timeline", ("X-Active-Runs-Truncated",))
@@ -150,10 +150,13 @@ def inspect(get, card, lead, user, since, now, next_since=None):
     require(len({c["id"] for c in comments}) == len(comments)
             and len({r["id"] for r in runs}) == len(runs))
     signal = receipt(card, lead, user, runs, comments, since, now)
-    if not signal and next_since and START in (card.get("description") or ""):
+    if not signal and (next_since or failure_since) and START in (card.get("description") or ""):
         _, owner, review, items = parse(card["description"])
-        signal = continuation.candidate(card, lead, user, runs, comments,
-                                        evaluate(owner, review, items)["items"], next_since, now)
+        rows = evaluate(owner, review, items)["items"]
+        if next_since:
+            signal = continuation.candidate(card, lead, user, runs, comments, rows, next_since, now)
+        elif failure_since:
+            signal = continuation.failure(card, lead, runs, comments, rows, failure_since, now)
         if signal:
             signal, due = continuation.scheduled(signal, _rules(get, card), runs, lead,
                                                  now, GRACE, outstanding_wakeup)
@@ -208,7 +211,8 @@ class Pickup(NativeSource):
                 and lead["archived_at"] is None, "lead_unconfirmed")
         status, found = inspect(lambda path, headers=(): self._request(
             "GET", path, incomplete_headers=headers), card, self.lead, self._user_id,
-            self.since, datetime.now(timezone.utc), getattr(self, "next_since", None))
+            self.since, datetime.now(timezone.utc), getattr(self, "next_since", None),
+            getattr(self, "failure_since", None))
         require(status == "candidate" and found == self.signal, "pickup_changed")
         rules = self._wakeup_rows()
         require(not any(outstanding_wakeup(rule) for rule in rules), "wakeup_exists")
@@ -264,6 +268,11 @@ class ContinuationPickup(Pickup):
             "回件、实办和复查安排。已覆盖、有效等待、暂停、拒绝或情况不明只核账。"
             "确认漏接才交原主责补一次，核到接回；本人主责不自派。受管事项由唯一写者处理。"
             "提醒不授予执行或审批权，不代发请示、不启动生产、不改权限。")
+
+
+class FailedAssignmentPickup(ContinuationPickup):
+    """Native direct assignments can fail before the worker posts a comment."""
+    issue_level = True
 
 
 def _ownership_subject(project, card, user, since):
@@ -349,7 +358,7 @@ def _recover(db, path, base, report):
         instance, workspace, project, issue, post = json.loads(scope)
         if (instance, workspace) != (base["instance_id"], base["workspace_id"]):
             continue
-        receiver = {"ownership": OwnershipPickup, "continuation": ContinuationPickup,
+        receiver = {"ownership": OwnershipPickup, "continuation": ContinuationPickup if post else FailedAssignmentPickup,
                     "pickup": Pickup}[key.partition(":")[0]]
         source = receiver(dict(base, project_id=project, issue_id=issue, thread_id=post), path,
                           recovery_only=True)
@@ -481,6 +490,8 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
     since = _time(settings["since"])
     next_since = _time(settings["continuation_since"]) if settings.get("continuation_since") else None
     require(next_since is None or since <= next_since <= now, "invalid_continuation_since")
+    failure_since = _time(settings["failure_since"]) if settings.get("failure_since") else None
+    require(failure_since is None or since <= failure_since <= now, "invalid_failure_since")
     ws = _id(settings["workspace_id"], "workspace")
     require(mode in {"active", "observe", "drain"} and since <= now)
     bindings = registered if connections is None else connections
@@ -510,7 +521,7 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
         if mode == "drain":
             return report
         if write:
-            if next_since:
+            if next_since or failure_since:
                 db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS unblock_continuation_once
                     ON unblock_notifications(checkpoint_id) WHERE checkpoint_id GLOB 'continuation:*'""")
             if settings.get("ownership_since"):
@@ -541,11 +552,14 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                 if at < since:
                     continue
                 follow = next_since if next_since and at >= next_since and continuation.eligible(card, lead) else None
-                if now - at < GRACE and not follow:
+                worker = card.get("assignee_id")
+                failure = failure_since if (failure_since and at >= failure_since and worker
+                                             and worker != lead and continuation.eligible(card, worker)) else None
+                if now - at < GRACE and not (follow or failure):
                     report["grace"] += 1
                     continue
                 fingerprint = json.dumps([release, settings["since"], settings.get("continuation_since"), project["id"], lead,
-                                          card["revision"], at.isoformat()])
+                                          card["revision"], at.isoformat(), settings.get("failure_since")])
                 if write:
                     seen = db.execute("SELECT fingerprint FROM unblock_pickup_seen WHERE workspace=? "
                                       "AND issue=?", (ws, issue)).fetchone()
@@ -554,7 +568,7 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                         if seen[0] == fingerprint or cached == fingerprint and now < _time(retry):
                             continue
                 report["inspected"] += 1
-                state, signal = inspect(get, card, lead, base["expected_user_id"], since, now, follow)
+                state, signal = inspect(get, card, lead, base["expected_user_id"], since, now, follow, failure)
                 if state in {"grace", "busy"}:
                     report[state] += 1
                     continue
@@ -572,8 +586,11 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                     tag = prefix + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
                     reg = dict(base, issue_id=issue, thread_id=signal["source_id"], project_id=project["id"],
                                notifications_enabled=True, roles={})
-                    scope = scope_key(reg)
+                    scope = scope_key(reg) if signal["source_id"] else json.dumps(
+                        [base["instance_id"], ws, project["id"], issue, None], separators=(",", ":"))
                     row = dict(issue=issue, source=signal["source_id"], kind=signal["kind"], status="preview")
+                    if signal["kind"] == "execution_unconfirmed":
+                        row["source_run"] = signal["source_run_id"]
                     report["checks"].append(row)
                     if not write:
                         continue
@@ -586,8 +603,11 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                             continue
                         binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
                         receiver = ContinuationPickup if followup else Pickup
+                        if signal["source_id"] is None:
+                            receiver = FailedAssignmentPickup
                         source = receiver(bind_appointment(reg, binding), db_path, appointment_reader=read_appointment)
                         source.next_since = follow if followup else None
+                        source.failure_since = failure if followup else None
                         source.lead, source.revision = lead, card["revision"]
                         source.signal, source.since, source.guard = signal, since, guard
                         source._poll_basis = (None, {"checkpoint_id": tag})

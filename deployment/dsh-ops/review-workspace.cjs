@@ -66,15 +66,23 @@ function selectWorkspace(env, cwd, read, dirs, overrides = {}) {
       trigger.author_type !== "agent" || !uuid(trigger.author_id) || trigger.author_id === agent ||
       trigger.source_task_id !== (run.attribution.delegated_from_task_id ?? one(recent,run.attribution.rerun_of_task_id)?.attribution.delegated_from_task_id) || trigger.revision !== 1 ||
       trigger.deleted_at) return null;
+  let work = false;
   if (issue.status === "in_progress") {
-    // A canonical, scoped mode selector. Never infer permission from prose.
-    const header = JSON.stringify({mode:"isolated_review",issue:issue.id,agent,source:trigger.source_task_id});
-    if (trigger.content_truncated || trigger.content?.split(/\r?\n/,1)[0] !== header) return null;
+    // A lead can delegate attachment work without granting access to a shared
+    // production root. Never redirect assignments or infer intent from prose.
+    const header = mode => JSON.stringify({mode,issue:issue.id,agent,source:trigger.source_task_id});
+    const first = trigger.content?.split(/\r?\n/,1)[0];
+    work = first === header("isolated_task");
+    if (work) {
+      if (trigger.content_truncated || project.lead_type !== "agent" ||
+          project.lead_id !== trigger.author_id || issue.archived_at ||
+          issue.deleted_at || issue.restricted) throw Error("Invalid isolated task delegation");
+    } else if (trigger.content_truncated || first !== header("isolated_review")) return null;
   }
   const base = env.LOCALAPPDATA;
   if (!base || !path.win32.isAbsolute(base) || !same(dirs.realpath(base),base) ||
       !same(dirs.realpath(cwd),cwd)) throw Error("Invalid review source");
-  const root = path.win32.join(base,"MulticaReview");
+  const root = path.win32.join(base,work ? "MulticaTask" : "MulticaReview");
   if (same(root,cwd) || normalized(root).startsWith(normalized(cwd)+"\\") ||
       normalized(cwd).startsWith(normalized(root)+"\\")) throw Error("Overlapping review scope");
   const key = createHash("sha256").update(JSON.stringify([ws,project.id,issue.id,agent,task])).digest("hex");
@@ -84,6 +92,7 @@ function selectWorkspace(env, cwd, read, dirs, overrides = {}) {
     if (!dirs.isDirectory(dir) || !same(dirs.realpath(dir),dir)) throw Error("Redirected review scope");
   }
   Object.assign(overrides,{TEMP:tmp,TMP:tmp,TMPDIR:tmp});
+  if (work) overrides.MULTICA_DSH_TASK_WORKSPACE = to;
   return to;
 }
 
@@ -143,9 +152,13 @@ function main() {
   const childEnv = {};
   const to = env.MULTICA_TOKEN?.startsWith("mat_") && path.isAbsolute(env.MULTICA_CLI_PATH || "")
     ? selectWorkspace(env, cwd, readNative, directories, childEnv) : null;
+  if (to && !childEnv.MULTICA_DSH_TASK_WORKSPACE) childEnv.MULTICA_DSH_REVIEW_WORKSPACE = to;
+  const launchEnv = {...env};
+  delete launchEnv.MULTICA_DSH_REVIEW_WORKSPACE;
+  delete launchEnv.MULTICA_DSH_TASK_WORKSPACE;
   const child = spawn(process.env.ComSpec, ["/d", "/s", "/c", runtime + " --profile multica --stdio"], {
     cwd: to || cwd,
-    env: { ...env, ...childEnv, ...(to ? { MULTICA_DSH_REVIEW_WORKSPACE: to } : {}) },
+    env: { ...launchEnv, ...childEnv },
     stdio: [to ? "pipe" : "inherit", "inherit", "inherit"],
     windowsHide: true,
   });

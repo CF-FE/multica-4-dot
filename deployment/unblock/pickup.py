@@ -17,8 +17,10 @@ def main():
     parser.add_argument("mode", choices=["preview", "tick"])
     parser.add_argument("--preview-ownership-since", help="Preview the ownership cutoff without changing settings")
     parser.add_argument("--preview-continuation-since", help="Preview the continuation cutoff without changing settings")
+    parser.add_argument("--preview-failure-since", help="Preview failed assignments from this cutoff")
     args = parser.parse_args()
-    if (args.preview_ownership_since or args.preview_continuation_since) and args.mode != "preview":
+    if any((args.preview_ownership_since, args.preview_continuation_since,
+            args.preview_failure_since)) and args.mode != "preview":
         parser.error("cutoff overrides require preview")
     sys.path.insert(0, str(ROOT / "app"))
     from unblock.__main__ import registrations
@@ -47,6 +49,8 @@ def main():
         config["ownership_since"] = args.preview_ownership_since
     if args.preview_continuation_since:
         config["continuation_since"] = args.preview_continuation_since
+    if args.preview_failure_since:
+        config["failure_since"] = args.preview_failure_since
     result = sweep(config, cases, DATABASE, datetime.now(timezone.utc),
                    applying=args.mode == "tick", guard=current, connections=bindings, release=ROOT.name)
     result["release"] = ROOT.name

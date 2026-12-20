@@ -71,6 +71,50 @@ test("ordinary task, assigned writer, worktree and unverified dispatch preserve 
   }
 });
 
+function attachmentTask() {
+  const f=fixture(), issue=f.data["issue get"], c=f.data["issue comment"][0];
+  issue.status="in_progress";
+  c.author_id=f.data["project get"].lead_id;
+  c.content=JSON.stringify({mode:"isolated_task",issue:issue.id,
+    agent:f.env.MULTICA_AGENT_ID,source:c.source_task_id})+"\nprocess the attachment";
+  return f;
+}
+
+test("explicit lead delegation gives attachment work its own root, never a review identity",()=>{
+  const f=attachmentTask(), to=f.select();
+  assert.match(to,/\\MulticaTask\\[a-f0-9]{64}$/);
+  assert.equal(f.out.MULTICA_DSH_TASK_WORKSPACE,to);
+  assert.equal(f.out.MULTICA_DSH_REVIEW_WORKSPACE,undefined);
+  assert.equal(f.out.TEMP,to+"-tmp");
+  assert.notEqual(to,fixture().select());
+  const frame={v:1,type:"execute",request_id:f.run.id,cwd:f.cwd,resume_session_id:"other"};
+  assert.deepEqual(JSON.parse(rewriteExecute(JSON.stringify(frame),f.run.id,f.cwd,to)),
+    {v:1,type:"execute",request_id:f.run.id,cwd:to});
+});
+
+test("attachment work cannot use a stale lead, truncated declaration or arbitrary directory",()=>{
+  for(const mutate of [
+    f=>f.data["project get"].lead_id=id(33),
+    f=>f.data["issue comment"][0].content_truncated=true,
+    f=>f.data["issue get"].archived_at="2026",
+    f=>f.dirs.realpath=d=>d===f.cwd ? d : "D:\\other"
+  ]){
+    const f=attachmentTask(); mutate(f);
+    assert.throws(f.select);
+    assert.deepEqual(f.out,{});
+  }
+  for(const mutate of [
+    f=>f.run.kind="direct",
+    f=>f.data["issue comment"][0].content="just use isolated_task",
+    f=>f.data["issue comment"][0].content=f.data["issue comment"][0].content.replace(id(4),id(18)),
+    f=>f.data["project resource"][0].resource_ref.execution_mode="worktree"
+  ]){
+    const f=attachmentTask(); mutate(f);
+    assert.equal(f.select(),null);
+    assert.deepEqual(f.created,[]);
+  }
+});
+
 test("reject redirected and restricted directories",()=>{
   const seed=fixture();seed.select();
   for(const target of [seed.cwd,seed.env.LOCALAPPDATA,...seed.created]){

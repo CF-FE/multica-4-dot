@@ -13,8 +13,10 @@ from .pickup_signals import (
 _STOP = re.compile(r"暂停|暂缓|停止|停办|别再|无需跟进|不再(?:跟进|办理)|禁止接续|撤销|撤回|拒绝|不同意|"
                    r"不批准|等我|(?:仅|只)(?:归档|登记|回执|回件)|暂不推进|不用继续|不要继续|取消|先停|搁置|叫停|"
                    r"(?:勿|禁止|不要|不得|暂不)(?:启动|开工|执行|办理)|\b(?:stop|hold|pause)\b", re.I)
-_MANAGED = re.compile(r"AUTHZ-REQUEST/1|G8-REVIEW/1|t5-standard-|business\.approval-relay|"
-                      r"^T5 受管|T5\s*受管单|只等\s*Worker", re.M | re.I)
+_PROTECTED = r"G8-REVIEW/1|t5-standard-|business\.approval-relay|^T5 受管|T5\s*受管单|只等\s*Worker"
+_MANAGED = re.compile(r"AUTHZ-REQUEST/1|" + _PROTECTED, re.M | re.I)
+# Historical discussion of a request format is not itself a native request.
+_MANAGED_HISTORY = re.compile(r"^\s*AUTHZ-REQUEST/1\b|" + _PROTECTED, re.M | re.I)
 _EXTERNAL = re.compile(r"等外部|等待外部|外部排期|已请示|已送签|待回复|等回件")
 _RECHECK = re.compile(r"复查时间|(?:最迟|\d{1,2}[:：]\d\d|\d{4}-\d\d-\d\d).{0,24}(?:复查|回查|再查|核回)|"
                       r"(?:复查|回查|再查|核回).{0,16}\d{1,2}[:：]\d\d")
@@ -48,6 +50,73 @@ def _hold(text):
 def _signal(kind, post, at):
     return dict(kind=kind, source_id=post["id"], source_run_id=post.get("source_task_id"),
                 at=at.isoformat(), key="next:" + post["id"])
+
+
+def failure(card, lead, runs, comments, items, since, now):
+    """Reconcile a failed assignment, not free-form reports about other work."""
+    worker = card.get("assignee_id")
+    if not worker or worker == lead or not eligible(card, worker):
+        return None
+    pending = [i for i in items if i["status"] in {"待办", "待接", "在办"}
+               and not i["unmet_dependencies"]]
+    if not pending or any(_MANAGED.search(i["next"]) or _hold(i["next"]) for i in pending):
+        return None
+    task = max((r for r in runs if r["agent_id"] == worker), default=None,
+               key=lambda r: _time(r["created_at"]))
+    if (not task or task.get("kind") != "direct" or _links(task) != set()
+            or task["status"] not in FAILED | {"completed"}):
+        return None
+    attribution = task.get("attribution") or {}
+    evidence = attribution.get("evidence") or {}
+    if (attribution.get("precise") is not True or evidence.get("kind") != "issue_assignment"
+            or evidence.get("ref_id") != card["id"]):
+        return None
+    created, end = _time(task["created_at"]), _time(task["completed_at"])
+    if not since <= created <= end <= now:
+        return None
+    if any(r is not task and (_time(r["created_at"]) >= created or _links(r) is None
+                              or r["status"] in ACTIVE) for r in runs):
+        return None
+    # A direct assignment has no parent comment. Check the latest live
+    # instruction on each side, without treating historical holds as current.
+    for role in ("member", "lead"):
+        prior = max((c for c in comments if not c.get("resolved_at") and not c.get("deleted_at")
+                     and (c["author_type"] == "member" if role == "member" else c["author_id"] == lead)
+                     and _time(c["created_at"]) < end and not _silent(c)),
+                    key=lambda c: (_time(c["created_at"]), c["id"]), default=None)
+        if prior and _hold(prior.get("content") or ""):
+            return None
+    # Any handoff, retry, acknowledgement or ambiguous later evidence takes priority.
+    source = None
+    for c in comments:
+        text = c.get("content") or ""
+        if (c.get("content_truncated") or c.get("thread_folded") or c.get("folded_count")
+                or "parent_id" not in c or not c.get("deleted_at") and not c.get("resolved_at")
+                and (_CARD_HOLD.search(text) or _MANAGED_HISTORY.search(text))):
+            return None
+        if c.get("source_task_id") == task["id"]:
+            if (source or c["parent_id"] or _silent(c) or c.get("attachments")
+                    or not _written_by_run(c, task, now) or _hold(text)
+                    or "mention://" in text or _EXTERNAL.search(text) or _RECHECK.search(text)):
+                return None
+            source = c
+        elif _time(c["created_at"]) >= created and (
+                _time(c["created_at"]) >= end and not _silent(c)
+                or not _source_comment(c) or _hold(text) or c.get("attachments") or _mentions(c)
+                or _time(c["created_at"]) >= end and (_EXTERNAL.search(text) or _RECHECK.search(text))):
+            return None
+    if task["status"] == "completed":
+        # A completed Run is insufficient. Require its own terminal workspace
+        # failure report and a statement that execution did not take place.
+        if not source or _time(source["created_at"]) != end:
+            return None
+        text = source["content"]
+        if (not re.search(r"工作区.{0,30}(?:失败|阻塞|权限不足)|WRITE_OWNER", text)
+                or not re.search(r"未(?:能)?(?:执行|运行|启动|开展|读取)", text)
+                or re.search(r"已(?:经)?(?:完成|执行|恢复|成功|解决|交件|交付|提交|上传)|重试成功", text)):
+            return None
+    return dict(kind="execution_unconfirmed", source_id=source["id"] if source else None,
+                source_run_id=task["id"], at=end.isoformat(), key="next:failure:" + task["id"])
 
 
 def _unanswered(comments, lead, user):
@@ -163,7 +232,7 @@ def scheduled(signal, rules, runs, lead, now, grace, outstanding):
             due = _time(rule["next_fire_at"]) + grace if rule.get("next_fire_at") else None
             revisit = min(now + timedelta(minutes=15), due) if due and due > now else now + grace
             return None, revisit
-        if (rule.get("agent_id") != lead or rule.get("kind") != "at"
+        if (signal["source_id"] is None or rule.get("agent_id") != lead or rule.get("kind") != "at"
                 or rule.get("mode") != "once" or not rule.get("fire_count")
                 or rule.get("disabled_at") or rule.get("paused_reason")
                 or rule.get("parent_comment_id") != signal["source_id"]):

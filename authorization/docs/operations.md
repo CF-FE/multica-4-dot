@@ -89,6 +89,10 @@ fed6539 的腾讯备份 /var/backups/guard-delegation.k3hGDagk，Vultr 网关备
 
 ## 原生资格登记
 
+**Windows 原文交付。** 先核当前触发方式能否发独立根帖。评论触发的 Run 不能发根帖，沿原实派人和原号对账后再用有根帖能力的入口。使用 Python 的 `subprocess.check_output` 取 question 的原始字节，或 `subprocess.run(..., stdout=二进制文件, check=True)` 写入本次工作区，用 Multica CLI 的 `--content-file` 交付。原题为 UTF-8、无 BOM，标题和 `AUTHZ-REQUEST/1` 之间只有 LF，无 CR 或尾部换行。避免 PowerShell 文本管道二次编码。发后核原文与候选、签发人、修订、同卡唯一性和直接答复。若原件不符，先查实际解析与答复，有歧义或结果未知只对账，不改原件或重发。
+
+2026-12-20 修正 Win 原题输出。win-work 的 `D:/fanren-workspace/cover-guard` 和 `~/.config/authorization-guard` 两处 native_qualification.py 由 `44da46fccd0e` 更新为 `ff4ce7b24d21`（SHA-256 前缀）。两处实装文件均通过隔离字节和原 JSON 返回检查。未改绑定、判定和消费。回退时停发新题，确认相应进程空闲、版本无后续变更后，用同目录 `.cover-20261220-1411.bak` 或 `.cli-20261220-1411.bak` 后缀备份核原摘要，原子还原并复核 ACL。旧版输出可能回到 CRLF，恢复前仍需验证原始字节。
+
 工作区原生授权按实际成员身份与当前 owner/admin 权限判断。同一主体、权限与范围下，API Token、浏览器、桌面端、CLI 和 MCP 等效，渠道仅供审计，缺失记 UNKNOWN。限定问题的唯一直接简答只覆盖原范围。原生自动绑定不追加签名、逐笔运维见证或重复确认。保留原权限限制、业务独审、撤销重验和额度。普通成员与 Agent 须另有有效委托。
 
 本期覆盖工作区可见项目的 L2 `qualification.register` 及策略表中的 external_effect 动作。前者只登记资格，后者必须由对应写者消费，media.publish 按 L3 执行。首次启用时已有专用绑定的卡仍走原入口。P023 的 `representative.register` 已完成，禁止迁入或重发。原生问答走已有服务的 `/v2/authorization`，无新增公网入口。只有实际在办卡的当前受派 Agent 使用原生 Run。普通连接与 G8 无此写入能力。

@@ -210,6 +210,97 @@ class PickupTransportTest(unittest.TestCase):
                               created_at=self.cutover, started_at=self.cutover,
                               completed_at=self.source["created_at"]))
 
+    def failed_assignment(self):
+        self.settings.update(failure_since=self.cutover, continuation_since=self.cutover)
+        self.issue.update(assignee_id=SUPPLIER, description=CHECKLIST.replace("待接", "在办").replace("文本 | -", "文本 | 原件"))
+        self.source.update(author_type="agent", author_id=SUPPLIER, source_task_id=RUN,
+                           parent_id=None, attachments=[],
+                           content="本次任务被工作区权限问题阻塞，尚未能读取原件，也未执行产物处理。缺少 WRITE_OWNER。")
+        start = (self.now - timedelta(minutes=6)).isoformat()
+        self.runs.append(dict(id=RUN, agent_id=SUPPLIER, issue_id=ISSUE, workspace_id=WS,
+                              status="completed", kind="direct", trigger_comment_id=None,
+                              attribution=dict(precise=True, evidence=dict(kind="issue_assignment", ref_id=ISSUE)),
+                              created_at=start, started_at=start, completed_at=self.source["created_at"],
+                              result=None))
+
+    def test_terminal_assignment_failure_only_asks_coordinator_once(self):
+        self.failed_assignment()
+        self.comments[0].update(content="以后按 AUTHZ-REQUEST/1 办理")
+        self.comments.append(dict(self.comments[0], id=OTHER_RULE, author_type="agent", author_id=LEAD,
+                                  content="之前一项遇权限拒绝即停。"))
+        before = (self.now - timedelta(minutes=5)).isoformat()
+        self.comments.append(dict(self.comments[0], id=ATTACHMENT, author_type="agent", author_id=LEAD,
+                                  created_at=before, updated_at=before, content="已派出，最迟 15:30 复查"))
+        self.assertEqual(self.tick(-100)["grace"], 1)
+        self.assertEqual(self.tick()["checks"][0]["kind"], "execution_unconfirmed")
+        self.tick(10, release="restart")
+        post, = self.posts
+        self.assertEqual((post["parent_comment_id"], post["agent_id"]), (RETURN, COORDINATOR))
+        self.assertNotIn("WRITE_OWNER", post["instruction"])
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_failed_assignment_waits_for_wakeup_and_rechecks_assignee(self):
+        self.failed_assignment()
+        self.runs[0].update(status="failed")
+        self.comments.clear()
+        self.rules.append(dict(id=OTHER_RULE, workspace_id=WS, issue_id=ISSUE, enabled=True))
+        self.assertTrue(self.tick()["covered"])
+        self.rules.clear()
+        self.assertEqual(self.tick(1)["inspected"], 0)
+        real = gate
+        def reassign(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                self.issue.update(assignee_id=LEAD)
+            return result
+        with patch("unblock.pickup.gate", reassign):
+            self.assertEqual(self.tick(181)["checks"][0]["source_run"], RUN)
+        self.assertFalse(self.posts)
+
+    def test_failed_assignment_without_post_recovers_on_issue_after_lost_ack(self):
+        self.failed_assignment()
+        self.comments.clear()
+        self.runs[0].update(status="timed_out", result=None)
+        self.lose_ack = True
+        self.tick()
+        self.settings.pop("failure_since")
+        self.settings["mode"] = "drain"
+        self.tick(10, release="next")
+        post, = self.posts
+        self.assertIsNone(post["parent_comment_id"])
+        self.assertEqual(post["agent_id"], COORDINATOR)
+        token = self.claims()[0][0].removeprefix("unblock.v1:")
+        self.assertEqual(self.reservation("status", token, "tencent"), "done")
+
+    def test_no_failure_nudge_on_stale_held_unrelated_or_addressed_report(self):
+        self.failed_assignment()
+        for obj, change in [
+            (self.settings, dict(failure_since=None)),
+            (self.settings, dict(failure_since=self.now.isoformat())),
+            (self.issue, dict(assignee_id=LEAD)), (self.issue, dict(stage=1)),
+            (self.issue, dict(description="本卡暂停\n" + CHECKLIST)),
+            (self.source, dict(source_task_id=None)), (self.source, dict(revision=2)),
+            (self.source, dict(content="工作区初始化失败后已恢复，未执行其它事项。")),
+            (self.source, dict(content="权限不足导致工作区准备失败，但已交件，未执行其它事项。")),
+            (self.comments[0], dict(content="请先不要执行，等我通知。")),
+            (self.comments[0], dict(content="只回件，停止执行。")),
+            (self.comments[0], dict(author_id=LEAD, author_type="agent", content="停止执行。")),
+            (self.source, dict(content="已交件")), (self.source, dict(parent_id=THREAD)),
+            (self.source, dict(content=f"[@负责人](mention://agent/{LEAD}) 工作区失败，未执行。")),
+            (self.source, dict(content="T5 受管单，工作区失败，未执行。")),
+            (self.runs[0], dict(status="running")), (self.runs[0], dict(status="cancelled")),
+            (self.runs[0], dict(kind="wakeup")),
+            (self.runs[0], dict(attribution=None)),
+            (self.runs[0]["attribution"], dict(precise=False)),
+            (self.runs[0]["attribution"]["evidence"], dict(ref_id=OTHER_RULE)),
+            (self.comments[0], dict(content="是否同意以下限定授权？\nAUTHZ-REQUEST/1 {}")),
+        ]:
+            with self.subTest(change=change), patch.dict(obj, change):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.append(dict(self.comments[0], id=OTHER_RULE, author_id=LEAD,
+                                  author_type="agent", created_at=self.now.isoformat(), content="我已接回"))
+        self.assertFalse(self.tick()["checks"])
+
     def test_lead_return_waiting_on_permission_is_not_silently_dropped(self):
         self.stage_return()
         self.assertEqual(self.tick(applying=False)["checks"][0]["kind"], "permission_path_unconfirmed")

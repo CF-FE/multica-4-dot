@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.32.0"
+  version: "1.33.0"
 ---
 
 # Multica 与云端 Dot 协作规范
@@ -35,7 +35,7 @@ metadata:
 
 ## 从交办到交付
 
-从当前原号接续，按生效工作流核下一手。 [操作](references/coordination.md#从交办到交付)
+已批范围内自行选合格岗、流转、核清单。先核执行环境，再派工。可能在回帖前失败的交接，由接回人[绑定原 Run 终态](references/continuation-triggers.md#交回件时触发下一步)。核实物再接续，不能凭 completed 放行。[操作](references/coordination.md#从交办到交付)
 
 ### 一条能执行的指令
 

@@ -123,6 +123,11 @@ def run(argv, *, recheck=None):
 if __name__ == "__main__":
     try:
         result = run(sys.argv[1:])
-        print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))
+        if sys.argv[1] == "question":
+            # The native request parser matches a literal LF. Bypass Windows
+            # text translation and keep the exact bytes for redirected files.
+            sys.stdout.buffer.write(result.encode("utf-8"))
+        else:
+            print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"{type(error).__name__}: unavailable or unverified. Reconcile by original intent before retry.")
