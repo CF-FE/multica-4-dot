@@ -12,6 +12,12 @@
 
 ## 装配方式与实证
 
+### v3 交接与责任复查
+
+2026-12-20 更新[Multica Backend Cloud](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 原 USER / PRIVATE 发行，版本 1.0.29，发行 ID `splugrel_6b2724d14ed08191a62944acf17fa92d`。两份清单只升版本，沿用原 App、权限、展示信息与私聊核证参考。其余两份 Skill 文件来自 `0dff5eb`。全部六文件逐字节读回一致。本地连接实读凡人篇章父卡与四行清单。G8 新会话加载仍待独立回执。[云端指令和计划同步状态](../docs/g8-project-patrol-prompt.md#v3-同步状态)单独记录。
+
+### 历史发行
+
 2026-11-20 通过 Plugin Creator 只读回查，Task Mailbox 和 Decision Service Cloud 的当前发行均为 `USER / PRIVATE`、`1.0.2`。两个发行都包含 `plugin.json`、`.codex-plugin/plugin.json`、`.app.json` 和各自的 Skill。每个发行的两份清单拥有一致的包身份、版本和展示元数据，均引用其原生 App 绑定。发行包内没有 `mcp.json`。目标会话调用另由既有验证记录证明，本次取证未重跑。Task Mailbox 初版 portable MCP 包曾显示仅限桌面并已卸载。后续原生 App 在云端 Dot 取得身份、查询和原件回程证据。Decision Service 的原生 App 加挂 Skill 后，云端读回了与 REST 相同的决策记录。[Task Mailbox 验证](https://github.com/CF-FE/task-mailbox-mcp/blob/55217ff344021c34d227ac26fe38de61826bc3e3/docs/verification.md) · [Decision Service 安装](https://github.com/CF-FE/decision-service/blob/main/docs/plugin-installation.md) · [Decision Service 联验](https://github.com/CF-FE/decision-service/blob/main/docs/evidence-and-open-questions.md#当前交付边界)
 
 1. **核部署。** 由服务维护方提供已验证的 HTTPS Streamable HTTP MCP URL。当前服务接线采用 DCR 与 PKCE `S256`，回调取宿主实际值。联验 OAuth 受保护资源及签发方元数据、令牌受众与作用域，再完成 `initialize` 和工具发现。批准后在 ChatGPT 网页的 **插件 → ＋ → 添加自定义 MCP 服务器** 使用真实 URL 和 OAuth，选择 **创建为插件**，安装并用目标身份完成授权。上游 Multica REST origin 与服务端 PAT 留在服务端。登记表的私有填写件和授权信息留在受控位置。[官方连接流程](https://developers.openai.com/api/docs/guides/custom-mcp-server#how-to-use) · [官方 OAuth 要求](https://developers.openai.com/plugins/build/auth) · [项目身份边界](../docs/decisions/002-identity-and-workspaces.md)
