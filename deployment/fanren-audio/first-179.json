@@ -26,6 +26,16 @@
     "library_reader":"24b84d8a-54b6-4a42-8bf1-221ee61930cd"
   },
   "required_base":["韩立","旁白"],
+  "catalog_writer":"e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+  "catalog_mandate":{
+    "issue":"01a290b1-99ac-7d23-8792-e895d62f0053",
+    "comment":"01a29812-292c-7e1b-8841-bf301810c420",
+    "sha256":"9b9feda81b3a84f7b04e52c65bd3c6eae819ba8017ae9e345819ae9aaa480d2d"
+  },
+  "voice_register":{
+    "comment":"01a29814-ce3c-7581-ae91-b4dc81f15de6",
+    "sha256":"efe674423ebf6efbe018042fa24680382e2bfde45e91b3360be7fa16f09ebdc5"
+  },
   "resource_mandate":{
     "issue":"01a290b1-99ac-7d23-8792-e895d62f0053",
     "comment":"01a296b7-f250-7d77-86a8-37759ae8c60f",

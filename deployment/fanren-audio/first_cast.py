@@ -30,6 +30,8 @@ def installed(issue):
     raw = asset(ENTRY.parent,dict(file="first-active.json",sha256=pin))
     spec = load(raw)
     require(spec["issue_id"] == issue and spec["enabled"] is True, "inactive episode")
+    import voice_sources
+    voice_sources.policy(spec, issue)
     return spec
 
 
@@ -261,7 +263,7 @@ class EpisodeCast(role_cast.Cast):
         comments = runs = None
         def evidence(*args):
             nonlocal comments, runs
-            if args[:4] == ("issue","comment","list",issue):
+            if args[:4] == ("issue","comment","list",issue) and "--roots-only" not in args:
                 if comments is None:
                     comments = self.read("issue","comment","list",issue,"--full")
                     require(isinstance(comments,list) and all(c["issue_id"]==issue and
@@ -278,6 +280,8 @@ class EpisodeCast(role_cast.Cast):
             return self.read(*args)
 
         attest(self.spec,evidence)
+        from voice_catalog import check_release
+        check_release(self.spec, self.folder/"inputs", evidence)
         if self.retry:
             self.prior(self.slot,self.retry-1,"defect",evidence)
         for slot in prerequisites(self.group,self.slot,self.profile["pilot_slots"]):

@@ -13,13 +13,14 @@ from first_episode import canonical, compile_profile, digest, load, require, uui
 HERE=Path(__file__).resolve().parent
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
-EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py")
+EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
+       "voice_catalog.py","voice_sources.py","first-179.sources.json")
 
 
 def baseline():
     # The administrative build target is fixed independently of the candidate.
     raw = (HERE/"first-179.json").read_bytes()
-    require(digest(raw)=="dadfc938ad38d83155c692b31239532b2bf9247ef3dae4e7dc4b994762a5fe74",
+    require(digest(raw)=="fa4aa8c15715026627ef9a56ce13717718dc432e619b399b924497fda72ed7a8",
             "project input baseline changed")
     return load(raw)
 
@@ -28,6 +29,9 @@ def check_baseline(spec):
     base = baseline()
     if "resource_mandate" in base:
         require(spec.get("resource_mandate")==base["resource_mandate"], "resource mandate changed")
+    for key in ("catalog_writer", "catalog_mandate", "voice_register", "required_base"):
+        if key in base:
+            require(spec.get(key) == base[key], "registered source changed: "+key)
     for key in ("schema","workspace_id","project_id","issue_id","episode","version","directory",
                 "source","spoken","tsv","mapping","text_grant","text_attachment","reference_index",
                 "pilot_turns","roles","count"):
@@ -37,6 +41,8 @@ def check_baseline(spec):
             require(uuid(spec[key]) == uuid(pinned), "unappointed first-take role")
         require(datetime.fromisoformat(spec["valid_until"]) <= datetime.fromisoformat(base["valid_until"]),
                 "unreviewed expiry")
+        import voice_sources
+        voice_sources.policy(spec, base["issue_id"])
 
     # The same pinned project index caps expiry and every quota in compile_profile.
 
@@ -57,6 +63,8 @@ def assemble(path, expected, inputs, sources, read):
     from first_cast import attest, current_project
     attest(spec,read)
     current_project(spec, read)
+    from voice_catalog import check_release
+    check_release(spec, inputs, read)
     files={key:sources[key] for key in SHARED}
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})
     key = b"ENROLLED = {}"
