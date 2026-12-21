@@ -38,10 +38,22 @@ python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJEC
 python3 -IB scripts/continuation_scan.py --workspace-id "$WS" --project "$PROJECT" --issue "$ISSUE" --source-comment "$COMMENT"
 ```
 
-1. 逐项比对本轮约定与实物、核收或有据阻断。`ready` 只列前置齐备的待办，同时看 `handoff` 和 `in_progress`。有新证据或到期才复核 `waiting`、`deferred` 和 `blocked`。清单状态按约定填写，未达标等业务结果写入依据或下一步，暂缓填等待并标明恢复人及条件。
+1. 逐项比对本轮约定与实物、核收或有据阻断。`ready` 只列前置齐备的待办，同时看 `handoff` 和 `in_progress`。`verify_progress` 列清单内无未结前置的在办、等待、待接项及各自直接受影响行。空数组表示无直接下游。还要核原生跨卡依赖、真实供给与在途，不据此催办或放行。等待首次成立或依据失效就核，已有可靠回程的 `waiting`、`deferred` 和 `blocked` 有新证据或到期才复核。清单状态按约定填写，未达标等业务结果写入依据或下一步，暂缓填等待并标明恢复人及条件。
 2. `check_returns` 列最近四条非主责评论，`earlier_returns` 提示还有较早评论。用 `--source-comment` 对账具体版本和动作。`delivery` 给出对应的 Run、接收身份和状态，`source_run` 指可核到的评论作者 Run，`owner_replies` 指主责直接回帖。交件人可用 `outgoing_handoffs` 核本 Run 内以行首原生点名交办的评论。另对照已保存正文、授权、实物和具名接手。引用关系本身仅证明关联。清单缺失、`unknown`、无权限或分页不完整时沿原号补核。
 3. 同一原事已有在途 Run 就跟原号。核 `verify_wakeups` 时打开具体规则，确认作用域、动作、接收人和日期。定向检查所列 `due` 或 `unconfirmed_run` 优先查原生触发记录，`spent` 或 `disabled` 只作历史依据。已有交接或有效规则先核原回执。确认未受理且仍可办时，由原派发者[沿原帖办理一次](#交回件时触发下一步)并读回实际接手。已登记唯一提醒的检查点沿原入口。
-4. 退出时给每个未完动作留一个可核状态。已办的引用实际交付，仍可办的在本 Run 办理或核下一手，等待的写清谁从哪个入口接回及何时复查。明确暂停、原前置未齐或授权未变化时，沿既有等待安排。有回件对不上版本或派发结果不明时先对账，同一事项沿原编号。
+4. 退出时给每个未完动作留一个可核状态。已办的引用实际交付，仍可办的在本 Run 办理或核下一手，等待的核实哪个请求或事件能带来什么结果、谁从哪个入口接回及何时复查。无来源、已失约或只有巡查时，按[主动解阻](coordination.md#阻塞补证与续办)处理。明确暂停守停点，前置未齐只停依赖项。有回件对不上版本或派发结果不明时先对账，同一事项沿原编号。
+
+## 项目负责人身份与资产原件
+
+负责人在本人当前 Agent Run 作新决定前，以同一工作区、项目、原卡和注入的 Run 身份只读核任命。复用本次退出扫描即可。
+
+```sh
+python3 -IB scripts/continuation_scan.py --workspace-id "$MULTICA_WORKSPACE_ID" --project "$PROJECT" --issue "$ISSUE" --current-run "$MULTICA_TASK_ID" --require-project-lead
+```
+
+核退出码、空的 `unknown` 及 `current_run.project_lead` 为真。缺身份或任命变化即停新决定，沿原件查证。成员负责人直接用真实成员身份核任命。此项只核现在的岗位，不证明历史任职、来源许可或技术执行权。
+
+原卡获准读取时，用 `--source-comment` 指定原评论查作者、修订、正文摘要和同卡来源 Run。按委派时的原件核发出时任命，核本人 Run、实际内容、范围、版本、期限和撤销。与当前负责人同名同 ID 也不能倒推当时有权。旧决定缺任职依据时，可由现任基于有效权源从现在确认，不倒签。核历史记录无需把原作者当作现任。仅限原权限，未获准读整卡时不用全卡扫描。
 
 ## 发布接手核查
 

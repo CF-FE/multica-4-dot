@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import json
 import runpy
+from tempfile import TemporaryDirectory
 import unittest
 
 module = runpy.run_path(str(Path(__file__).resolve().parents[1] /
@@ -89,6 +91,77 @@ class ExternalWait(unittest.TestCase):
 
 
 class Scan(unittest.TestCase):
+    def test_task_id_from_active_session_only(self):
+        task_id = module["native_task_id"]
+        self.assertEqual(task_id({"MULTICA_TASK_ID": REVIEWER}), REVIEWER)
+        with TemporaryDirectory() as folder:
+            overlay = Path(folder).resolve() / "session.json"
+            env = {"MULTICA_TASK_ENV_FILE": str(overlay)}
+            data = {"active": True, "env": {"MULTICA_TASK_ID": REVIEWER, "MULTICA_AGENT_ID": "ignore"}}
+            overlay.write_text(json.dumps(data))
+            self.assertEqual(task_id(env), REVIEWER)
+            self.assertNotIn("MULTICA_AGENT_ID", env)
+            with self.assertRaises(ValueError):
+                task_id(dict(env, MULTICA_TASK_ID="stale"))
+            for change in (dict(active=False), dict(env={}), dict(env=None)):
+                overlay.write_text(json.dumps(dict(data, **change)))
+                with self.assertRaises(ValueError):
+                    task_id(env)
+            with self.assertRaises(ValueError):
+                task_id({"MULTICA_TASK_ENV_FILE": "relative"})
+
+    def test_project_lead_check_is_current_and_bound_to_the_run(self):
+        project = dict(id="p", workspace_id="ws", lead_type="agent", lead_id="lead", archived_at=None)
+
+        def read(kind, verb, *args):
+            return {"project": project, "get": CARD, "runs": [RUN]}.get(
+                "project" if kind == "project" else verb, [])
+
+        def check(**changes):
+            args = dict(ws="ws", project="p", issue="i", actor="lead", current="r", require_lead=True)
+            return scan(read, **dict(args, **changes))
+
+        self.assertTrue(check()["cards"][0]["current_run"]["project_lead"])
+        for change in (dict(actor=None), dict(actor="other"), dict(issue=None),
+                       dict(current=None), dict(project="other"), dict(ws="elsewhere")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(**change)
+        self.assertTrue(check(current="stale")["unknown"])
+        self.assertTrue(check(issue="foreign")["unknown"])
+        project["lead_id"] = "successor"
+        with self.assertRaises(ValueError):
+            check()
+        project.update(lead_id="lead", lead_type="member")
+        with self.assertRaises(ValueError):
+            check()
+
+    def test_historical_source_is_not_a_current_grant(self):
+        prior = dict(RUN, agent_id="former", status="completed")
+        note = dict(NOTE, author_type="agent", author_id="former", source_task_id="r", revision=1)
+        result = inspect(CARD, "new", [prior], [], [note], source="note")["source"]
+        self.assertEqual(result["author_id"], "former")
+        self.assertEqual(result["source_run"], "r")
+        self.assertEqual(result["revision"], 1)
+        self.assertNotIn("authorized", result)
+        edited = dict(note, revision=2, content="replaced")
+        updated = inspect(CARD, "new", [prior], [], [edited], source="note")["source"]
+        self.assertNotEqual(updated["content_sha256"], result["content_sha256"])
+        self.assertEqual(updated["revision"], 2)
+        self.assertIsNone(inspect(CARD, "new", [RUN], [], [note], source="note")["source"]["source_run"])
+
+    def test_lead_changes_before_readback(self):
+        leaders = iter(["lead", "successor"])
+
+        def read(kind, verb, *args):
+            if kind == "project":
+                return dict(id="p", workspace_id="ws", archived_at=None, lead_type="agent",
+                            lead_id=next(leaders))
+            return {"get": CARD, "runs": [RUN]}.get(verb, [])
+
+        report = scan(read, "ws", "p", "i", "r", actor="lead", require_lead=True)
+        self.assertFalse(report["cards"])
+        self.assertTrue(report["unknown"])
+
     def test_release_check_finds_cited_member_note_outside_recent_replies(self):
         delivery = dict(NOTE, id=REVIEWER, content="候选 844d8390")
         source = dict(NOTE, id="ask", content="原交付 #comment-" + REVIEWER)
@@ -125,6 +198,7 @@ class Scan(unittest.TestCase):
         a = inspect(CARD, "lead", [], [], [NOTE])
         self.assertEqual([a[k] for k in ("ready", "in_progress", "blocked", "waiting")],
                          [[], ["a"], ["b"], ["c"]])
+        self.assertEqual(a["verify_progress"], {"a": ["b"], "c": []})
         self.assertTrue(a["check_returns"][0]["note"])
         self.assertNotIn("material", str(a))
 
@@ -236,3 +310,20 @@ class Scan(unittest.TestCase):
         self.assertEqual(result["cards"][0]["id"], "i")
         with self.assertRaises(ValueError):
             scan(read, "ws", "other")
+
+    def test_progress_is_local_to_each_branch(self):
+        text = TEXT.replace("<!-- /coordination-checklist -->", """| d | 可交 | 待办 | - | - | 交出 | - |
+| e | 组装 | 等待 | - | b,c | 等上游 | - |
+| f | 接收 | 待接 | - | - | 接回 | - |
+<!-- /coordination-checklist -->""")
+        summary = inspect(dict(CARD, description=text), "lead", [RUN], [], [])
+        self.assertEqual(summary["verify_progress"], {"a": ["b"], "c": ["e"], "f": []})
+        self.assertEqual(summary["in_flight"], ["r"])
+        self.assertEqual(summary["ready"], ["d"])
+        self.assertEqual(summary["blocked"], ["b", "e"])
+        self.assertNotIn("等上游", str(summary))
+
+    def test_progress_respects_holds_and_incomplete_records(self):
+        for card in (dict(CARD, archived_at=AT), dict(CARD, status_category="paused"),
+                     dict(CARD, description=""), dict(CARD, description=TEXT.replace("待办", "未知"))):
+            self.assertNotIn("verify_progress", inspect(card, "lead", [], [], []))

@@ -12,6 +12,35 @@
 
 资源变更前读回原配置和所有受影响在途。保留原资源 ID，切换后核同一 daemon、目录、执行模式及其他资源未变。先用无副作用探针核现场。**原生 Run 路径和工具实际目录要分别检查。** 旧会话可能保留原目录。任一不符即停，核清原结果和待执行队列后，才可用 `--fresh` 启动安全验证。不得为换目录重放业务写入。
 
+## 强制新会话与临时区
+
+**按动作选入口。** 普通办理可沿原卡续用。强制新会话时，先核原委托、真实副作用、在途、额度和剩余次数。普通评论点名无法指定新会话。需要独立交付的叶子任务在原项目用该岗首次受派，父卡只接回结果。旧任务需原样重试时，只有获准且没有副作用的验证才用 `multica issue rerun-task <Run UUID> --fresh`。不得靠换卡、换人或改目录重置已用次数。原任务已失败且内容或权限有变时，由原主责处理差异、另核允许动作。
+
+**分别证明会话和目录。** 核目标岗位、任务号、daemon 启动记录的 `resume_session=false` 和岗位实报。原生新目录不单独证明新会话。首次运行的受管工具还核对平台分配根、本次 `.task_owner`、`.managed_env.json`、实际 cwd 和活动 Run。仅接受原生 `workdir` 或 `worktree`，拒绝路径跳转、归属冲突或同卡同岗已有其他 Run。运行时 API 可能尚无 `work_dir`，有值就比对，终态必须由接回人再核实际路径和结果。缺证或受阻即停，保留未核项。
+
+**临时区只影响所选操作。** [上游 0.16.0](https://github.com/multica-ai/multica/blob/122478446817690efd8a94fa4af77927ed048be3/server/internal/daemon/daemon.go#L188-L244) 在 Windows 仅设置任务级 TMPDIR，避免共享的 MSYS /tmp 挂载指到已回收目录。保留宿主、daemon 和 Git Bash 原环境。对本次获准的无 shell 子进程，在本 Run 工作目录下独占新建随机目录，同时绑定 TMP、TEMP 和 TMPDIR。检查 Python 临时区及 Windows GetTempPathW，合成大输出用独占文件回读，原生 CLI 的结果仅在内存筛选。对外只回小型结果。工作目录交平台统一回收。
+
+### 受管核证命令
+
+[run_scope.py](../../deployment/workspace-safety/run_scope.py) 使用当前任务注入的 CLI 和 Run 身份。委派附宿主已安装的绝对路径、完整摘要、允许只读的脚本和可核记录范围，使用前核对。每个操作均自行检查隔离，不接受任意命令。
+
+```text
+<指定 Python> -IBS <已校验的 run_scope.py> probe
+<指定 Python> -IBS <已校验的 run_scope.py> reference <来源 Issue UUID> <根帖 UUID>
+<指定 Python> -IBS <已校验的 run_scope.py> thread-reference <来源 Issue UUID> <回复 UUID>
+```
+
+- `probe` 只核身份、目录和 120 KiB 合成输出。另两项须有两卡详情读权。委派人须从已有原件预核同项目、目标根帖及回复归属，再给固定 ID。脚本只能在读取后复核。`reference` 使用 `--thread … --tail 0` 取指定根帖，传回复 ID 也会读到根帖，遇不符即停。`thread-reference` 仅在获准读取该线程时使用。两者均会在内存中读取相应正文，只回原号、作者、来源 Run、修订及附件数，不开启附件。仅准读取元数据时不用这两项。结果缺失只记未核实，不能据此认定材料持有、可恢复或有生产权。
+- 仅覆盖入口自身和它直接启动的受管子进程。模型的其他工具、宿主日志、自动简报、通用 shell 和第三方缓存有各自的写入位置。若任务要求整套运行时隔离，或须使用未核实的工具，不凭此入口放行。不得在同一 shell 后拼其他操作。
+- 安装到宿主按内容区分的独立目录，核 `run_scope.py`、`test_run_scope.py` 摘要并在该目录用同一 Python `-IB -m unittest discover`。切换前按岗跑无业务输入的真实任务。失败停止引用该版本，保留证据；回退至上一份同范围已验入口，若没有就停用该路径。无需重启 daemon 或清理原目录。
+
+### win-work 部署回执（2026-12-20）
+
+原生 Multica 0.16.0，未替换 daemon、全局环境或权限。宿主入口为 `%USERPROFILE%\.multica\integrations\run-scope-9a124801995f-272f79\run_scope.py`，使用 `%USERPROFILE%\.local\bin\python3.11.exe`。SHA-256 为 `9a124801995f641187ddeb3e3fcf49938d7c36d7da6d0603e058517d0caa6a47`。仅引用此版本。原 workspace-coordination 更新到 1.36.1，修订 113，10 个文件逐一读回，保留 16 个启用挂载。
+
+- 早期候选因缺少明确脚本来源、运行时缺少终态目录字段以及整卡读取范围过大停止。修订后用同一验证项目的新任务实测。两岗均核到启动未续用、独立目录内的 122880 字节合成输出及摘要 `b75eff64f63b5bb633b25cc43995812ce25e5158ab7ec80743b3e8af0bd8cab9`。
+- [OMP 188](http://10.207.56.3:3000/cloud-work/issues/CLOU-188) 用 `reference` 核指定验证根帖。[Kimi 187](http://10.207.56.3:3000/cloud-work/issues/CLOU-187) 因需在读取前确认来源归属而停在执行前，[Kimi 189](http://10.207.56.3:3000/cloud-work/issues/CLOU-189) 单独核本卡 `probe`。两岗实测目录类型为 `workdir`。不将 Kimi 跨卡、回复模式、其他项目的 `worktree` 实单或生产操作列为已验。
+
 ## 临时文件
 
 优先直接用本 Run 的工作树，上传交件并读回后交平台管理。需要独立临时目录时，在已安装工具的受管环境中运行[目录工具](../../deployment/workspace-safety/scratch.py)。Run UUID 取当前原生任务，调用方需检查退出码和返回值。不要用命令输出拼接删除目标。

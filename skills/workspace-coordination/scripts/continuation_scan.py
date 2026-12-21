@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,20 @@ def require(condition):
         raise ValueError("incomplete or inconsistent native records")
 
 
+def native_task_id(env):
+    """A warm session rotates the task ID per turn. Never export its environment."""
+    direct = env.get("MULTICA_TASK_ID")
+    if "MULTICA_TASK_ENV_FILE" not in env:
+        return direct
+    path = Path(env["MULTICA_TASK_ENV_FILE"])
+    require(path.is_absolute() and not path.is_symlink() and path.is_file())
+    overlay = json.loads(path.read_bytes())
+    require(overlay.get("active") is True and isinstance(overlay.get("env"), dict))
+    task = overlay["env"].get("MULTICA_TASK_ID")
+    require(isinstance(task, str) and str(UUID(task)) == task and direct in (None, "", task))
+    return task
+
+
 def timestamp(s):
     # The CLI emits RFC3339Nano. Older Python accepts only milliseconds or microseconds.
     s = re.sub(r"\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), s, count=1)
@@ -46,13 +61,22 @@ def checklist(description):
         return {"checklist": "invalid"}
     # Waiting, deferred and blocked work must not become executable through a scan.
     result = {"checklist": "present", "ready": view["ready_item_ids"]}
+    # Show the first unresolved steps and only their direct dependents.
+    # Empty lists matter: a standalone handoff can stall without blocking a sibling.
+    progress = {item["id"]: [] for item in view["items"]
+                if item["status"] in ("在办", "等待", "待接") and not item["unmet_dependencies"]}
     for item in view["items"]:
+        for dep in item["unmet_dependencies"]:
+            if dep in progress:
+                progress[dep].append(item["id"])
         if item["status"] in ("完成", "待办") and not item["unmet_dependencies"]:
             continue
         key = "blocked" if item["unmet_dependencies"] else {
             "待接": "handoff", "在办": "in_progress", "等待": "waiting", "后补": "deferred"
         }[item["status"]]
         result.setdefault(key, []).append(item["id"])
+    if progress:
+        result["verify_progress"] = progress
     return result
 
 
@@ -197,6 +221,7 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             received.add(trigger)
         require(received.issubset(by_comment))
         summary["current_run"] = {"id": current, "actor": current_run["agent_id"], "trigger": trigger,
+                                  "project_lead": lead_type == "agent" and current_run["agent_id"] == lead,
                                   "received": sorted(received)[-4:]}
         if len(received) > 4:
             summary["current_run"]["earlier_received"] = len(received) - 4
@@ -205,6 +230,7 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
     inactive = card["status_category"] in INACTIVE_CARDS or bool(card.get("archived_at"))
     if inactive:
         summary["ready"] = []
+        summary.pop("verify_progress", None)
         summary["hold"] = "inactive_issue"
     now = now or datetime.now(timezone.utc)
     states = {r["id"]: wakeup_state(r, now) for r in wakeups}
@@ -289,6 +315,9 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
                                             timestamp(r["created_at"]) if r.get("created_at") else now,
                                             r["id"]))
         summary["source"] = {
+            "author_type": comment["author_type"], "author_id": comment["author_id"],
+            "revision": comment.get("revision"),
+            "content_sha256": sha256(comment["content"].encode("utf-8")).hexdigest(),
             **reference(comment), "children": [reference(c) for c in branch[-4:]],
             "siblings": [reference(c) for c in siblings[-4:]],
             "earlier_related": max(0, len(branch) - 4) + max(0, len(siblings) - 4),
@@ -311,11 +340,15 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
     return summary
 
 
-def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None, release=None, external=None):
+def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None, release=None, external=None,
+         require_lead=False):
     p = read("project", "get", project)
     require(p["id"] == project and p["workspace_id"] == ws and not p["archived_at"])
     lead = p.get("lead_id")
     require(not lead or p.get("lead_type") in ("agent", "member"))
+    if require_lead:
+        # Only a current identity check. Neither historical authority nor a use permit.
+        require(issue and current and actor and p.get("lead_type") == "agent" and actor == lead)
     cards = []
     if issue:
         cards.append(issue)
@@ -350,6 +383,11 @@ def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None
             rules = read("issue", "wakeup", "list", cid)
             runs = read("issue", "runs", cid)
             require(all(isinstance(x, list) for x in (comments, rules, runs)))
+            if require_lead:
+                latest = read("project", "get", project)
+                require(latest["workspace_id"] == ws and latest["id"] == project and not latest["archived_at"]
+                        and latest["lead_type"] == "agent" and latest["lead_id"] == actor
+                        and not c.get("archived_at") and c["status_category"] not in INACTIVE_CARDS)
             result["cards"].append(inspect(c, lead, runs, rules, comments, current,
                                            lead_type=p.get("lead_type"), actor=actor, source=source,
                                            release=release, external=external))
@@ -364,6 +402,8 @@ def main():
     parser.add_argument("--project", type=UUID, required=True)
     parser.add_argument("--issue", type=UUID)
     parser.add_argument("--current-run", type=UUID)
+    parser.add_argument("--require-project-lead", action="store_true",
+                        help="Check this native Run against the current project lead. No approval or write.")
     parser.add_argument("--source-comment", type=UUID)
     parser.add_argument("--wait-tier", choices=WAIT_HOURS, help="Compare an existing interval without changing it")
     parser.add_argument("--wait-owner", type=UUID, help="Agent responsible for checking an external response")
@@ -401,13 +441,18 @@ def main():
     try:
         current = args.current_run and str(args.current_run)
         actor = os.getenv("MULTICA_AGENT_ID") if current else None
-        native_current = os.getenv("MULTICA_TASK_ID")
+        native_current = native_task_id(os.environ) if args.require_project_lead else os.getenv("MULTICA_TASK_ID")
+        if args.require_project_lead:
+            require(current and native_current == current and os.getenv("MULTICA_WORKSPACE_ID") == ws
+                    and os.getenv("MULTICA_CLI_PATH") and actor)
         require(not current or not native_current or native_current == current)
         if actor:
             actor = str(UUID(actor))
         result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
                       actor=actor, source=args.source_comment and str(args.source_comment),
-                      release=release, external=external)
+                      release=release, external=external, require_lead=args.require_project_lead)
+        if args.require_project_lead:
+            require(native_task_id(os.environ) == current)
     except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         result = {"read_only": True, "unknown": [[str(args.project), type(exc).__name__]]}
     print(json.dumps(result, ensure_ascii=False))
