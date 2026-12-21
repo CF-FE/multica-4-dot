@@ -14,7 +14,7 @@ HERE=Path(__file__).resolve().parent
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
 EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
-       "voice_catalog.py","voice_sources.py","voice_inputs.py","first-179.sources.json")
+       "voice_catalog.py","voice_sources.py","voice_inputs.py","first_direction.py","first-179.sources.json")
 
 
 def baseline():
@@ -74,6 +74,8 @@ def assemble(path, expected, inputs, sources, read):
         first_guard.confirm(spec, posted)
     files={key:sources[key] for key in SHARED}
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})
+    if "voice_register" in spec:
+        files["project-policy.json"]=(HERE/"project-policy.json").read_bytes()
     key = b"ENROLLED = {}"
     require(files["first_cast.py"].count(key)==1,"unreviewed adapter")
     files["first_cast.py"]=files["first_cast.py"].replace(key,b"ENROLLED = "+canonical({uid:expected}))
@@ -89,6 +91,8 @@ def verify(dst, expected):
     raw=asset(dst,dict(file="SHA256.json",sha256=expected))
     manifest=load(raw)
     names=set(SHARED+EXTRA+("first-active.json",))
+    if "voice_register" in load(asset(dst,dict(file="first-active.json",sha256=manifest["first-active.json"]))):
+        names.add("project-policy.json")
     require(set(manifest)==names and {p.name for p in dst.iterdir()}==names|{"SHA256.json"},
             "unexpected release inventory")
     for name in names:

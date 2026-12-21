@@ -76,19 +76,9 @@ def _charge(folder, binding, action, wall_seconds, limits, write):
         if write:
             _check_path(path)
         if missing:
-            db.execute("""CREATE TABLE IF NOT EXISTS debits (
-                workspace TEXT, project TEXT, issue TEXT, episode TEXT, turn INTEGER, slot TEXT,
-                freeze TEXT, body TEXT, registration TEXT PRIMARY KEY, grant_id TEXT,
-                action TEXT, seconds INTEGER, charged_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+            _schema(db)
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        rows = db.execute("""SELECT workspace, project, issue, episode, turn, slot, freeze, body,
-                             registration, grant_id, action, seconds FROM debits""").fetchall()
-        owner = tuple(binding[k] for k in ("workspace_id", "project_id", "issue_id", "episode"))
-        current = (turn, slot, binding["freeze_sha256"], binding["text_sha256"])
-        registration = binding["registration_id"]
-        if any(row[:4] != owner or row[8] == registration or row[10] not in (PRODUCE, REWORK)
-               or type(row[11]) is not int or row[11] <= 0 for row in rows):
-            raise ValueError("foreign ledger or attempt already charged")
+        rows, owner, current = _history(db, binding, turn)
         previous = [row for row in rows if row[4] == turn]
         if action == PRODUCE:
             if previous:
@@ -97,18 +87,44 @@ def _charge(folder, binding, action, wall_seconds, limits, write):
               or any(row[4:8] != current for row in previous)
               or len(previous) > limits["per_slot"]):
             raise ValueError("missing matching first recording or retry limit")
-        first = sum(row[10] == PRODUCE for row in rows) + (action == PRODUCE)
-        total = len(rows) + 1
-        counts = dict(first=first, rework=total-first, claims=total, calls=total,
-                      gpu_seconds=sum(row[11] for row in rows) + wall_seconds)
-        if any(count > limits[key] for key, count in counts.items()):
-            raise ValueError("episode recording quota exhausted")
-        if write:
-            db.execute("""INSERT INTO debits (workspace, project, issue, episode, turn, slot,
-                          freeze, body, registration, grant_id, action, seconds)
-                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                       (*owner, *current, registration, binding["grant_id"], action, wall_seconds))
-        return counts
+        return _post(db, rows, owner, current, binding, action, wall_seconds, limits, write)
+
+
+def _schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS debits (
+        workspace TEXT, project TEXT, issue TEXT, episode TEXT, turn INTEGER, slot TEXT,
+        freeze TEXT, body TEXT, registration TEXT PRIMARY KEY, grant_id TEXT,
+        action TEXT, seconds INTEGER, charged_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+
+
+def _history(db, binding, turn):
+    slot = binding["slot_id"]
+    rows = db.execute("""SELECT workspace, project, issue, episode, turn, slot, freeze, body,
+                         registration, grant_id, action, seconds FROM debits""").fetchall()
+    owner = tuple(binding[k] for k in ("workspace_id", "project_id", "issue_id", "episode"))
+    current = (turn, slot, binding["freeze_sha256"], binding["text_sha256"])
+    registration = binding["registration_id"]
+    if any(row[:4] != owner or row[8] == registration or row[10] not in (PRODUCE, REWORK)
+           or type(row[11]) is not int or row[11] <= 0 for row in rows):
+        raise ValueError("foreign ledger or attempt already charged")
+    return rows, owner, current
+
+
+def _post(db, rows, owner, current, binding, action, wall_seconds, limits, write):
+    """Shared episode totals and insertion, after the caller checks the turn in this transaction."""
+    registration = binding["registration_id"]
+    first = sum(row[10] == PRODUCE for row in rows) + (action == PRODUCE)
+    total = len(rows) + 1
+    counts = dict(first=first, rework=total-first, claims=total, calls=total,
+                  gpu_seconds=sum(row[11] for row in rows) + wall_seconds)
+    if any(count > limits[key] for key, count in counts.items()):
+        raise ValueError("episode recording quota exhausted")
+    if write:
+        db.execute("""INSERT INTO debits (workspace, project, issue, episode, turn, slot,
+                      freeze, body, registration, grant_id, action, seconds)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   (*owner, *current, registration, binding["grant_id"], action, wall_seconds))
+    return counts
 
 
 def preview(folder, binding, action, wall_seconds, limits):

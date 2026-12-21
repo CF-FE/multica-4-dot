@@ -125,6 +125,8 @@ def compile_profile(spec, folder):
     require("reference_index" in spec, "missing project input index")
     rows, speakers = compile_turns(spec, folder)
     require(spec["enabled"] is True and set(speakers) == set(spec["contracts"]), "missing approved contracts")
+    import first_direction
+    first_direction.check_cast(spec,speakers)
     import first_quota
     import managed_voice
     first_quota.validate_limits(spec["limits"])
@@ -169,6 +171,13 @@ def compile_profile(spec, folder):
             reference = asset(folder,contract["reference"])
             entry["reference_sha256"] = digest(reference)
         roles[speaker] = dict(character_id=role, instruct=contract["instruct"])
+        if speaker in presets and ("voice_register" in spec or "direction_schema" in contract):
+            first_direction.validate(contract)
+            plans = contract["turn_plans"]
+            require(plans.keys()=={p["id"] for p,_ in turns}
+                    and all(re.fullmatch("[0-9a-f]{64}",v) for v in plans.values()),
+                    "incomplete built-in turn plans")
+            roles[speaker]["turn_plans"] = plans
         if contract["model"] == managed_voice.MODEL_ID:
             require((contract["model_revision"],contract["model_manifest_sha256"])
                     == (managed_voice.MODEL_REVISION,managed_voice.MANIFEST_SHA)
@@ -214,6 +223,7 @@ def compile_profile(spec, folder):
         included=set(pilots).intersection(group["targets"])
         require(not included or (group["first"] in included and
                 (len(included)==1 or group["representative"] in included)), "cyclic pilot dependencies")
+    first_direction.check_contracts(spec,folder,rows,speakers)
     profile = dict(pilot_slots=pilots,episode=spec["episode"],directory=spec["directory"], version=spec["version"],
         source_sha256=spec["tsv"]["sha256"],freeze_sha256=spec["freeze"]["sha256"],
         detector=spec["detector"],groups=groups,grant={"id":uuid(spec["grant_id"])})

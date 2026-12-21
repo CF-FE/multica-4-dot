@@ -103,6 +103,10 @@ def attest(spec, read):
         if role == "reviewer" and spec.get("base_approvals") and spec["library_reader"] == spec["lead"]:
             expected += "\nLIBRARY-SOURCE/1 "+digest(canonical(spec["library_origin"]))
         native_note(issue,note,spec[role],expected,read)
+    return attest_freeze(spec,read)
+
+
+def attest_freeze(spec,read):
     frozen = uuid(spec["evidence"]["freeze"])
     origin = uuid(spec["freeze_issue"])
     card = read("issue","get",origin)
@@ -249,8 +253,21 @@ class EpisodeCast(role_cast.Cast):
         return episode, managed_voice.load_context(self.scope["rows"],
                     digest(Path(managed_voice.__file__).read_bytes()),held,**options)
 
+    def plan_generation(self, original, text, intent):
+        if "direction_schema" not in original:
+            return super().plan_generation(original,text,intent)
+        import first_direction
+        plan = first_direction.project(original,text,intent,self.binding["units"],self.pace_context())
+        first_direction.match(original["turn_plans"], self.slot, plan)
+        return plan
+
     def native_job(self, profile, claim, *, plan_new=False, plan_only=False):
         result = super().native_job(profile,claim,plan_new=plan_new,plan_only=plan_only)
+        if not plan_only:
+            role = self.roles[self.scope["rows"][self.turn]["speaker"]]
+            if "turn_plans" in role:
+                import first_direction
+                first_direction.match(role["turn_plans"], self.slot, claim["generation_plan"])
         if plan_new and not plan_only and "voice_register" in self.spec:
             import guard_writer
             check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
