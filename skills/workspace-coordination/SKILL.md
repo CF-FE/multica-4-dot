@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.44.0"
+  version: "1.45.0"
 ---
 
 # Multica 与云端 Dot 协作规范

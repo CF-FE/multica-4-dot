@@ -1,5 +1,6 @@
 """Windows DSH worktree reader. No shell, external output paths or active content."""
 import argparse
+import base64
 import csv
 import ctypes
 import hashlib
@@ -60,9 +61,17 @@ def context(policy, cwd, issue):
     return ctx
 
 
-def live(ctx, policy, read):
+def live(ctx, policy, read, *, comments=False):
     runs = read("issue", "runs", ctx["issue_id"])
     mine = [r for r in runs if r["agent_id"] == ctx["agent_id"]]
+    if comments:
+        # Comment-only follow-ups do not reopen the first-run attachment grant.
+        current, = [r for r in mine if r["id"] == ctx["id"]]
+        require(all(r["id"] == ctx["id"] or (r.get("trigger_comment_id") != current["trigger_comment_id"]
+                    and r["status"] in ("completed", "cancelled", "failed", "canceled")
+                    and (not r.get("work_dir") or Path(r["work_dir"]) != ctx["cwd"])) for r in mine),
+                "prior_comment_or_worktree")
+        mine = [current]
     require(len(mine) == 1 and all(mine[0][k] == ctx[k] for k in
             ("workspace_id", "issue_id", "agent_id", "id")) and mine[0]["status"] == "running"
             and mine[0]["runtime_id"] == policy["runtime"] and mine[0]["kind"] == "comment"
@@ -71,8 +80,8 @@ def live(ctx, policy, read):
     return uid(mine[0]["trigger_comment_id"])
 
 
-def grant(ctx, policy, read, project, item):
-    trigger = live(ctx, policy, read)
+def delegation(ctx, policy, read, project, marker=MARK):
+    trigger = live(ctx, policy, read, comments=marker=="COMMENTS/1 ")
     here = read("issue", "get", ctx["issue_id"])
     require(here["workspace_id"] == ctx["workspace_id"] and here["project_id"] == uid(project)
             and here["id"] == ctx["issue_id"] and not here.get("archived_at"), "wrong_project")
@@ -91,10 +100,15 @@ def grant(ctx, policy, read, project, item):
             and not msg.get("content_truncated") and author[1] != ctx["agent_id"]
             and author in ((pr["lead_type"], pr["lead_id"]), ("member", policy["maintainer"])),
             "invalid_delegation")
-    line, = [s for s in msg["content"].splitlines() if s.startswith(MARK)]
-    spec = loads(line[len(MARK):])
+    line, = [s for s in msg["content"].splitlines() if s.startswith((MARK, "COMMENTS/1 "))]
+    require(line.startswith(marker), "wrong_mode")
+    spec = loads(line[len(marker):])
     require(spec["agent"] == ctx["agent_id"] and spec["project"] == project
             and spec["issue"] == here["id"] and 0 < len(spec["items"]) <= 12, "wrong_delegation")
+    return trigger, here, spec
+
+
+def item_spec(ctx, read, project, trigger, here, spec, item):
     record = spec["items"][uid(item)]
     expected = record["sha256"]
     require(HASH.fullmatch(expected), "missing_pin")
@@ -107,6 +121,27 @@ def grant(ctx, policy, read, project, item):
             and meta.get("comment_id") == record["comment"] and type(meta["size_bytes"]) is int
             and 0 < meta["size_bytes"] <= LIMIT, "invalid_attachment")
     return trigger, filename(meta["filename"]), meta["size_bytes"], expected, record.get("preview") is True
+
+
+def grant(ctx, policy, read, project, item):
+    return item_spec(ctx, read, project, *delegation(ctx, policy, read, project), item)
+
+
+def audit_plan(ctx, policy, read, project):
+    trigger, here, spec = delegation(ctx, policy, read, project)
+    rule = spec.get("audit")
+    require(isinstance(rule, dict) and isinstance(spec["items"], dict), "audit_not_granted")
+    if rule.get("profile") == "rows-v1":
+        require(len(spec["items"]) == 2 and set(rule) == {"profile", "key"}
+                and isinstance(rule["key"], str) and 0 < len(rule["key"]) <= 128, "bad_row_rule")
+    else:
+        require(rule == {"profile": "voice-index-v1"} and len(spec["items"]) == 7, "bad_profile")
+    items = {item: item_spec(ctx, read, project, trigger, here, spec, item)
+             for item in spec["items"]}
+    require(all(v[4] for v in items.values()), "content_not_granted")
+    names = {v[1].lower() for v in items.values()}
+    require(len(names) == len(items) and sum(v[2] for v in items.values()) <= LIMIT, "bad_batch")
+    return trigger, rule, items
 
 
 @contextmanager
@@ -168,6 +203,49 @@ def child(args):
     sys.stdout.buffer.write((key+" "+str(count)+" "+sha(raw)+"\n").encode()+data)
 
 
+def audit_child(root):
+    from attachment_checks import compare
+    from audio_evidence import AudioError
+    key = check_child(Path(root), Path(os.environ["TEMP"]))
+    payload = sys.stdin.buffer.read(2 * LIMIT + 1)
+    require(len(payload) <= 2 * LIMIT, "oversize")
+    batch = loads(payload)
+    files = {filename(k): base64.b64decode(v, validate=True) for k, v in batch["files"].items()}
+    try:
+        counts = [parse(name, raw)[0] for name, raw in files.items()]
+        result = compare(batch["project"], batch["rule"], files)
+        report = dict(counts=counts, result=result)
+    except (Stop, AudioError) as err:
+        reason = str(err)
+        report = dict(stopped=reason if re.fullmatch("[a-z_0-9]{1,64}", reason) else "invalid_data")
+    except (ValueError, IndexError, TypeError, KeyError, StopIteration, AttributeError, csv.Error):
+        report = dict(stopped="invalid_structure")
+    print(json.dumps(dict(temp=key, payload=sha(payload), **report), separators=(",", ":")))
+
+
+def audit_batch(ctx, project, plan):
+    trigger, rule, items = plan
+    folder, cwd = ctx["temp"], ctx["cwd"]
+    files = {}
+    for item, (_, name, size, pin, _) in items.items():
+        path = folder / name
+        with locked(path, True) as stream:
+            data = download(ctx, item, name, size, pin, stream)
+            files[name] = base64.b64encode(data).decode("ascii")
+        require(path.stat().st_size == 0, "file_still_present")
+    payload = json.dumps(dict(project=project, rule=rule, files=files)).encode()
+    env = isolated_env(folder)
+    result = subprocess.run([sys.executable, "-IB", str(Path(__file__).resolve()), "_audit", str(cwd)],
+                            cwd=cwd, env={k: env[k] for k in ("TEMP","TMP","TMPDIR","SYSTEMROOT","USERPROFILE")},
+                            input=payload, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=45)
+    require(result.returncode == 0 and len(result.stdout) <= 3072, "audit_failed")
+    answer = loads(result.stdout)
+    require(answer.pop("temp") == sha(str(folder).encode()) and answer.pop("payload") == sha(payload),
+            "audit_mismatch")
+    return dict(answer, profile=rule["profile"], trigger=trigger, files=len(items),
+                plan_sha256=sha(json.dumps(plan, sort_keys=True).encode()), temp_sha256=sha(str(folder).encode()))
+
+
 def download(ctx, item, name, size, pin, stream):
     folder, cwd = ctx["temp"], ctx["cwd"]
     path = folder/name
@@ -225,6 +303,50 @@ def process(ctx, item, spec, offset, witness=None):
     return answer
 
 
+def run_audit(ctx, policy, read, args, download_env):
+    plan = audit_plan(ctx, policy, read, args.project)
+    answer = audit_batch(ctx, args.project, plan)
+    require(plan == audit_plan(ctx, policy, read, args.project)
+            and context(policy, ctx["cwd"], args.issue) == {k:v for k,v in ctx.items() if k!="temp"}
+            and answer["temp_sha256"] == download_env, "changed_binding")
+    if "stopped" in answer:
+        raise Stop(answer["stopped"])
+    return dict(answer, run=ctx["id"], agent=ctx["agent_id"], issue=ctx["issue_id"],
+                project=args.project, worktree=True, cleared=True, decision="review_required")
+
+
+def comment_page(ctx, policy, read, args, key):
+    ref = uid(args.comment)
+    require(args.attachment == "comment" and args.offset is not None and args.offset >= 0, "comment_only")
+    trigger, here, spec = delegation(ctx, policy, read, args.project, "COMMENTS/1 ")
+    record = spec["items"][ref]
+    source = uid(record["issue"])
+    require(record.get("thread") is True and HASH.fullmatch(record["sha256"]), "thread_not_granted")
+    card = here if source == here["id"] else read("issue","get",source)
+    require(card["id"] == source and card["workspace_id"] == ctx["workspace_id"]
+            and card["project_id"] == args.project and not card.get("archived_at"), "foreign_source")
+    thread = read("issue","comment","list",source,"--thread",ref,"--full")
+    msg, = [x for x in thread if x["id"] == ref]
+    body = msg["content"]
+    require(msg["issue_id"] == source and not msg.get("deleted_at") and not msg.get("content_truncated")
+            and type(record["revision"]) is int and msg["revision"] == record["revision"]
+            and sha(body.encode()) == record["sha256"] and args.offset < len(body), "comment_changed")
+    again, _, renewed = delegation(ctx, policy, read, args.project, "COMMENTS/1 ")
+    require(trigger == again and renewed == spec
+            and context(policy, ctx["cwd"], args.issue) == {k:v for k,v in ctx.items() if k!="temp"},
+            "changed_binding")
+    answer = dict(run=ctx["id"], trigger=trigger, issue=source, comment=ref, author=uid(msg["author_id"]),
+                  revision=msg["revision"], sha256=record["sha256"], temp_sha256=key, offset=args.offset,
+                  length=len(body), worktree=True)
+    end = min(len(body), args.offset + 640)
+    while end > args.offset:
+        answer.update(page=body[args.offset:end], next_offset=end if end < len(body) else None)
+        if len(json.dumps(answer,separators=(",",":"))) <= 2800:
+            return answer
+        end = args.offset + (end - args.offset) // 2
+    raise Stop("page_overflow")
+
+
 def run(args, witness=None):
     require(os.name=="nt" and sys.flags.isolated and sys.dont_write_bytecode
             and tempfile._os is not os, "require_dsh_tempfile")
@@ -241,6 +363,12 @@ def run(args, witness=None):
     download_env = check_child(cwd,ctx["temp"])
     def read(*parts):
         return native(ctx,*parts)
+    if args.comment:
+        require(witness is None, "comment_only")
+        return comment_page(ctx, policy, read, args, download_env)
+    if args.attachment == "audit":
+        require(args.offset is None and witness is None, "audit_only")
+        return run_audit(ctx, policy, read, args, download_env)
     spec = grant(ctx,policy,read,args.project,args.attachment)
     answer = process(ctx,args.attachment,spec,args.offset,witness)
     require(spec == grant(ctx,policy,read,args.project,args.attachment)
@@ -256,6 +384,7 @@ def arguments():
     parser.add_argument("issue")
     parser.add_argument("attachment")
     parser.add_argument("--offset",type=int)
+    parser.add_argument("--comment")
     return parser.parse_args()
 
 
@@ -263,6 +392,8 @@ if __name__=="__main__":
     try:
         if sys.argv[1:2]==["_parse"]:
             child(sys.argv[1:])
+        elif sys.argv[1:2]==["_audit"]:
+            audit_child(sys.argv[2])
         else:
             print(json.dumps(run(arguments()),separators=(",",":")))
     except (Stop, OSError, KeyError, ValueError, TypeError, AttributeError, csv.Error, StopIteration,

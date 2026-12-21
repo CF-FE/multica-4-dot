@@ -8,7 +8,8 @@ import stat
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ("run_scope.py", "attachment_scope.py", "attachment_smoke.py", "attachment_pair.py",
-           "test_run_scope.py", "test_attachment_scope.py")
+           "attachment_checks.py", "audio_evidence.py", "test_attachment_checks.py",
+           "test_audio_evidence.py", "test_run_scope.py", "test_attachment_scope.py")
 CONFIG = ("binding.json", "test-pair.json")
 
 
