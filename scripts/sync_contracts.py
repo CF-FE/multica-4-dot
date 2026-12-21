@@ -1,6 +1,7 @@
-"""Publish reviewed Git contracts to cloud-work Docs. Read-only unless --apply."""
+"""手动发布已推送的交付契约。默认预演，不写入共享知识库。"""
 import argparse
 from dataclasses import dataclass
+from difflib import unified_diff
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -215,7 +216,35 @@ def navigation(pages):
     return NAV + "\n\n" + " · ".join(links) + "\n\n" + ANCHOR
 
 
-def sync(sources, apply=False):
+def choose(plan, front):
+    """One explicit choice for this exact preview. An empty answer always cancels."""
+    items = []
+    for src, (prev, body) in plan.items():
+        old = prev["content"] if prev else ""
+        if old == body:
+            continue
+        items.append(src)
+        folder = "" if src.folder == COMMON else "fanren-work/"
+        print(f"\n[{len(items)}] {folder}交付契约/{src.title}")
+        print(
+            "\n".join(unified_diff(old.splitlines(), body.splitlines(), "知识库原页", "已推送定版", lineterm="", n=2))
+        )
+    if NAV not in front:
+        items.append(HOME)
+        print(f"\n[{len(items)}] {HOME_TITLE} · 补入五页导航，不改其他内容")
+    if not items:
+        return set()
+    choice = input("发布到 cloud-work 共享知识库。输入要发布的序号（逗号分隔），全部输入 all，回车取消：").strip()
+    if not choice:
+        return set()
+    if choice == "all":
+        return set(items)
+    numbers = [s.strip() for s in choice.replace("，", ",").split(",")]
+    require(all(s.isdecimal() and 1 <= int(s) <= len(items) for s in numbers), "序号无效，未发布")
+    return {items[int(s) - 1] for s in numbers}
+
+
+def sync(sources, apply=False, *, manual=False):
     require(
         set(IDS) == set(SOURCES)
         and len(sources) == len(SOURCES)
@@ -238,8 +267,32 @@ def sync(sources, apply=False):
     pages = {s: p for s, (p, _) in plan.items()}
     if NAV in front:
         require(all(pages.values()) and navigation(pages) in front, "首页导航需合并")
+    if manual:
+        selected = choose(plan, front)
+        if not selected:
+            print(
+                "未选中任何变更。"
+                if NAV not in front or any(not p or p["content"] != body for p, body in plan.values())
+                else "五页和首页均一致。"
+            )
+            return 0
+        if HOME in selected:
+            require(all(pages[s] or s in selected for s in pages), "请先建齐导航所需的文档")
+        # Never replace the reviewed preview with a newer commit after selection.
+        for repo, name, head in {(s.repo, s.name, s.head) for s in sources if s in selected}:
+            require(published(repo, name) == head, "远端提交已变，请重新预演")
+        require(home()["content"] == front, "首页已变，请重新预演")
+        docs = listing()
+        for src in sources:
+            if src in selected:
+                require(existing(src, docs) == pages[src], "知识页已变，请重新预演 " + src.title)
+        apply = True
+    else:
+        selected = {*sources, HOME}
     changes = 0
     for src, (prev, body) in plan.items():
+        if src not in selected:
+            continue
         change = not prev or prev["content"] != body
         if change:
             changes += 1
@@ -253,7 +306,7 @@ def sync(sources, apply=False):
             page.get("revision", "-"),
             sha256(body.encode()).hexdigest()[:12],
         )
-    if NAV not in front:
+    if NAV not in front and HOME in selected:
         changes += 1
         print("首页补导航")
         if apply:
@@ -278,7 +331,15 @@ def sync(sources, apply=False):
                 if block not in home()["content"]:
                     raise
             require(home()["content"] == front.replace(ANCHOR, block), "首页合并后需对账")
-    if apply:
+    if manual:
+        docs = listing()
+        for src in sources:
+            if src in selected:
+                require(existing(src, docs)["content"] == plan[src][1], "读回不一致 " + src.title)
+        if HOME in selected or NAV in front:
+            require(navigation(pages) in home()["content"], "首页导航需复查")
+        print("已核对所选页面，未选项保留原状。")
+    elif apply:
         require(sync(sources) == 0, "发布后不一致")
     return changes
 
@@ -286,8 +347,9 @@ def sync(sources, apply=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--apply", action="store_true")
-    group.add_argument("--check", action="store_true")
+    group.add_argument("--manual", action="store_true", help="查看逐页差异，选择要发布的条目，回车取消")
+    group.add_argument("--apply", action="store_true", help="明确授权整批发布时直接写入全部差异")
+    group.add_argument("--check", action="store_true", help="只读检查，不一致时返回非零")
     args = parser.parse_args()
     project = ROOT.parent / "fanren-work"
     common = published(ROOT, "multica-4-dot")
@@ -298,10 +360,15 @@ def main():
         else Source(project, "fanren-work", path, specific)
         for path in SOURCES
     ]
-    count = sync(sources, args.apply)
-    print("本次变更" if args.apply else "待同步", count)
+    count = sync(sources, args.apply, manual=args.manual)
+    print("本次变更" if args.apply or args.manual else "待同步", count)
     return int(args.check and count > 0)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("已停止。若中断发生在发布期间，先用 --check 核对结果。")
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"同步停止。{error}。先核对原页与 origin/main，禁止盲目重发。")

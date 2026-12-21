@@ -137,3 +137,34 @@ class Publication(unittest.TestCase):
         with self.assertRaises(ValueError):
             sync.sync(self.sources, True)
         self.assertFalse(self.changes)
+
+    def test_manual_blank_cancels_and_invalid_selection_never_writes(self):
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(sync.sync(self.sources, manual=True), 0)
+        for bad in ("0", "1,9", "-1", "a", "yes"):
+            with patch("builtins.input", return_value=bad), self.assertRaises(ValueError):
+                sync.sync(self.sources, manual=True)
+        self.assertFalse(self.changes)
+
+    def test_manual_selected_update_only_and_changed_source_stop(self):
+        for src in self.sources[:2]:
+            self.docs[sync.IDS[src.path]]["content"] = src.render("b" * 40)
+        with patch("builtins.input", return_value="all"), patch.object(
+            sync, "published", return_value="c" * 40
+        ):
+            with self.assertRaises(ValueError):
+                sync.sync(self.sources, manual=True)
+        self.assertFalse(self.changes)
+        with patch("builtins.input", return_value="2"), patch.object(
+            sync, "published", return_value="a" * 40
+        ):
+            self.assertEqual(sync.sync(self.sources, manual=True), 1)
+        self.assertEqual(self.changes, [("update", sync.IDS[self.sources[1].path])])
+        self.assertEqual(sync.sync(self.sources), 2)
+
+    def test_manual_home_only_and_clean_run_no_prompt(self):
+        with patch("builtins.input", return_value="1"):
+            self.assertEqual(sync.sync(self.sources, manual=True), 1)
+        self.assertEqual(self.changes, [("edit", sync.HOME)])
+        with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
+            self.assertEqual(sync.sync(self.sources, manual=True), 0)

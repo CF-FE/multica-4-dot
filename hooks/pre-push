@@ -1,0 +1,30 @@
+#!/bin/sh
+# Advisory only. The proposed commits are not published yet.
+while read -r local_ref local_oid remote_ref remote_oid
+do
+    case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+    case "$local_oid" in *[!0]*) ;; *) continue ;; esac
+    case "$remote_oid" in
+        *[!0]*) base=$remote_oid ;;
+        *)
+            # For a new branch, exclude contracts inherited from the default branch.
+            base=$(git merge-base refs/remotes/origin/main "$local_oid" 2>/dev/null) ||
+                base=$(git hash-object -t tree --stdin </dev/null)
+            ;;
+    esac
+    if ! changes=$(git diff --no-ext-diff --no-textconv --no-renames --name-status \
+                         "$base" "$local_oid" -- docs/v3/contracts/ 2>/dev/null)
+    then
+        printf >&2 '[交付契约] %s 缺少可比较的提交。推送后请运行 python3 -B scripts/sync_contracts.py --check。\n' "$remote_ref"
+        continue
+    fi
+    [ -n "$changes" ] || continue
+    printf >&2 '[交付契约] %s 有变化（A 新增、M 修改、D 删除）\n%s\n' "$remote_ref" "$changes"
+    if [ "$remote_ref" = refs/heads/main ] && [ "$1" = origin ]; then
+        printf >&2 '推送成功后运行 python3 -B scripts/sync_contracts.py --manual。\n'
+    else
+        printf >&2 '合入 origin/main 后再运行 python3 -B scripts/sync_contracts.py --manual。\n'
+    fi
+    printf >&2 '新增类型先登记，删除或改名须核原页。此检查不发布、不阻止推送。\n'
+done
+exit 0
