@@ -106,7 +106,7 @@ def check_stops(issue, rows, roots, targets, *, preview):
                 "incomplete stop coverage")
 
 
-def audit(spec, rule, doc, read, fetch=download):
+def audit(spec, rule, doc, read, fetch=download, *, metadata_only=False):
     """One bounded read set per gate. Never reuse it for a later claim or generation."""
     checks = rule["checks"]
     require(checks and checks.keys() == doc["sources"].keys(), "incomplete source list")
@@ -146,8 +146,9 @@ def audit(spec, rule, doc, read, fetch=download):
                     and row["author_type"] == pin["uploader_type"] and row["revision"] == pin["parent_revision"]
                     and all(item[k] == pin[k] for k in ("issue_id", "comment_id", "filename", "size_bytes",
                                                         "uploader_id", "uploader_type")), "attachment moved")
-            data = fetch(spec, uuid(key), item)
-            require(len(data) == pin["size_bytes"] and digest(data) == doc["sources"][key], "attachment changed")
+            if not metadata_only:
+                data = fetch(spec, uuid(key), item)
+                require(len(data) == pin["size_bytes"] and digest(data) == doc["sources"][key], "attachment changed")
         else:
             require(all(row.get(k) == v for k,v in pin.items() if k not in ("kind","source_issue")),
                     "source identity changed")
@@ -160,4 +161,4 @@ def audit(spec, rule, doc, read, fetch=download):
             task, = [r for r in runs[origin] if r["id"] == uuid(row["source_task_id"])]
             require(task["status"] == "completed" and task["agent_id"] == row["author_id"]
                     and task["issue_id"] == origin, "unconfirmed source task")
-    return len(checks)
+    return None if metadata_only else len(checks)

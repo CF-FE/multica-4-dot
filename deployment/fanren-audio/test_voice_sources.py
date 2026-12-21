@@ -13,6 +13,7 @@ import first_release
 import first_guard
 import first_cast
 import voice_catalog
+import voice_inputs
 import voice_sources as source
 from first_episode import digest, canonical
 
@@ -134,6 +135,7 @@ class SourceTest(unittest.TestCase):
         with ExitStack() as stack:
             for module, name, value in (
                 (first_guard,"confirm",None),
+                (voice_inputs,"check_release",None),
                 (first_cast,"attest",None),(first_cast,"current_project",card),
                 (first_cast,"shared_window","checked"),(first_cast,"prerequisites",[]),
                 (first_release,"compile_profile",(None,None,{n:{"base":1} for n in spec["required_base"]})),

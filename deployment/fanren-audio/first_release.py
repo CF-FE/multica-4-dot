@@ -14,7 +14,7 @@ HERE=Path(__file__).resolve().parent
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
 EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
-       "voice_catalog.py","voice_sources.py","first-179.sources.json")
+       "voice_catalog.py","voice_sources.py","voice_inputs.py","first-179.sources.json")
 
 
 def baseline():
@@ -42,6 +42,9 @@ def check_baseline(spec):
             require(uuid(spec[key]) == uuid(pinned), "unappointed first-take role")
         require(datetime.fromisoformat(spec["valid_until"]) <= datetime.fromisoformat(base["valid_until"]),
                 "unreviewed expiry")
+        if "input_approval" in spec:
+            require(datetime.fromisoformat(spec["input_approval"]["valid_until"]) <=
+                    datetime.fromisoformat(base["valid_until"]), "input approval exceeds mandate")
         import voice_sources
         voice_sources.policy(spec, base["issue_id"])
 

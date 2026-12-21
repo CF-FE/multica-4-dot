@@ -182,6 +182,8 @@ def check_release(spec, folder, read):
     check_inputs(spec, folder, doc)
     if rule:
         voice_sources.audit(spec, rule, doc, read)
+        import voice_inputs
+        voice_inputs.check_release(spec,folder,doc,read)
 
 
 def check_inputs(spec, folder, doc):
