@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.32"
+  version: "0.16.33"
 ---
 
 # Multica 后端接入
@@ -17,7 +17,7 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 
 ## 工作区知识库（按需加载）
 
-仅在任务涉及 Multica Docs 检索、建库、归档或维护时读取[知识库指南](references/knowledge-base.md)。需要 CLI 命令或处置编辑冲突时再读操作参考，盘点多来源资料时再读迁移参考。普通 Issue、Run 和运行时任务沿下文办理。
+仅在任务涉及 Multica Docs 检索、建库、归档或维护时读取[知识库指南](references/knowledge-base.md)。需要 CLI 命令或处置编辑冲突时再读操作参考，盘点多来源资料时再读迁移参考。交付契约按指南查同名目录和原卡定版。普通 Issue、Run 和运行时任务沿下文办理。
 
 ## 实例接入与任务操作
 

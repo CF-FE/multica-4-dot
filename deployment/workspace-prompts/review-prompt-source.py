@@ -64,6 +64,7 @@ def main():
         if role.get("audio_review"):
             audio = ROOT.parent / "dsh-ops/audio-review-instructions.md"
             expected += "\n\n" + audio.read_text(encoding="utf-8").removesuffix("\n")
+        expected += "\n\n" + (ROOT / "dsh-reviewer-fanren.txt").read_text(encoding="utf-8")
         if agent["id"] != reviewer_id or agent["instructions"] != expected:
             raise SystemExit(f"{reviewer_id}: reviewer instructions differ")
         if agent["model"] != role["model"] or agent["description"] != role["description"]:

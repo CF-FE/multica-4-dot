@@ -1,0 +1,307 @@
+"""Publish reviewed Git contracts to cloud-work Docs. Read-only unless --apply."""
+import argparse
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+from pathlib import Path
+import posixpath
+import re
+import subprocess
+import sys
+from urllib.parse import urlsplit
+from uuid import UUID
+
+ROOT = Path(__file__).resolve().parents[1]
+WS = "e25be43b-82b6-419d-9085-bb5c5700b1af"
+PROJECT = "be3d81b3-9bbd-4b58-98f6-6180911cea96"
+FOLDER = "ebe16dc2-b84b-4bb9-aa42-df85c32664b7"
+COMMON = "10a5c090-f38a-4085-bad1-44c40115ba56"
+SPECIFIC = "2032cd0d-d0c4-421f-a320-2cfa7619af96"
+HOME = "b6c1968b-62be-460c-b044-6f6a4742eb8d"
+HOME_TITLE = "凡人项目制作与验收入口"
+ANCHOR = "## 从单集原卡开始"
+NAV = "## 交付契约速查"
+SOURCES = {
+    "docs/v3/contracts/delivery.md": "通用交付契约",
+    "docs/contracts/audio.md": "音频制作交付契约",
+    "docs/contracts/subtitle.md": "字幕制作交付契约",
+    "docs/contracts/cover.md": "封面制作交付契约",
+    "docs/contracts/character-art.md": "角色绘画素材契约",
+}
+# Pin IDs after initial publication. A missing pinned page must never be recreated.
+IDS = {
+    "docs/v3/contracts/delivery.md": "a3212dd9-112d-47fd-a81c-34d459101c42",
+    "docs/contracts/audio.md": "677bc072-c61a-40e4-a9f5-d8bfba4c9ae9",
+    "docs/contracts/subtitle.md": "6598d673-1b43-4375-b029-7cd38bff14e4",
+    "docs/contracts/cover.md": "6193c152-1ea4-471e-8900-8d76262d2e2d",
+    "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
+}
+COMMIT = re.compile("[0-9a-f]{40}")
+
+
+def require(ok, problem):
+    if not ok:
+        raise ValueError(problem)
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args], timeout=40)
+
+
+def published(repo, name):
+    remote = git(repo, "remote", "get-url", "origin").decode().strip()
+    require(
+        remote.removesuffix(".git") in ("git@github.com:CF-FE/" + name, "https://github.com/CF-FE/" + name),
+        "仓库来源不符 " + name,
+    )
+    head = git(repo, "rev-parse", "refs/remotes/origin/main").decode().strip()
+    live = git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/main").decode().split()
+    require(live == [head, "refs/heads/main"], "本地 origin/main 落后，请先核对远端 " + name)
+    return head
+
+
+def cli(*args, body=None):
+    return json.loads(
+        subprocess.check_output(
+            ["multica", "--workspace-id", WS, *args, "--output", "json"],
+            input=None if body is None else body.encode(),
+            timeout=35,
+        )
+    )
+
+
+@dataclass(frozen=True)
+class Source:
+    repo: Path
+    name: str
+    path: str
+    head: str
+
+    @property
+    def folder(self):
+        return COMMON if self.name == "multica-4-dot" else SPECIFIC
+
+    @property
+    def title(self):
+        return SOURCES[self.path]
+
+    def version(self):
+        rev = git(self.repo, "log", "-1", "--format=%H", self.head, "--", self.path).decode().strip()
+        require(COMMIT.fullmatch(rev), "缺发布提交 " + self.path)
+        require(
+            git(self.repo, "rev-parse", self.head + ":" + self.path)
+            == git(self.repo, "rev-parse", rev + ":" + self.path),
+            "来源版本不一致",
+        )
+        return rev
+
+    def url(self, rev, path):
+        return f"https://github.com/CF-FE/{self.name}/blob/{rev}/{path}"
+
+    def render(self, rev):
+        require(COMMIT.fullmatch(rev), "无效的提交")
+        raw = git(self.repo, "show", rev + ":" + self.path)
+        text = raw.decode().strip()
+        title, rest = text.split("\n", 1)
+        require(
+            title.startswith("# ") and re.match(r"\**v\d", rest.strip()) and "mention://" not in text,
+            "契约格式或受众需复查 " + self.path,
+        )
+
+        def link(match):
+            addr = match[1]
+            u = urlsplit(addr)
+            if addr.startswith(("#", "https://")):
+                return match[0]
+            require(
+                not (u.scheme or u.netloc or u.query or addr.startswith("/") or "\\" in addr)
+                and re.fullmatch(r"[\w./-]+", u.path),
+                "不支持的引用 " + addr,
+            )
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(self.path), u.path))
+            require(not path.startswith("../") and path != "..", "引用越界")
+            require(git(self.repo, "cat-file", "-t", rev + ":" + path).strip() == b"blob", "定版缺引用 " + path)
+            return "](" + self.url(rev, path) + ("#" + u.fragment if u.fragment else "") + ")"
+
+        content = re.sub(r"\]\(([^)]+)\)", link, rest.strip())
+        return (
+            f"[仓库定版]({self.url(rev,self.path)}) · `{rev}`\n\n"
+            f"源文件 SHA-256 `{sha256(raw).hexdigest()}`\n\n"
+            "本页供速查。以原任务选定的版本和范围为准，换版不改变在途约定。\n\n"
+            f"{title}\n\n{content}"
+        )
+
+
+def check_page(page, title, folder, uid):
+    require(
+        page["workspace_id"] == WS
+        and page["visibility"] == "workspace"
+        and page["folder_id"] == folder
+        and page["id"] == uid
+        and page["title"] == title
+        and page["revision"] >= 1,
+        "页面身份或目录有变化 " + title,
+    )
+    return page
+
+
+def listing():
+    tree = cli("doc", "list", "--scope", "workspace")
+    for title, parent, uid in (
+        ("fanren-work", None, FOLDER),
+        ("交付契约", None, COMMON),
+        ("交付契约", FOLDER, SPECIFIC),
+    ):
+        folders = [i for i in tree["folders"] if i["title"] == title and i["parent_id"] == parent]
+        require(
+            len(folders) == 1
+            and folders[0]["id"] == uid
+            and folders[0]["workspace_id"] == WS
+            and folders[0]["visibility"] == "workspace",
+            "目录不唯一或不可见 " + uid,
+        )
+    return tree["docs"]
+
+
+def existing(src, docs):
+    uid = IDS[src.path]
+    hits = [d for d in docs if (d["title"] == src.title and d["folder_id"] == src.folder) or d["id"] == uid]
+    if not hits and not uid:
+        return None
+    require(len(hits) == 1, "查不到原页或有重名 " + src.title)
+    uid = uid or hits[0]["id"]
+    require(str(UUID(uid)) == uid and hits[0]["id"] == uid, "原页 ID 不一致")
+    return check_page(cli("doc", "get", uid), src.title, src.folder, uid)
+
+
+def inspect_page(src, docs):
+    rev = src.version()
+    new = src.render(rev)
+    prev = existing(src, docs)
+    if prev and prev["content"] != new:
+        old = re.match(r"\[仓库定版\]\(https://github.com/CF-FE/[\w.-]+/blob/([a-f0-9]{40})/", prev["content"])
+        require(old and prev["content"] == src.render(old[1]), "独立编辑或来源不符 " + src.title)
+        git(src.repo, "merge-base", "--is-ancestor", old[1], rev)
+    return prev, new
+
+
+def publish(src, prev, body):
+    # One writer. Never resend a create/update after a missing response.
+    require(existing(src, listing()) == prev, "写前页面变化 " + src.title)
+    if prev:
+        cmd = ["update", prev["id"], "--base-revision", str(prev["revision"])]
+    else:
+        cmd = ["create", "--title", src.title, "--visibility", "workspace"]
+        if src.folder:
+            cmd.extend(["--folder", src.folder])
+    try:
+        cli("doc", *cmd, "--content-stdin", "--message", "同步已发布的交付契约", body=body)
+    except (subprocess.SubprocessError, json.JSONDecodeError):
+        current = existing(src, listing())
+        if not current or current["content"] != body:
+            raise
+        return current
+    current = existing(src, listing())
+    require(current and current["content"] == body, "发布读回不符 " + src.title)
+    return current
+
+
+def home():
+    return check_page(cli("doc", "get", HOME), HOME_TITLE, FOLDER, HOME)
+
+
+def navigation(pages):
+    links = [f"[{s.title}](mention://doc/{p['id']})" for s, p in pages.items()]
+    return NAV + "\n\n" + " · ".join(links) + "\n\n" + ANCHOR
+
+
+def sync(sources, apply=False):
+    require(
+        set(IDS) == set(SOURCES)
+        and len(sources) == len(SOURCES)
+        and [s.path for s in sources] == list(SOURCES),
+        "发布清单与页面映射不一致",
+    )
+    project = cli("project", "get", PROJECT)
+    require(
+        project["id"] == PROJECT
+        and project["workspace_id"] == WS
+        and project["title"] == "fanren-work"
+        and project["visibility"] == "workspace"
+        and not project.get("archived_at"),
+        "项目或可见范围不符",
+    )
+    docs = listing()
+    plan = {s: inspect_page(s, docs) for s in sources}
+    front = home()["content"]
+    require(front.count(ANCHOR) == 1 and front.count(NAV) <= 1, "首页锚点变化")
+    pages = {s: p for s, (p, _) in plan.items()}
+    if NAV in front:
+        require(all(pages.values()) and navigation(pages) in front, "首页导航需合并")
+    changes = 0
+    for src, (prev, body) in plan.items():
+        change = not prev or prev["content"] != body
+        if change:
+            changes += 1
+            if apply:
+                pages[src] = publish(src, prev, body)
+        page = pages[src] or {}
+        print(
+            src.title,
+            ("更新" if prev else "新增") if change else "一致",
+            page.get("id", "-"),
+            page.get("revision", "-"),
+            sha256(body.encode()).hexdigest()[:12],
+        )
+    if NAV not in front:
+        changes += 1
+        print("首页补导航")
+        if apply:
+            block = navigation(pages)
+            require(home()["content"] == front, "首页在发布期间变化")
+            # Include the preceding line so another writer cannot insert the block twice.
+            prefix = front.split(ANCHOR)[0].rstrip().splitlines()[-1]
+            old = front[front.rindex(prefix, 0, front.index(ANCHOR)) : front.index(ANCHOR) + len(ANCHOR)]
+            try:
+                cli(
+                    "doc",
+                    "edit",
+                    HOME,
+                    "--old",
+                    old,
+                    "--new",
+                    old.replace(ANCHOR, block),
+                    "--message",
+                    "加入契约速查导航",
+                )
+            except (subprocess.SubprocessError, json.JSONDecodeError):
+                if block not in home()["content"]:
+                    raise
+            require(home()["content"] == front.replace(ANCHOR, block), "首页合并后需对账")
+    if apply:
+        require(sync(sources) == 0, "发布后不一致")
+    return changes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--apply", action="store_true")
+    group.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    project = ROOT.parent / "fanren-work"
+    common = published(ROOT, "multica-4-dot")
+    specific = published(project, project.name)
+    sources = [
+        Source(ROOT, "multica-4-dot", path, common)
+        if path.startswith("docs/v3/")
+        else Source(project, "fanren-work", path, specific)
+        for path in SOURCES
+    ]
+    count = sync(sources, args.apply)
+    print("本次变更" if args.apply else "待同步", count)
+    return int(args.check and count > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
