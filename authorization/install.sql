@@ -236,7 +236,48 @@ BEGIN
  IF NOT FOUND THEN RETURN false; END IF;
  -- Only a conditional expiry clause may postdate the question. Never let an
  -- unrelated historical hold or a conditional phrase mask another withdrawal.
- IF src.content ~ '撤销即停([。！；，,;[:space:]]|$)'
+ -- A separate, immutable two-event addendum to an already spent freeze.
+ -- Keep the original manifest for every other row. Both events must still
+ -- match; the normal dual attestation below is mandatory for each event.
+ IF j.scope='native_01a298a3479573dd9455ea88eabb5c2b' AND j.seq IN (3096,3097) THEN
+   IF board IS DISTINCT FROM '01a290b1-99ac-7d23-8792-e895d62f0053'::uuid
+      OR cfg->'executions' IS DISTINCT FROM '["9075a47b-e8cb-5e2b-9fbb-814edc1d72c2"]'::jsonb
+      OR j.event IS DISTINCT FROM 'INSERT'
+      OR NOT EXISTS (
+       SELECT FROM release_guard.ticket b
+       JOIN release_guard.execution e USING(execution,scope)
+       JOIN release_guard.writer_report w USING(execution,task_id)
+       JOIN release_guard.journal x ON x.scope=b.scope AND x.seq=3096 AND x.event='INSERT'
+       JOIN release_guard.journal y ON y.scope=b.scope AND y.seq=3097 AND y.event='INSERT'
+       JOIN public.comment q ON q.id=x.comment_id AND q.issue_id=board
+       JOIN public.comment a ON a.id=y.comment_id AND a.issue_id=board AND a.parent_id=q.id
+       JOIN public.agent_task_queue u ON u.id=q.source_task_id AND u.agent_id=q.author_id AND u.issue_id=board
+       WHERE b.scope=j.scope AND b.execution=(cfg#>>'{executions,0}')::uuid
+         AND b.used_at IS NOT NULL AND b.used_at<q.created_at AND q.created_at<a.created_at
+         AND e.action='artifact.freeze' AND e.purpose='internal_script_freeze'
+         AND q.id='01a298ed-1ec4-71e1-8ec9-07d3c55cbf80' AND a.id='01a298ee-5ef6-78e1-ab04-35f17c7776bb'
+         AND q.workspace_id=(cfg->>'workspace')::uuid AND a.workspace_id=q.workspace_id
+         AND q.author_type='agent' AND q.author_id=(cfg->>'agent')::uuid
+         AND u.status='completed' AND q.created_at BETWEEN u.started_at AND u.completed_at
+         AND a.author_type='member' AND a.author_id=(cfg->>'approver')::uuid AND a.source_task_id IS NULL
+         AND q.revision=1 AND a.revision=1 AND q.deleted_at IS NULL AND a.deleted_at IS NULL
+         AND q.type='comment' AND a.type='comment' AND q.updated_at=q.created_at AND a.updated_at=a.created_at
+         AND x.after_image->>'sha'='47a156ac9122cee1b3f59167e6fe7de6396832512b49859b0ca6d809cbc6eed2'
+         AND y.after_image->>'sha'='b72c7ac646216a89c6f04a98956a648cd9d62e8bb7c509404c36ee8c61d32fce'
+         AND encode(sha256(convert_to(q.content,'UTF8')),'hex')=x.after_image->>'sha'
+         AND encode(sha256(convert_to(a.content,'UTF8')),'hex')=y.after_image->>'sha'
+         AND x.after_image->'signals'='["all"]'::jsonb AND y.after_image->'signals'='["all"]'::jsonb
+         AND NOT (x.after_image ? 'stop_kind') AND NOT (y.after_image ? 'stop_kind')
+         AND x.after_image->>'source'=q.source_task_id::text AND y.after_image->>'source' IS NULL
+         AND x.after_image->>'author'=q.author_id::text AND y.after_image->>'author'=a.author_id::text
+         AND (x.after_image->>'parent') IS NOT DISTINCT FROM q.parent_id::text
+         AND y.after_image->>'parent'=a.parent_id::text
+         AND NOT EXISTS(SELECT FROM release_guard.journal z WHERE z.scope=j.scope
+                        AND z.comment_id IN (q.id,a.id) AND z.seq NOT IN (3096,3097))
+      ) THEN RETURN false; END IF;
+   pin:='73c9f64a65939db8b9e979ffd432fb789b4f0cda3dc6b4ea4eebf32f3b0c9c47';
+   label:='condition';
+ ELSIF src.content ~ '撤销即停([。！；，,;[:space:]]|$)'
     AND replace(src.content,'撤销即停','') !~* (cfg->>'withdrawal') THEN
    label:='condition';
  ELSIF j.event='baseline' AND EXISTS(SELECT FROM public.comment q WHERE q.id=topic
