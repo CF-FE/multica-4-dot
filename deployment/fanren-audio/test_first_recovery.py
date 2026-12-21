@@ -38,6 +38,20 @@ class Recovery(unittest.TestCase):
         with self.assertRaises(ValueError):
             first_recovery.compare(self.inputs, "request.json", "0"*64)
 
+    def test_approved_copies_keep_material_identity_but_not_request_identity(self):
+        original = self.check()
+        for field, name in (("original", "copy.json"), ("reference", "copy.wav")):
+            old = self.data[field]
+            (self.inputs / name).write_bytes((self.inputs / old["file"]).read_bytes())
+            self.data[field] = dict(old, file=name)
+        copy = self.check()
+        self.assertEqual(original["material_sha256"], copy["material_sha256"])
+        self.assertNotEqual(original["reviewed_sha256"], copy["reviewed_sha256"])
+        self.assertFalse(copy["active"] or copy["execution_permitted"] or copy["write_permitted"])
+        self.data["reference"]["file"] = "../copy.wav"
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_candidate_is_project_scoped_and_never_a_readback(self):
         candidate = self.check()
         self.assertEqual(candidate, self.check())
