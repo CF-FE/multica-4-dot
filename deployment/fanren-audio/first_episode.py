@@ -138,6 +138,26 @@ def check_supply(spec, folder):
                 projection=profile["segments"]["projection"], execution_permitted=False)
 
 
+def role_group(spec, rows, turns, ref, contract, cast):
+    role = contract["character_id"]
+    targets, units = {}, {}
+    for piece, voice in turns:
+        slot, turn = piece["id"], piece["turn"]
+        require(voice in ("UNVERIFIED",ref["sha256"]), "conflicting voice evidence")
+        targets[slot] = piece["sha256"]
+        units[slot] = sum("\u4e00" <= c <= "\u9fff" for c in rows[turn]["spoken_text"])
+        require(units[slot] > 0, "unmeasurable turn")
+        cast[turn] = dict(character_id=role,source_slot=piece)
+    first, rep = ref["first"], ref["representative"]
+    require(first in targets and rep in targets and (first == rep) == (len(targets)==1),
+            "first/representative coverage mismatch")
+    common = {key: spec[key] for key in ("workspace_id","project_id","issue_id","episode","version")}
+    return dict(first=first, representative=rep, targets=targets, units=units,
+                authorization="first_once",voice=contract["preset"]+"/"+str(contract["seed"]),
+                scope_id=digest(canonical([common,spec["freeze"],spec["tsv"],ref,spec["limits"],
+                                           spec["pilot_turns"],spec.get("reference_index")])),anchor=ref)
+
+
 def _compile_inputs(spec, folder):
     require("reference_index" in spec, "missing project input index")
     rows, speakers = compile_turns(spec, folder)
@@ -216,22 +236,7 @@ def _compile_inputs(spec, folder):
                 spec.get("custody",{}).get(role))
             entry["base_approval_sha256"] = approval["sha256"]
         require(registry["references"][contract["registry_id"]] == entry, "unbound registry entry")
-        targets, units = {}, {}
-        for piece, voice in turns:
-            slot, turn = piece["id"], piece["turn"]
-            require(voice in ("UNVERIFIED",ref["sha256"]), "conflicting voice evidence")
-            targets[slot] = piece["sha256"]
-            units[slot] = sum("\u4e00" <= c <= "\u9fff" for c in rows[turn]["spoken_text"])
-            require(units[slot] > 0, "unmeasurable turn")
-            cast[turn] = dict(character_id=role,source_slot=piece)
-        first, rep = ref["first"], ref["representative"]
-        require(first in targets and rep in targets and (first == rep) == (len(targets)==1),
-                "first/representative coverage mismatch")
-        groups[role] = dict(first=first, representative=rep, targets=targets, units=units,
-            authorization="first_once",voice=contract["preset"]+"/"+str(contract["seed"]),
-            scope_id=digest(canonical([common,spec["freeze"],spec["tsv"],ref,spec["limits"],
-                                       spec["pilot_turns"],spec.get("reference_index")])),
-            anchor=ref)
+        groups[role] = role_group(spec,rows,turns,ref,contract,cast)
     require(set(spec.get("base_approvals", {})) ==
             {r["character_id"] for r in roles.values() if "base" in r}, "base approval coverage")
     pilots = tuple(cast[key[1:]]["source_slot"]["id"] for key in spec["pilot_turns"])

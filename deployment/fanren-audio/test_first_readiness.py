@@ -36,6 +36,8 @@ class ReadinessTests(TestCase):
     def test_partial_observations_are_not_authority(self):
         spec = first_release.baseline()
         with patch.object(first_guard,"recording_inventory",return_value={"claim":0}), \
+                patch.object(first_guard,"freeze_events",side_effect=OSError), \
+                patch.object(ready,"projection",side_effect=OSError), \
                 patch.object(ready,"material",side_effect=ValueError("private input")):
             result = ready.inspect(spec,Path("."),Mock(side_effect=OSError("network")))
         self.assertEqual(result["guard"],{"claim":0})
@@ -44,6 +46,36 @@ class ReadinessTests(TestCase):
         self.assertNotIn("private input",str(result))
         self.assertFalse(result["execution_permitted"])
         self.assertEqual(result["live_balance"],"unknown")
+
+    def test_current_signal_takes_priority_over_prior_report(self):
+        view=dict(freeze="existing_receipt_matched",before_cutoff=True)
+        self.assertEqual(ready.next_actions(view)[0],"reconcile_original_freeze")
+        view["events"]=dict(pending=[])
+        self.assertEqual(ready.next_actions(view)[0],"reuse_existing_freeze_receipt")
+        view["events"]["pending"].append(dict(seq=1))
+        self.assertEqual(ready.next_actions(view)[0],"hold_for_origin_review")
+        view["events"]["pending"].append(dict(seq=2,explicit_stop=True))
+        self.assertEqual(ready.next_actions(view)[0],"stop_affected_action_and_reconcile")
+        self.assertEqual(ready.next_actions(dict(view,before_cutoff=False))[0],"stop_new_work")
+
+    def test_dispatch_pins_scope_and_retry_without_exposing_input(self):
+        freeze="1"*64
+        spec=dict(workspace_id=uid(1),project_id=uid(2),issue_id=uid(3),writer=uid(4),
+                  grant_id=uid(5),freeze=dict(sha256=freeze),enabled=True)
+        slot="T001_000_025"
+        ticket=dict(workspace_id=uid(1),project_id=uid(2),issue_id=uid(3),slot_id=slot,
+                    grant_id=uid(5),freeze_sha256=freeze,seed=123,units=25,
+                    registration_id=fc.registration_id(uid(3),freeze,slot,0))
+        spec["dispatch_pins"]={slot:fc.slot_pin(ticket)}
+        coords=fc.dispatch_fields(spec,slot,0,uid(6),uid(7),ticket=ticket)
+        self.assertFalse({"seed","units"} & coords.keys())
+        self.assertNotEqual(coords["registration_id"],fc.dispatch_fields(spec,slot,1,uid(6))["registration_id"])
+        for change in (dict(seed=124),dict(grant_id=uid(9)),dict(registration_id=uid(8))):
+            with self.assertRaises(ValueError):
+                fc.dispatch_fields(spec,slot,0,uid(6),ticket=dict(ticket,**change))
+        for change in (dict(dispatch_pins={}),dict(enabled=False)):
+            with self.assertRaises(ValueError):
+                fc.dispatch_fields(dict(spec,**change),slot,0,uid(6))
 
     def test_only_original_question_answer_pairs(self):
         spec = dict(freeze_issue=uid(1),lead=uid(2),catalog_writer=uid(3))

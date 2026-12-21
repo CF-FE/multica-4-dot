@@ -314,13 +314,106 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION release_guard.scope_clarified(release_guard.journal) FROM PUBLIC;
 
+-- One immutable admin pin per event. Only the original two authors may
+-- attest. The whole batch must remain verifiable at each read.
+CREATE TABLE IF NOT EXISTS release_guard.spent_context(
+ scope text NOT NULL, execution uuid NOT NULL, seq bigint NOT NULL REFERENCES release_guard.journal(seq),
+ pin text NOT NULL, member_note uuid NOT NULL, review_note uuid NOT NULL,
+ PRIMARY KEY(scope,execution,seq), UNIQUE(scope,seq)
+);
+REVOKE ALL ON release_guard.spent_context FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION release_guard.spent_clarified(j release_guard.journal)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE
+ b release_guard.spent_context; cfg jsonb; board uuid; wtime timestamptz; item record;
+ body text; residual text; last_stamp timestamptz; last_seq bigint;
+BEGIN
+ SELECT * INTO b FROM release_guard.spent_context WHERE scope=j.scope AND seq=j.seq;
+ IF NOT FOUND THEN RETURN false; END IF;
+ SELECT o.config,o.issue_id,w.reported_at INTO cfg,board,wtime
+ FROM release_guard.origin o JOIN release_guard.ticket t USING(scope)
+ JOIN release_guard.execution e USING(scope,execution)
+ JOIN release_guard.writer_report w USING(execution,task_id)
+ JOIN public.agent g ON g.id=(o.config->>'agent')::uuid AND g.workspace_id=(o.config->>'workspace')::uuid
+ WHERE o.scope=b.scope AND t.execution=b.execution AND o.intact AND NOT o.suspended
+   AND o.config @> '{"auto_bound":true,"level":2,"adapter":"external_effect","action":"artifact.freeze",
+                     "purpose":"internal_script_freeze","max_uses":1}'::jsonb
+   AND o.config->'executions'=jsonb_build_array(b.execution)
+   AND o.config->>'reviewer'<>o.config->>'agent' AND o.config->>'reviewer'<>o.config->>'approver'
+   AND o.config->>'agent'<>o.config->>'approver' AND g.archived_at IS NULL
+   AND t.used_at IS NOT NULL AND t.used_at<=w.reported_at
+   AND e.actor->>'agent'=g.id::text AND e.actor->>'task'=t.task_id::text
+   AND e.action='artifact.freeze' AND e.purpose='internal_script_freeze'
+   AND e.candidate=o.config->>'candidate' AND e.decision_id=t.decision_id
+   AND NOT EXISTS (SELECT FROM release_guard.fault WHERE issue_id=o.issue_id);
+ IF NOT FOUND OR release_guard.native_authority(cfg) IS NOT TRUE THEN RETURN false; END IF;
+ body:=concat('/note',chr(10),chr(10),'AUTHZ-SPENT-CHECK/1 ',b.scope,' ',b.execution);
+ FOR item IN
+   SELECT x.seq,x.comment_id,x.after_image AS a,c.content,c.created_at
+   FROM release_guard.spent_context m JOIN release_guard.journal x USING(scope,seq)
+   JOIN public.comment c ON c.id=x.comment_id AND c.issue_id=board AND c.workspace_id=(cfg->>'workspace')::uuid
+   JOIN public.agent_task_queue t ON t.id=c.source_task_id AND t.agent_id=c.author_id AND t.issue_id=board
+   WHERE m.scope=b.scope AND m.pin=b.pin AND m.execution=b.execution
+     AND m.member_note=b.member_note AND m.review_note=b.review_note AND x.event='INSERT'
+     AND x.after_image->'signals'='["all"]'::jsonb AND NOT (x.after_image ? 'stop_kind')
+     AND c.type='comment' AND c.revision=1 AND c.updated_at=c.created_at AND c.deleted_at IS NULL
+     AND c.author_type='agent' AND c.author_id::text=cfg->>'agent' AND c.created_at>wtime
+     AND c.parent_id IS NOT NULL AND c.parent_id::text NOT IN (cfg->>'question',cfg->>'authorization_source')
+     AND t.status='completed' AND c.created_at BETWEEN t.started_at AND t.completed_at
+     AND x.after_image->>'author'=c.author_id::text AND x.after_image->>'source'=t.id::text
+     AND x.after_image->>'parent'=c.parent_id::text
+     AND x.after_image->>'sha'=encode(sha256(convert_to(c.content,'UTF8')),'hex')
+     AND NOT EXISTS(SELECT FROM release_guard.journal z WHERE z.scope=b.scope
+                    AND z.comment_id=c.id AND z.seq<>x.seq)
+   ORDER BY x.seq
+ LOOP
+   -- A keyword match can mask a structured stop in the same comment.
+   IF item.content ~* 'AUTHZ-|(^|[[:cntrl:]\u0085\u2028\u2029])[[:space:]]*VOICE-STOP/'
+      OR EXISTS(SELECT FROM jsonb_array_elements_text((cfg->'stop')||(cfg->'targeted')) a(marker)
+                WHERE strpos(item.content,a.marker)>0) THEN RETURN false; END IF;
+   -- Closed, punctuated reporting clauses only. Never discard arbitrary text.
+   residual:=regexp_replace(item.content,
+     '([。；，])撤回(的是)?额外(权属)?文书(要求|门槛)(未撤销声线采用)?([。；，])','\1\6','g');
+   residual:=regexp_replace(residual,'([。；，[:space:]])撤销即停([。！；，[:space:]]|$)','\1\2','g');
+   IF residual=item.content OR residual ~* (cfg->>'withdrawal')
+      OR regexp_replace(residual,'时效与撤销，|。没有撤销、替换或扩大原 F。|错窗拒绝、','。','g')
+         ~ '先停|请停|叫停|停办|停做|立即停|(撤回|取消|停止|终止|作废|不同意|不要执行|先别执行|收回|暂缓|拒绝|暂停|撤销)([。！；，、!?.,;[:space:]]|$)'
+      OR residual ~ '(撤回|取消|停止|终止|作废|不同意|不要执行|先别执行|收回|暂缓|拒绝|暂停|撤销)(原?[Ff]|该|此|全部|本次|本卡|原题|原批|原授权|授权|脚本|台本|冻结|任务|执行|录音|许可|生产|制作)'
+   THEN RETURN false; END IF;
+   body:=concat(body,chr(10),item.seq,' ',item.comment_id,' ',item.a->>'sha',' context');
+   last_stamp:=greatest(last_stamp,item.created_at);
+   last_seq:=item.seq;
+ END LOOP;
+ IF last_seq IS NULL OR encode(sha256(convert_to(body,'UTF8')),'hex')<>b.pin THEN RETURN false; END IF;
+ RETURN EXISTS(
+  SELECT FROM public.comment n JOIN public.comment r ON r.parent_id=n.id AND r.issue_id=n.issue_id
+   JOIN public.agent_task_queue t ON t.id=r.source_task_id AND t.issue_id=board AND t.agent_id=r.author_id
+   JOIN release_guard.journal jn ON jn.scope=b.scope AND jn.comment_id=n.id
+   JOIN release_guard.journal jr ON jr.scope=b.scope AND jr.comment_id=r.id
+  WHERE n.id=b.member_note AND n.issue_id=board AND n.workspace_id=(cfg->>'workspace')::uuid
+   AND r.id=b.review_note AND r.workspace_id=n.workspace_id AND n.parent_id IS NULL
+   AND n.type='comment' AND n.author_type='member' AND n.author_id::text=cfg->>'approver'
+   AND n.source_task_id IS NULL AND n.content=body AND n.revision=1 AND n.deleted_at IS NULL
+   AND n.created_at=n.updated_at AND n.created_at>last_stamp
+   AND r.type='comment' AND r.author_type='agent' AND r.author_id::text=cfg->>'reviewer'
+   AND r.revision=1 AND r.deleted_at IS NULL AND r.created_at=r.updated_at
+   AND r.content=concat('/note',chr(10),chr(10),'AUTHZ-SPENT-REVIEW/1 ',b.scope,' ',n.id,' ',b.pin)
+   AND t.status='completed' AND t.started_at>n.created_at AND r.created_at BETWEEN t.started_at AND t.completed_at
+   AND jn.event='INSERT' AND jr.event='INSERT' AND jn.seq>last_seq AND jr.seq>jn.seq
+   AND jn.after_image->>'sha'=b.pin AND jr.after_image->>'sha'=encode(sha256(convert_to(r.content,'UTF8')),'hex')
+   AND NOT EXISTS(SELECT FROM release_guard.journal h WHERE h.scope=b.scope
+                  AND h.comment_id IN (n.id,r.id) AND h.seq NOT IN (jn.seq,jr.seq)));
+END $$;
+REVOKE ALL ON FUNCTION release_guard.spent_clarified(release_guard.journal) FROM PUBLIC;
+
 -- Keep every raw signal. The existing reviewer-only exception is limited to
 -- a descriptive coverage disclaimer, never an instruction, edit or owner stop.
 CREATE OR REPLACE FUNCTION release_guard.signal_pending(j release_guard.journal)
 RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog SET jit=off AS $$
 BEGIN
  -- Check a pinned event before scanning the historical reviewer-only chain.
- IF release_guard.scope_clarified(j) THEN RETURN false; END IF;
+ IF release_guard.spent_clarified(j) OR release_guard.scope_clarified(j) THEN RETURN false; END IF;
  RETURN NOT EXISTS (
    SELECT FROM release_guard.origin o
    JOIN public.comment event_note ON event_note.id=j.comment_id AND event_note.issue_id=o.issue_id

@@ -75,10 +75,74 @@ COMMIT;
 """
 
 
+def register_spent(raw, member, review):
+    """Generate a separate append-only transaction, without DDL or approval writes."""
+    if str(UUID(member))!=member or str(UUID(review))!=review or member==review:
+        raise ValueError("invalid dual review")
+    lines=raw.decode("ascii").split("\n")
+    if lines[:2]!=["/note",""] or not 4<=len(lines)<=67:
+        raise ValueError("expected 1..64 events")
+    tag,scope,execution=lines[2].split(" ")
+    if (tag!="AUTHZ-SPENT-CHECK/1" or not re.fullmatch("native_[0-9a-f]{32}",scope)
+            or str(UUID(execution))!=execution):
+        raise ValueError("wrong spent review header")
+    last=0
+    keys=[]
+    seen=set()
+    for line in lines[3:]:
+        seq,key,sha,label=line.split(" ")
+        if (not re.fullmatch("[1-9][0-9]{0,17}",seq) or int(seq)<=last or key in seen
+                or str(UUID(key))!=key or not re.fullmatch("[0-9a-f]{64}",sha) or label!="context"):
+            raise ValueError("invalid spent context")
+        keys.append(seq)
+        last=int(seq)
+        seen.add(key)
+    pin=sha256(raw).hexdigest()
+    return f"""\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL ROLE release_guard_owner;
+SET LOCAL lock_timeout='1500ms';
+SET LOCAL statement_timeout='25s';
+SET LOCAL jit=off;
+LOCK TABLE release_guard.origin,release_guard.ticket,release_guard.spent_context IN SHARE ROW EXCLUSIVE MODE;
+DO $register$
+DECLARE
+ want bigint[]:=ARRAY[{','.join(keys)}]::bigint[];
+ k text:='{scope}';
+ original boolean;
+BEGIN
+ SELECT EXISTS(SELECT FROM release_guard.spent_context WHERE scope=k AND seq=ANY(want)) INTO original;
+ IF original THEN
+   IF (SELECT count(*) FROM release_guard.spent_context WHERE scope=k AND seq=ANY(want)
+       AND execution='{execution}' AND pin='{pin}' AND member_note='{member}' AND review_note='{review}')<>cardinality(want)
+   THEN RAISE EXCEPTION 'different evidence or overlapping batch'; END IF;
+ ELSE
+   IF (SELECT count(*) FROM release_guard.journal j WHERE j.scope=k AND j.seq=ANY(want)
+         AND release_guard.signal_pending(j))<>cardinality(want)
+   THEN RAISE EXCEPTION 'not a current pending batch'; END IF;
+   INSERT INTO release_guard.spent_context(scope,execution,seq,pin,member_note,review_note)
+     SELECT k,'{execution}',n,'{pin}','{member}','{review}' FROM unnest(want) n;
+ END IF;
+ IF (SELECT count(*) FROM release_guard.journal j WHERE j.scope=k AND j.seq=ANY(want)
+     AND release_guard.spent_clarified(j) AND NOT release_guard.signal_pending(j))<>cardinality(want)
+ THEN RAISE EXCEPTION 'unverified spent context'; END IF;
+END $register$;
+COMMIT;
+"""
+
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reviewed-note",type=Path)
+    parser.add_argument("--spent-note",type=Path)
+    parser.add_argument("--member-note-id")
+    parser.add_argument("--review-note-id")
     args=parser.parse_args()
+    if args.spent_note or args.member_note_id or args.review_note_id:
+        if args.reviewed_note or not all((args.spent_note,args.member_note_id,args.review_note_id)):
+            parser.error("spent review requires its own note and both native IDs")
+        print(register_spent(args.spent_note.read_bytes(),args.member_note_id,args.review_note_id))
+        raise SystemExit
     body=args.reviewed_note.read_bytes() if args.reviewed_note else b""
     if args.reviewed_note and not body:
         parser.error("empty reviewed note")

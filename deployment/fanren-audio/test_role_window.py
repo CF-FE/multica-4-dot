@@ -176,7 +176,7 @@ class RoleWindowTest(unittest.TestCase):
     def test_first_take_complete_requires_all_original_coordinates(self):
         self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
         _, bound = self.claim()
-        result = dict(bound,status="complete",wav_sha256="a"*64,
+        result = dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="e"*64,
                       job=dict(pid=20,actual_exit_code=0,own_job_active_processes_after=0))
         for key, old in dict(window_id=uid(42),run_id=uid(44),registration_id=uid(38),
                              slot_id="T019_000_083").items():
@@ -194,7 +194,7 @@ class RoleWindowTest(unittest.TestCase):
     def test_first_take_join_only_requires_confirmed_idle_and_no_pending(self):
         self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
         _, bound=self.claim()
-        verified=dict(bound,status="unclaimed",generation_calls=0,claim_consumed=False,
+        verified=dict(bound,status="unclaimed",generation_calls=0,claim_consumed=False,supervisor_sha256="c"*64,
                       job_started=False,pending=False)
         for record in (dict(status="unclaimed"),dict(bound,status="unclaimed"),
                        dict(verified,pending=True),dict(verified,claim_consumed=True),
@@ -204,8 +204,44 @@ class RoleWindowTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 windows.return_window(self.read,self.post,bound,record)
         self.assertEqual(len(self.posts),1)
-        self.lost=True
-        with self.assertRaises(TimeoutError):
+        with self.assertRaises(ValueError):
             windows.return_window(self.read,self.post,bound,verified)
-        self.assertEqual(windows.return_window(self.read,self.post,bound,verified),self.posts[-1][1])
+        self.lost=True
+        supervisor=lambda owner,d: owner==self.binding["owner_id"] and d["supervisor_sha256"]=="c"*64
+        with self.assertRaises(TimeoutError):
+            windows.return_window(self.read,self.post,bound,verified,supervisor=supervisor)
+        with self.assertRaises(ValueError):
+            windows.read_windows(self.read,bound)
+        self.assertEqual(windows.return_window(self.read,self.post,bound,verified,supervisor=supervisor),self.posts[-1][1])
         self.assertEqual(len(self.posts),2)
+
+    def test_unsafe_foreign_returns_never_reopen_first_take(self):
+        self.binding["issue_id"]=windows.FIRST_ISSUE
+        _, bound=self.claim()
+        result=dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="b"*64,
+                    job=dict(pid=27,actual_exit_code=0,own_job_active_processes_after=0))
+        windows.return_window(self.read,self.post,bound,result)
+        row=self.rows[-1]
+        doc=windows.payload(row["content"])
+        with patch.dict(row,source_task_id=uid(88)), self.assertRaises(ValueError):
+            windows.owner_history(self.read,bound)
+        for key in (*windows.COORDS,"job_active_after","job_pid","job_exit","terminal_sha256","wav_sha256"):
+            bad=dict(doc)
+            del bad[key]
+            with patch.dict(row,content=windows.note("缺字段",bad)), self.assertRaises(ValueError):
+                windows.read_windows(self.read,bound)
+        for change in (dict(job_exit=False),dict(job_active_after=1),dict(job_pid=0),dict(result="unknown")):
+            with patch.dict(row,content=windows.note("坏终态",dict(doc,**change))), self.assertRaises(ValueError):
+                windows.read_windows(self.read,bound)
+
+    def test_revoked_still_occupies_until_proven_exit(self):
+        self.binding["issue_id"]=windows.FIRST_ISSUE
+        _, bound=self.claim()
+        for status in ("revoked","cancelled"):
+            stop=dict(resource=windows.RESOURCE,status=status,window_id=bound["window_id"])
+            self.rows.append(self.comment(uid(180),bound["window_id"],windows.note("停",stop)))
+            with self.assertRaises(ValueError):
+                windows.verify_window(self.read,bound)
+            grants,endings=windows.read_windows(self.read,bound)
+            self.assertEqual(set(grants)-set(endings),{bound["window_id"]})
+            self.rows.pop()

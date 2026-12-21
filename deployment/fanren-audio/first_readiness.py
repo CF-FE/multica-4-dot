@@ -13,6 +13,7 @@ import first_cast
 import first_guard
 import first_intake as intake
 import first_release
+import first_registry
 import role_window
 import voice_inputs
 import voice_sources
@@ -148,6 +149,61 @@ def schedule(spec,read):
     return dict(unreturned=total, target_unreturned=ours, window_verified=False)
 
 
+def projection(spec,root,read):
+    """Mac maintenance copy only. No old contracts, prompts, media, or grant acquisition."""
+    import first_direction
+    import first_supply as supply
+    import voice_catalog
+    folder = root/("first-supply-review-"+supply.REVIEW_SHA[:16])
+    inputs = root/("first-inputs-"+spec["issue_id"]+"-"+spec["version"])
+    for path in (folder,inputs):
+        voice_inputs.private(path)
+    review=load(asset(folder,dict(file="review.json",sha256=supply.REVIEW_SHA)))
+    candidate=supply.input_spec(review)
+    require(candidate["issue_id"]==spec["issue_id"] and candidate["enabled"] is False,"wrong scope")
+    rows,speakers=compile_turns(candidate,inputs)
+    doc=voice_inputs.inspect(candidate, read, issuing=True)
+    voice_catalog.check_turns(doc,speakers)
+    decision,ids=voice_inputs.confirmed(candidate,doc,read)
+    require(candidate["input_approval"]==decision,"wrong signature")
+    refs=first_registry.native_references(candidate,doc,ids)
+    candidate["library"]=dict(provider="voice-register/v1",references_sha256=digest(canonical(refs)))
+    binding=first_registry.native_binding(candidate,folder)
+    designation=first_registry.status(candidate,read)
+    first_direction.check_cast(candidate,speakers)
+    division=first_direction.check_contracts(candidate,folder,rows,speakers)
+    require(division["projection"]==supply.DIVISION,"wrong segment revision")
+    pins=supply.dispatch_pins(candidate,folder,rows,speakers,division)
+    return dict(designation=designation["comment"],references_sha256=binding,slots=len(pins),
+                roster_sha256=digest(canonical(pins)),execution_permitted=False)
+
+
+def next_actions(result):
+    """Advice only. State concerning one action may never authorize a different one."""
+    actions=[]
+    events=result.get("events",{}).get("pending")
+    if events and any(e.get("explicit_stop") for e in events):
+        actions.append("stop_affected_action_and_reconcile")
+    elif events:
+        actions.append("hold_for_origin_review")
+    elif events is None or result.get("freeze")!="existing_receipt_matched":
+        actions.append("reconcile_original_freeze")
+    else:
+        actions.append("reuse_existing_freeze_receipt")
+    if result.get("library",{}).get("status")!="source_designated":
+        actions.append("check_designation_or_conflict")
+    else:
+        actions.append("verify_source_and_runtime_independently")
+    guard=result.get("guard",{})
+    if guard.get("issue_tickets")!=0 or guard.get("issue_used")!=0 or guard.get("faults")!=0:
+        actions.append("reconcile_recording_history")
+    if result.get("schedule",{}).get("unreturned")!=0:
+        actions.append("reconcile_window")
+    if not result.get("before_cutoff"):
+        actions.insert(0,"stop_new_work")
+    return actions
+
+
 def inspect(spec, root, reader):
     require(spec["enabled"] is False,"expected disabled baseline")
     spec = dict(spec,**spec["roles_binding"])
@@ -158,7 +214,9 @@ def inspect(spec, root, reader):
                   execution_permitted=False, live_balance="unknown", routes="requires_assigned_run",
                   formal_inputs="not_verified", writer_access="not_verified", release="disabled")
     checks = {name:(lambda ref=ref:decision(spec,read,ref)) for name,ref in DECISIONS.items()}
-    checks.update(candidate=lambda:material(spec,root), freeze=lambda:freeze(spec,read),
+    checks.update(candidate=lambda:material(spec,root), projection=lambda:projection(spec,root,read),
+                  freeze=lambda:freeze(spec,read),
+                  events=lambda:first_guard.freeze_events(spec), library=lambda:first_registry.status(spec,read),
                   registration=lambda:source_index(spec,read), writer=lambda:writer(spec,read),
                   assignment=lambda:assignment(spec,read), schedule=lambda:schedule(spec,read),
                   guard=lambda:first_guard.recording_inventory(spec))
@@ -168,6 +226,7 @@ def inspect(spec, root, reader):
             require(result[name] is not None, "missing observation")
         except (KeyError,ValueError,TypeError,IndexError,OSError,subprocess.SubprocessError) as exc:
             result[name] = dict(status="unconfirmed", error=type(exc).__name__)
+    result["next_actions"]=next_actions(result)
     return result
 
 

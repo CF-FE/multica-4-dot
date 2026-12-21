@@ -81,6 +81,30 @@ ROLLBACK;
 """)
 
 
+def freeze_events(spec):
+    """Only expose exact unresolved evidence pointers. Never pre-label an intent or post a note."""
+    require(os.name=="posix" and not any(os.getenv(k) for k in
+            ("MULTICA_TASK_ID","MULTICA_TOKEN","MULTICA_TASK_ENV_FILE")), "operator only")
+    ws, project, issue, op = (uuid(spec[k]) for k in
+                            ("workspace_id","project_id","freeze_issue","freeze_execution"))
+    result=_query(f"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='6s';
+SELECT json_build_object('scope',o.scope,'execution',e.execution,
+ 'pending',COALESCE((SELECT json_agg(json_build_object(
+    'seq',j.seq,'comment',j.comment_id,'sha256',j.after_image->>'sha',
+    'event',j.event,'explicit_stop',j.after_image ? 'stop_kind') ORDER BY j.seq)
+   FROM release_guard.journal j WHERE j.scope=o.scope AND j.after_image->>'signals' IS NOT NULL
+    AND release_guard.signal_pending(j)), '[]'::json))
+FROM release_guard.origin o JOIN release_guard.execution e USING(scope)
+WHERE o.issue_id='{issue}' AND o.config->>'workspace'='{ws}' AND o.config->>'project'='{project}'
+AND e.execution='{op}' AND e.action='artifact.freeze' AND e.purpose='internal_script_freeze';
+ROLLBACK;
+""")
+    require(result and result["execution"]==op and isinstance(result["pending"],list),"unknown freeze")
+    return result
+
+
 def _query(sql):
     raw = subprocess.check_output(["ssh","-oBatchMode=yes","-oStrictHostKeyChecking=yes",
         "-oConnectTimeout=6","tencent","sudo -n docker exec -i multica-postgres-1 "

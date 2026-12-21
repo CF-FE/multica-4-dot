@@ -88,14 +88,38 @@ def ancestry(row, index):
     return False
 
 
-def read_windows(read, binding):
+def _terminal(document, original, run, owner, supervisor):
+    """Recheck the wire representation, including returns not made by this adapter."""
+    require(run == original["run_id"] == original["source_run"]
+            and document.get("status") == "returned"
+            and all(document.get(k) == original[k] for k in ("issue_id","run_id","registration_id"))
+            and original["slots"] == [document.get("slot_id")], "unconfirmed original GPU coordinates")
+    fields = {*COORDS,"window_id","resource","status","result"}
+    if document.get("result") == "complete":
+        require(document.keys() == fields | {"job_pid","job_exit","job_active_after","wav_sha256","terminal_sha256"}
+                and all(type(document[k]) is int for k in ("job_pid","job_exit","job_active_after"))
+                and document["job_pid"] > 0 and document["job_exit"] == document["job_active_after"] == 0
+                and all(isinstance(document[k],str) and re.fullmatch("[0-9a-f]{64}",document[k])
+                        for k in ("wav_sha256","terminal_sha256")), "unverified GPU terminal")
+    else:
+        require(document.get("result") == "unclaimed"
+                and document.keys() == fields | {"generation_calls","job_started","pending","claim_consumed","supervisor_sha256"}
+                and type(document["generation_calls"]) is int and document["generation_calls"] == 0
+                and all(document[k] is False for k in ("job_started","pending","claim_consumed"))
+                and isinstance(document["supervisor_sha256"],str)
+                and re.fullmatch("[0-9a-f]{64}",document["supervisor_sha256"])
+                and supervisor is not None and supervisor(owner,dict(document)) is True,
+                "missing trusted no-generation evidence")
+
+
+def read_windows(read, binding, *, supervisor=None):
     for key in ("issue_id", "run_id", "registration_id"):
         uuid(binding[key])
     slot(binding["slot_id"])
-    return owner_history(read, binding)
+    return owner_history(read, binding, supervisor=supervisor)
 
 
-def owner_history(read, binding):
+def owner_history(read, binding, *, supervisor=None):
     """Inspect the ledger without inventing a prospective dispatch, slot or Run."""
     for key in ("project_id", "workspace_id", "owner_id"):
         uuid(binding[key])
@@ -123,6 +147,9 @@ def owner_history(read, binding):
         status = document["status"]
         if status in ("granted", "open"):
             coordinate = {key: uuid(document[key]) for key in ("issue_id", "run_id")}
+            if coordinate["issue_id"] == FIRST_ISSUE:
+                require(status == "granted" and "registration_id" in document and row["parent_id"] == ROOT,
+                        "expected original single-slot GPU grant")
             if status == "granted":
                 slots = [slot(document["slot_id"])]
                 if "registration_id" in document:
@@ -159,6 +186,13 @@ def owner_history(read, binding):
                             for key in ("issue_id", "run_id", "registration_id", "target_revision"))
                     and ("slot_id" not in document or document["slot_id"] in original["slots"]),
                     "GPU return does not match its original window")
+            if original["issue_id"] == FIRST_ISSUE:
+                if status in ("cancelled","revoked"):
+                    # A stop alone does not prove that the worker has exited.
+                    original["stopped"] = True
+                    continue
+                if status == "returned":
+                    _terminal(document, original, row.get("source_task_id"), owner, supervisor)
             if status == "expiry":
                 end = instant(document["expires_at"])
                 require(original["starts_at"] < end <= original["ends_at"], "invalid GPU expiry")
@@ -179,7 +213,7 @@ def window(grants, endings, binding):
     ident = uuid(binding["window_id"])
     current = grants.get(ident)
     require(current is not None and matches(binding, current)
-            and current["source_run"] == binding["run_id"], "GPU window is not bound to the original slot and Run")
+            and current["source_run"] == binding["run_id"] and not current.get("stopped"), "GPU window is not bound to the original slot and Run")
     require(set(grants) - set(endings) == {ident} and not current["conflicts"],
             "GPU window was returned or conflicts with another window")
     stamp = now()
@@ -195,6 +229,8 @@ def verify_window(read, binding):
 
 @contextmanager
 def claim_lock():
+    # This file lock only serializes the existing POSIX scheduling host.
+    require(os.name == "posix", "GPU scheduling requires the designated POSIX writer")
     import fcntl
     directory = LOCK.parent
     stat_result = directory.stat()
@@ -235,7 +271,7 @@ def open_window(read, post, binding):
         return verify_window(read, dict(binding, window_id=ident))
 
 
-def return_window(read, post, binding, result):
+def return_window(read, post, binding, result, *, supervisor=None):
     status = result["status"]
     document = dict(resource=RESOURCE, status="returned", window_id=uuid(binding["window_id"]),
                     result=status, **{key: binding[key] for key in COORDS})
@@ -253,7 +289,10 @@ def return_window(read, post, binding, result):
                     and result.get("claim_consumed") is False
                     and not {"job","job_id","pid","wav_sha256","terminal_sha256"}.intersection(result),
                     "unverified no-generation window")
-            document.update(generation_calls=0,job_started=False,pending=False,claim_consumed=False)
+            document.update(generation_calls=0,job_started=False,pending=False,claim_consumed=False,
+                            supervisor_sha256=result.get("supervisor_sha256"))
+        else:
+            document["terminal_sha256"]=result.get("terminal_sha256")
     if status == "complete":
         job = result["job"]
         require(all(type(job[key]) is int for key in ("pid", "actual_exit_code", "own_job_active_processes_after"))
@@ -274,15 +313,17 @@ def return_window(read, post, binding, result):
         require(status == "unclaimed", "cannot return a window while the original execution is uncertain")
     content = note("11-05 共享排程归还本次配音单槽窗。", document)
     with claim_lock():
-        grants, endings = read_windows(read, binding)
+        grants, endings = read_windows(read, binding, supervisor=supervisor)
         original = grants.get(binding["window_id"])
         require(original is not None and matches(binding, original) and original["source_run"] == binding["run_id"],
                 "wrong original window to return")
+        if binding["issue_id"] == FIRST_ISSUE:
+            _terminal(document,original,binding["run_id"],binding["owner_id"],supervisor)
         if binding["window_id"] in endings:
             ident, record = endings[binding["window_id"]]
             require(record == document, "the original window already has a different return")
             return ident
         ident = uuid(post(SCHEDULE, binding["window_id"], content, operation("return", binding, binding["window_id"])))
-        _, endings = read_windows(read, binding)
+        _, endings = read_windows(read, binding, supervisor=supervisor)
         require(endings.get(binding["window_id"]) == (ident, document), "GPU window return is unconfirmed")
         return ident

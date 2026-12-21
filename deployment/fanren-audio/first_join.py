@@ -152,6 +152,8 @@ def _window(spec, run, window, dispatch):
             and writer["permission_mode"]=="private" and not writer.get("invocation_targets")
             and writer["max_concurrent_tasks"]==1, "writer scope drift")
     first_division.authorized(spec,read)
+    if "dispatch_pins" in spec:
+        fc.attest(spec,read)
     rows = read("issue","comment","list",issue,"--full")
     note, = [x for x in rows if x["id"]==uuid(dispatch)]
     prefix = "/note\nFANREN-ROLE-DISPATCH/1 "

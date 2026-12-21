@@ -32,6 +32,8 @@ def installed(issue):
     require(spec["issue_id"] == issue and spec["enabled"] is True, "inactive episode")
     import voice_sources
     voice_sources.policy(spec, issue)
+    if "segments" in spec:
+        require(spec.get("dispatch_pins") and spec.get("supply_receipt"), "missing sealed dispatch roster")
     return spec
 
 
@@ -47,6 +49,9 @@ def input_window(spec,slot,retry,execution):
     run,window,dispatch = (uuid(execution[key]) for key in role_cast.EXECUTION)
     first_join._actor(spec,run)
     coords = first_join._window(spec,run,window,dispatch)
+    if "dispatch_pins" in spec:
+        require(canonical(coords)==canonical(dispatch_fields(spec,slot,retry,run,window)),
+                "different approved dispatch")
     freeze = spec["freeze"]["sha256"]
     require(coords["slot_id"]==slot and coords["freeze_sha256"]==freeze
             and coords["grant_id"]==spec["grant_id"]
@@ -55,8 +60,7 @@ def input_window(spec,slot,retry,execution):
     return coords
 
 
-def binding(config, slot, retry=0):
-    require(type(retry) is int and retry in (0,1,2), "invalid attempt")
+def slot_details(config, slot):
     issue, = config["episodes"]
     profile = config["episodes"][issue]
     part = profile.get("segments",{}).get("parts",{}).get(slot)
@@ -64,19 +68,63 @@ def binding(config, slot, retry=0):
     role, = [r for r,g in profile["groups"].items() if target in g["targets"]]
     group = profile["groups"][role]
     preset, seed = group["voice"].split("/")
-    registration = registration_id(issue,profile["freeze_sha256"],slot,retry)
     ticket = dict(issue_id=issue,workspace_id=config["workspace_id"],project_id=config["project_id"],
         episode=profile["episode"],directory=profile["directory"],text_version=profile["version"],
         source_sha256=profile["source_sha256"],freeze_sha256=profile["freeze_sha256"],slot_id=slot,
         text_sha256=group["targets"][target],character_id=role,preset=preset,seed=int(seed),
-        units=group["units"][target],scope_id=group["scope_id"],grant_id=profile["grant"]["id"],
-        maximum_attempts=1,registration_id=registration)
+        units=group["units"][target],scope_id=group["scope_id"],maximum_attempts=1)
     if part:
         require(part["slot"]["id"] == slot and part["parent"]["sha256"] == ticket["text_sha256"]
                 and part["projection"] == profile["segments"]["projection"]
                 and preset == "base_fixed_reference", "different segment parent or projection")
         ticket.update(segment=part, units=part["units"], text_sha256=part["slot"]["sha256"])
     return ticket
+
+
+def binding(config, slot, retry=0):
+    ticket = slot_details(config,slot)
+    issue = ticket["issue_id"]
+    return dict(ticket,grant_id=config["episodes"][issue]["grant"]["id"],
+                registration_id=registration_id(issue,ticket["freeze_sha256"],slot,retry))
+
+
+def roster(spec, groups, division):
+    """No grant, task or resource assumptions. Preserve the exact per-slot binding used by the worker."""
+    profile = dict(groups=groups,segments=division,episode=spec["episode"],directory=spec["directory"],
+                   version=spec["version"],source_sha256=spec["tsv"]["sha256"],freeze_sha256=spec["freeze"]["sha256"])
+    config = dict(workspace_id=spec["workspace_id"],project_id=spec["project_id"],episodes={spec["issue_id"]:profile})
+    slots = [slot for group in groups.values() for slot in group["targets"]]
+    require(len(slots)==len(set(slots))==spec["count"], "duplicate or missing parent")
+    parts = division["parts"]
+    parents = {part["parent"]["id"] for part in parts.values()}
+    require(len(parents)==1 and parents.issubset(slots) and len(parts)==2 and not set(parts).intersection(slots),
+            "incorrect split scope")
+    return {slot:slot_pin(slot_details(config,slot)) for slot in sorted((set(slots)-parents)|set(parts))}
+
+
+def slot_pin(ticket):
+    # The release separately pins the real grant. A retry changes only the registration.
+    return digest(canonical({k:v for k,v in ticket.items() if k not in ("registration_id","grant_id")}))
+
+
+def dispatch_fields(spec,slot,retry,run,window=None,*,ticket=None):
+    """No transcript, scene direction or model request is needed to identify the authorized slot."""
+    import re
+    pins = spec["dispatch_pins"]
+    require(spec["enabled"] is True and slot in pins and re.fullmatch("[0-9a-f]{64}",pins[slot]),
+            "missing approved slot")
+    freeze = spec["freeze"]["sha256"]
+    coords = dict(workspace_id=uuid(spec["workspace_id"]),project_id=uuid(spec["project_id"]),
+                  issue_id=uuid(spec["issue_id"]),owner_id=uuid(spec["writer"]),grant_id=uuid(spec["grant_id"]),
+                  slot_id=slot,freeze_sha256=freeze,binding_sha256=pins[slot],run_id=uuid(run),
+                  registration_id=registration_id(spec["issue_id"],freeze,slot,retry))
+    if window is not None:
+        coords["window_id"] = uuid(window)
+    if ticket is not None:
+        require(slot_pin(ticket)==pins[slot] and all(ticket[k]==coords[k] for k in
+                ("registration_id","grant_id","slot_id","issue_id","workspace_id","project_id","freeze_sha256")),
+                "compiled slot differs from dispatch")
+    return coords
 
 
 def prerequisites(group,slot,pilots=()):
@@ -128,7 +176,9 @@ def attest(spec, read):
         expected = "/note\n\nFIRST-INPUTS/1 "+digest(canonical(pins))
         if role == "reviewer" and spec.get("base_approvals") and spec["library_reader"] == spec["lead"]:
             expected += "\nLIBRARY-SOURCE/1 "+digest(canonical(spec["library_origin"]))
-        native_note(issue,note,spec[role],expected,read)
+        row = native_note(issue,note,spec[role],expected,read)
+        if role=="reviewer" and spec.get("base_approvals") and "voice_register" in spec:
+            first_registry.verify_review(spec,read,row)
     return attest_freeze(spec,read)
 
 
@@ -249,7 +299,11 @@ class EpisodeCast(role_cast.Cast):
         if dispatch is not None:
             expected = dict(binding(config,target,attempt),run_id=execution["run_id"],
                             window_id=execution["window_id"],owner_id=spec["writer"])
-            require(canonical(dispatch)==canonical(expected),"input dispatch differs from frozen slot")
+            if "dispatch_pins" in spec:
+                dispatch_fields(spec,target,attempt,execution["run_id"],execution["window_id"],
+                                ticket=binding(config,target,attempt))
+            else:
+                require(canonical(dispatch)==canonical(expected),"input dispatch differs from frozen slot")
             if prerequisite_for:
                 group = profile["groups"][expected["character_id"]]
                 allowed = prerequisites(group,target,profile["pilot_slots"])
@@ -418,6 +472,9 @@ class EpisodeCast(role_cast.Cast):
         note, = [c for c in evidence("issue","comment","list",issue,"--full")
                  if c["id"]==coords["dispatch_id"]]
         expected = {k:v for k,v in coords.items() if k!="dispatch_id"}
+        if "dispatch_pins" in self.spec:
+            expected = dispatch_fields(self.spec,self.slot,self.retry,coords["run_id"],coords["window_id"],
+                                       ticket=self.binding)
         require(note["issue_id"]==issue and note["author_id"]==self.spec["writer"]
                 and note["author_type"]=="agent" and note["source_task_id"]==coords["run_id"]
                 and note["revision"]==1 and not note.get("deleted_at")
@@ -581,6 +638,22 @@ if __name__=="__main__":
     if mode=="_worker":
         grant,attempt,*coords=rest
         worker(issue,slot,grant,int(attempt),dict(zip(role_cast.EXECUTION,coords,strict=True)) if coords else None)
+    elif mode=="dispatch-plan":
+        attempt, task, *windows = rest
+        spec = installed(issue)
+        import first_join
+        first_join._actor(spec,task)
+        def read(*args):
+            return EpisodeCast.read(SimpleNamespace(spec=spec), *args)
+        card = current_project(spec,read)
+        require(card["assignee_id"]==spec["writer"] and card["assignee_type"]=="agent"
+                and card["status"]=="in_progress" and card["blocked_count"]==0 and len(windows)<=1,
+                "not assigned")
+        attest(spec,read)
+        coords=dispatch_fields(spec,slot,int(attempt),task,*windows)
+        if windows:
+            shared_window(read,coords)
+        print(canonical(dict(coordinates=coords,execution_permitted=False)).decode())
     elif mode=="pilot-plan":
         print(canonical(pilot_plan(issue,slot,*rest)).decode())
     elif mode=="pending":

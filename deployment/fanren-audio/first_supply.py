@@ -241,7 +241,21 @@ def verify_publisher(spec, folder, read):
             asset(folder,dict(file=name,sha256=pin))
     first_direction.check_cast(spec,speakers)
     projection=first_direction.check_contracts(spec,folder,rows,speakers)
+    require(spec.get("dispatch_pins")==dispatch_pins(spec,folder,rows,speakers,projection),
+            "unverified dispatch roster")
     require(projection["projection"]==DIVISION and
             spec["count"]+1<=min(spec["limits"][k] for k in ("first","claims","calls"))
             and (spec["count"]+1)*managed_voice.WALL_SECONDS<=spec["limits"]["gpu_seconds"],
             "wrong projected release or insufficient capacity")
+
+
+def dispatch_pins(spec,folder,rows,speakers,projection):
+    from first_episode import role_group
+    from first_cast import roster
+    groups={}
+    for name, turns in speakers.items():
+        ref=spec["contracts"][name]
+        c=load(asset(folder,ref))
+        require(c["speaker"]==name and c["character_id"] not in groups, "duplicate or switched role")
+        groups[c["character_id"]]=role_group(spec,rows,turns,ref,c,{})
+    return roster(spec,groups,projection)
