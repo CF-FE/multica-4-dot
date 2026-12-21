@@ -73,13 +73,38 @@ class BaseRuntime(unittest.TestCase):
         self.assertEqual(request["method"],"generate_voice_clone")
         self.assertNotIn("transcript",json.dumps(request))
 
+    def test_extension_cannot_drop_change_or_raise_ceiling(self):
+        options = dict(non_streaming_mode=True, repetition_penalty=1.05)
+        before = self.job.subject("slot")["version"]
+        self.ctx.base["generation"].update(options)
+        with self.assertRaises(ValueError):
+            self.request()
+        settings = self.ctx.units["slot"]["generation"]
+        settings.update(options, max_new_tokens=24)
+        self.assertNotEqual(before, self.job.subject("slot")["version"])
+        self.assertEqual(self.request()["generation"]["max_new_tokens"], 24)
+        for change in (dict(repetition_penalty=1.06), dict(non_streaming_mode=1),
+                       dict(max_new_tokens=33), dict(extra=True)):
+            with patch.dict(settings, change), self.assertRaises(ValueError):
+                self.request()
+
+    def test_extended_worker(self):
+        options = dict(non_streaming_mode=True, repetition_penalty=1.05)
+        self.ctx.base["generation"].update(options)
+        self.ctx.units["slot"]["generation"].update(options)
+        self.run_worker()
+
     def test_worker(self):
+        self.run_worker()
+
+    def run_worker(self):
         try:
             import numpy as np
         except ModuleNotFoundError:
             self.skipTest("requires NumPy")
         self.output.mkdir()
         request = self.request()
+        self.assertEqual(request["generation"], self.ctx.base["generation"])
         request.update(nonce_sha256=sha256(b"x").hexdigest(),session=7,api_action="operation",run_id=str(uuid4()))
         voice.write_new(self.output/"request.json",request)
         model = Mock()

@@ -4,9 +4,8 @@ import re
 import struct
 
 from first_episode import asset, canonical, digest, load, require
+from managed_voice import BASE_OPTIONS, SAMPLE_KEYS, check_base_generation
 
-SAMPLE_KEYS = ("temperature", "top_p", "top_k", "subtalker_temperature",
-               "subtalker_top_p", "subtalker_top_k")
 REBUILT = "fanren.base-recipe/v1"
 
 
@@ -29,10 +28,8 @@ def reconstruction(base, doc):
             and set(voice["clone_prompt_creation"]) == {"ref_text"},
             "unexpected reconstructed fields")
     call = voice["generation_call"]
-    require(isinstance(call, dict) and set(call) == set(SAMPLE_KEYS) | {
-                "do_sample", "subtalker_dosample", "max_new_tokens"}
-            and type(call["max_new_tokens"]) is int and 1 <= call["max_new_tokens"] <= 2048
-            and canonical(call) == canonical(base["generation"])
+    check_base_generation(call)
+    require(canonical(call) == canonical(base["generation"])
             and set(base["sampling"]) == set(SAMPLE_KEYS), "incomplete rebuilt generation")
     return doc["seed"], {}
 
@@ -70,6 +67,16 @@ def verify_material(base, original_bytes, wav_bytes):
     call = voice["generation_call"]
     require(type(call) is dict, "missing generation call")
     require(type(defaults) is dict, "malformed effective defaults")
+    generation = base.get("generation", {})
+    if "generation" in base:
+        check_base_generation(generation)
+        require(canonical({k: generation[k] for k in SAMPLE_KEYS}) == canonical(base["sampling"]),
+                "sampling and generation differ")
+    # Compare in both directions. An extended source cannot become a legacy profile.
+    effective = {**defaults, **call}
+    require(canonical({k: effective[k] for k in BASE_OPTIONS if k in effective}) ==
+            canonical({k: generation[k] for k in BASE_OPTIONS if k in generation}),
+            "fixed Base options changed")
     for key in SAMPLE_KEYS:
         value = call[key] if key in call else defaults[key]
         if key.endswith("top_k"):
@@ -91,14 +98,12 @@ def compile_base(contract, folder, approval, reference, turns):
     from managed_voice import BASE_ID, BASE_REVISION, MANIFEST_SHA
     snapshot = load(asset(folder, approval))
     gen = contract["generation"]
+    check_base_generation(gen)
     require(contract["model"] == BASE_ID and contract["model_revision"] == BASE_REVISION
             and contract["model_manifest_sha256"] == MANIFEST_SHA
             and contract["preset"] == "base_fixed_reference" and contract["preset_voice_dialect"] == ""
             and contract["instruct"] == "" and isinstance(contract["model_path"], str)
-            and contract["model_path"].strip() and set(gen) == set(SAMPLE_KEYS) | {
-                "do_sample", "subtalker_dosample", "max_new_tokens"}
-            and gen["do_sample"] is True and gen["subtalker_dosample"] is True
-            and type(gen["max_new_tokens"]) is int and 1 <= gen["max_new_tokens"] <= 2048,
+            and contract["model_path"].strip(),
             "unsupported Base recipe")
     original = asset(folder, contract["original"])
     role = contract["character_id"]

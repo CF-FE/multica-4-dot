@@ -65,11 +65,15 @@ python3 -IB deployment/fanren-audio/first_recovery.py "$REQUEST" "$REVIEWED_SHA2
 
 ### 缺历史配方时
 
-只在真实参考 WAV、原样逐字稿及有效参数有独立依据时建立新版本。原历史结构缺 `replay_evidence` 直接停止，不能补造。已知原件不兼容时先记录版本和具体适配差额。用上方同一检查命令，按[合成实例](test_first_recovery.py)准备两份相互约束的输入。
+真实参考 WAV、原样逐字稿及有效参数有独立依据时，直接建立新版本，结束旧合同查找。历史摘要用于核对来源。仅在主张恢复历史原件时才要求其具备 `replay_evidence`，不得补造。用上方同一检查命令，按[合成实例](test_first_recovery.py)准备两份相互约束的输入。
 
-1. 另建 `fanren.base-recipe/v1`，只含 schema、canonical_id、selected_voice、seed、reconstruction。后者固定新修订 revision 与独立原据的 basis_sha256。selected_voice 明列 model、revision、mode、reference（text、sha256）、clone_prompt_creation（ref_text）、generation_call（六项采样、两项采样开关及 max_new_tokens）。禁用隐式默认值。
+1. 另建 `fanren.base-recipe/v1`，只含 schema、canonical_id、selected_voice、seed、reconstruction。后者固定新修订 revision 与独立原据的 basis_sha256。selected_voice 明列 model、revision、mode、reference（text、sha256）、clone_prompt_creation（ref_text）、generation_call。保留原九项（六项采样、两项采样开关及 max_new_tokens）。扩展版另固定正有限数 repetition_penalty 和布尔 non_streaming_mode=true，两项必须同时保留。无依据不增删、不填默认。历史原件含扩展项时，原件请求在 sampling 之外也须提供完整 generation。
 2. 审定请求沿用 scope、purpose、valid_until、role、text_sha、frames、seed、reference。用 recipe 引用新配方，generation 明列完整参数，reconstruction 与新版本相同。不得同时传历史 original、sampling 或 library。输出 `fanren.rebuilt-base-candidate/v1` 仅可送独审核源。核验工具无法自行证明依据真实。
 3. 获准登记后仍按原生回证与实岗流程核对。正式输入的 original 指向新配方完整摘要，合同和新批准快照都必须绑定 reconstruction，批准类型为 `fanren.rebuilt-base-approval/v1`。旧批准不兼容。实际使用前复核同版字节和参数，未核不得开录。
+
+有可信历史预检时，可在获准隔离区按[测试示例](test_first_recovery.py)调用 `first_recovery.recipe_from_preflight`。先独立核角色与原声线标识的映射、历史合同摘要、预检原字节摘要，另用同版记录核 `sha256(canonical({"seed": seed, "generation": generation}))`。传入该预检、真 WAV 和逐字稿原串，返回含私有文本的新配方字节，原样交上面的 compare 核验。只回传范围、原据号、差异和摘要。复核包只作线索。原合同内引、提示创建历史及后处理未证的部分分列，严禁用重建结果自证历史。逐句计划只可收紧 max_new_tokens，其他设置与批准逐项、逐类型相符。
+
+2026-12-21，Mac 和 Win 的 `first-standby-1eec4b74760149fa` 各 22 文件同版，Mac 与 Win 音频环境各通过 58 项。Win 通用环境缺 NumPy 的三项已由音频环境覆盖。真实参考与历史预检只在 Mac 离线比对，模型调用用替身验证。原生产入口未切换，回退时停用此禁用包，原发行、登记与已耗保留。
 
 2026-12-21，Mac、Win 新增独立禁用验收包 `first-standby-b89f702a4c68408e`，各 22 文件核符。两端各通过 52 项测试，Win 通用环境缺 NumPy 的两项已在原音频环境补验。含 321,644 字节合成静音与 31 字符合成文本，未读真实旁白。无登记、激活或领录。回退时停用该验收包，原发行和已耗不变。
 

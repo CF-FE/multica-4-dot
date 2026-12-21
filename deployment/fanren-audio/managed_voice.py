@@ -2,6 +2,7 @@
 from hashlib import sha256
 import io
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -65,6 +66,24 @@ def resources(controls, nvml):
     return dict(gpu=gpu, budget_bytes=budget, ram_free_bytes=ram, disk_free_bytes=disk)
 
 
+SAMPLE_KEYS = ("temperature", "top_p", "top_k", "subtalker_temperature",
+               "subtalker_top_p", "subtalker_top_k")
+BASE_KEYS = {*SAMPLE_KEYS, "max_new_tokens", "do_sample", "subtalker_dosample"}
+BASE_OPTIONS = {"repetition_penalty", "non_streaming_mode"}
+
+
+def check_base_generation(settings):
+    """Preserve the nine-field profile. Extended profiles must pin both options."""
+    require(isinstance(settings, dict) and set(settings) in (BASE_KEYS, BASE_KEYS | BASE_OPTIONS)
+            and settings["do_sample"] is settings["subtalker_dosample"] is True
+            and type(settings["max_new_tokens"]) is int and 0 < settings["max_new_tokens"] <= 2048,
+            "unsupported Base generation")
+    if "repetition_penalty" in settings:
+        penalty = settings["repetition_penalty"]
+        require(type(penalty) in (int, float) and math.isfinite(penalty) and penalty > 0
+                and settings["non_streaming_mode"] is True, "unsupported Base options")
+
+
 def base_binding(base, unit):
     # Never serialize reference PCM or its transcript in requests or Guard subjects.
     require((base["model"], base["model_revision"], base["model_manifest_sha256"]) ==
@@ -82,12 +101,15 @@ def base_binding(base, unit):
             and len(wav) == 44 + 2 * base["frames"] and text.strip()
             and sha256(text.encode()).hexdigest() == base["text_sha256"] == base["text_sha"], "Base reference changed")
     settings = unit["generation"]
-    keys = {"temperature", "top_p", "top_k", "subtalker_temperature", "subtalker_top_p", "subtalker_top_k"}
-    require(set(base["sampling"]) == keys and set(settings) == keys | {"max_new_tokens","do_sample","subtalker_dosample"}
-            and settings["do_sample"] is settings["subtalker_dosample"] is True
-            and type(settings["max_new_tokens"]) is int and 0 < settings["max_new_tokens"] <= base["generation"]["max_new_tokens"] <= 2048
+    approved = base["generation"]
+    check_base_generation(approved)
+    check_base_generation(settings)
+    require(set(base["sampling"]) == set(SAMPLE_KEYS) and settings.keys() == approved.keys()
+            and settings["max_new_tokens"] <= approved["max_new_tokens"]
+            and all(type(settings[k]) is type(approved[k]) and settings[k] == approved[k]
+                    for k in settings if k != "max_new_tokens")
             and all(type(settings[k]) is type(base["sampling"][k]) and settings[k] == base["sampling"][k]
-                    for k in keys), "Base sampling changed")
+                    for k in SAMPLE_KEYS), "Base sampling changed")
     return dict(reference_sha256=base["reference"]["sha256"], reference_text_sha256=base["text_sha256"],
                 original_sha256=base["original"]["sha256"], approval_id=base["approval_id"])
 

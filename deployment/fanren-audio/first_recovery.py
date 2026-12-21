@@ -9,11 +9,38 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from first_episode import asset, canonical, digest, load, require, uuid
-from first_reference import verify_material, SAMPLE_KEYS
+from first_reference import REBUILT, SAMPLE_KEYS, verify_material
+import managed_voice
+
+
+def recipe_from_preflight(raw, wav, text, *, role, voice, revision, basis_sha256,
+                          historical_contract_sha, generation_sha256):
+    """Build private candidate bytes from a pinned check and independently reviewed mapping."""
+    require(digest(raw) == basis_sha256 and re.fullmatch("[a-f0-9]{64}", historical_contract_sha)
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", role) and isinstance(voice, str) and voice
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", revision), "invalid preflight pins")
+    source = load(raw)
+    require(source["mode"] == "check" and source["voice"] == voice
+            and source["base_revision"] == managed_voice.BASE_REVISION
+            and source["contract_sha256"] == historical_contract_sha
+            and source["reference_sha256"] == digest(wav)
+            and source["reference_text_sha256"] == digest(text.encode()), "wrong preflight binding")
+    generation, seed = source["generation"], source["seed"]
+    managed_voice.check_base_generation(generation)
+    require(type(seed) is int and 0 <= seed < 2**32
+            and digest(canonical(dict(generation=generation, seed=seed))) == generation_sha256,
+            "preflight generation drift")
+    pin = dict(revision=revision, basis_sha256=basis_sha256)
+    selected = dict(model=managed_voice.BASE_ID, revision=managed_voice.BASE_REVISION, mode="base_fixed_reference",
+                    reference=dict(text=text, sha256=digest(wav)),
+                    clone_prompt_creation=dict(ref_text=text), generation_call=generation)
+    recipe = canonical(dict(schema=REBUILT, canonical_id=role, selected_voice=selected,
+                            reconstruction=pin, seed=seed))
+    require(digest(recipe) != historical_contract_sha, "expected a distinct new recipe")
+    return recipe
 
 
 def compare(folder, request, reviewed_sha256):
-    from managed_voice import BASE_ID, BASE_REVISION, MANIFEST_SHA
     data = load(asset(folder, dict(file=request, sha256=reviewed_sha256)))
     scope = data["scope"]
     ids = ("workspace_id", "project_id", "issue_id")
@@ -39,17 +66,21 @@ def compare(folder, request, reviewed_sha256):
         require("recipe" not in data, "explicit reconstruction required")
         original, sampling = data["original"], data["sampling"]
     ref = data["reference"]
-    fields = dict(model=BASE_ID, model_revision=BASE_REVISION, model_manifest_sha256=MANIFEST_SHA,
+    fields = dict(model=managed_voice.BASE_ID, model_revision=managed_voice.BASE_REVISION, model_manifest_sha256=managed_voice.MANIFEST_SHA,
                   contract_sha=original["sha256"], wav_sha=ref["sha256"], text_sha=data["text_sha"])
     base = dict(fields, character_id=role, role=role, original=original, reference=ref,
                 text_sha256=data["text_sha"], frames=data["frames"],
                 seed=data["seed"], sampling=sampling)
     if rebuilt:
-        base.update(reconstruction=data["reconstruction"], generation=generation)
+        base.update(reconstruction=data["reconstruction"])
+    if "generation" in data:
+        base.update(generation=data["generation"])
     require(type(base["seed"]) is int, "invalid seed")
     verify_material(base, asset(folder, original), asset(folder, ref))
     result = dict(reviewed_sha256=reviewed_sha256, role=role, execution_permitted=False,
                   write_permitted=False, **fields)
+    if "generation" in data:
+        result["generation_sha256"] = digest(canonical(dict(seed=data["seed"], generation=data["generation"])))
     if "library" not in data:
         # A content reference, never a registry ID or a substitute for readback.
         material = dict(workspace_id=scope["workspace_id"], project_id=scope["project_id"],

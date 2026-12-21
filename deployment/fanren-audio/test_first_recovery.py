@@ -2,6 +2,7 @@ import unittest
 from copy import deepcopy
 
 import first_recovery
+import managed_voice
 import first_reference
 import first_episode
 import test_first_access as fixture
@@ -39,7 +40,69 @@ class Recovery(unittest.TestCase):
                          recipe=self.put("recipe.json", recipe))
         return recipe
 
+    def test_extended_rebuild_requires_new_review_and_approval(self):
+        options = dict(repetition_penalty=1.05, non_streaming_mode=True)
+        self.contract["generation"].update(options)
+        self.approved["generation"].update(options)
+        self.check_new_approval()
+
+    def test_original_options_need_explicit_matching_inputs(self):
+        self.original["selected_voice"]["generation_call"]["non_streaming_mode"] = True
+        defaults = self.original["replay_evidence"]["effective_generation_defaults_merged"]
+        defaults["repetition_penalty"] = 1.05
+        self.data["original"] = self.put("original.json", self.original)
+        with self.assertRaises(ValueError):
+            self.check()
+        self.data["generation"] = dict(self.contract["generation"], non_streaming_mode=True,
+                                       repetition_penalty=1.05)
+        self.assertFalse(self.check()["active"])
+        self.data["generation"]["repetition_penalty"] = 1.1
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_no_partial_or_invalid_extension(self):
+        for options in (dict(non_streaming_mode=True), dict(repetition_penalty=1.05),
+                        dict(repetition_penalty=1.05, non_streaming_mode=1),
+                        dict(repetition_penalty=1.05, non_streaming_mode=False),
+                        dict(non_streaming_mode=True, repetition_penalty=True),
+                        dict(non_streaming_mode=True, repetition_penalty=0),
+                        dict(non_streaming_mode=True, repetition_penalty=float("inf"))):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                managed_voice.check_base_generation(dict(self.contract["generation"], **options))
+
+    def test_rebuild_from_pinned_preflight(self):
+        h, pack = first_episode.digest, first_episode.canonical
+        generation = dict(self.contract["generation"], non_streaming_mode=True, repetition_penalty=1.05)
+        seed = self.data["seed"]
+        historical = self.data.pop("original")["sha256"]
+        raw = pack(dict(mode="check", voice="A_B", base_revision=managed_voice.BASE_REVISION,
+                        contract_sha256=historical, reference_sha256=h(self.wav),
+                        reference_text_sha256=h(self.text.encode()), generation=generation, seed=seed))
+        pins = dict(role="C1", voice="A_B", revision="candidate-1", basis_sha256=h(raw),
+                    historical_contract_sha=historical, generation_sha256=h(pack(dict(seed=seed, generation=generation))))
+        recipe = first_recovery.recipe_from_preflight(raw, self.wav, self.text, **pins)
+        self.assertNotIn(b"replay_evidence", recipe)
+        del self.data["sampling"]
+        self.data.update(generation=generation, recipe=self.put("new.json", first_episode.load(recipe)),
+                         reconstruction=dict(revision=pins["revision"], basis_sha256=h(raw)))
+        receipt = self.check()
+        self.assertEqual(receipt["generation_sha256"], pins["generation_sha256"])
+        self.assertFalse(receipt["active"] or receipt["historical_original_verified"])
+        for change in (dict(voice="other"), dict(generation_sha256="0"*64),
+                       dict(basis_sha256="0"*64), dict(historical_contract_sha="0"*64)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                first_recovery.recipe_from_preflight(raw, self.wav, self.text, **{**pins, **change})
+        with self.assertRaises(ValueError):
+            first_recovery.recipe_from_preflight(raw, self.wav, self.text+" ", **pins)
+        for key in ("non_streaming_mode", "repetition_penalty"):
+            del generation[key]
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_rebuild_requires_new_review_and_approval(self):
+        self.check_new_approval()
+
+    def check_new_approval(self):
         self.rebuild()
         candidate = self.check()
         self.assertFalse(candidate["historical_original_verified"])
