@@ -249,13 +249,17 @@ def verify_publisher(spec, folder, read):
             "wrong projected release or insufficient capacity")
 
 
-def dispatch_pins(spec,folder,rows,speakers,projection):
+def dispatch_groups(spec,folder,rows,speakers):
     from first_episode import role_group
-    from first_cast import roster
     groups={}
     for name, turns in speakers.items():
         ref=spec["contracts"][name]
         c=load(asset(folder,ref))
         require(c["speaker"]==name and c["character_id"] not in groups, "duplicate or switched role")
         groups[c["character_id"]]=role_group(spec,rows,turns,ref,c,{})
-    return roster(spec,groups,projection)
+    return groups
+
+
+def dispatch_pins(spec,folder,rows,speakers,projection):
+    from first_cast import roster
+    return roster(spec,dispatch_groups(spec,folder,rows,speakers),projection)

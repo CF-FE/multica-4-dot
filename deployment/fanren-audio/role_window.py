@@ -227,6 +227,81 @@ def verify_window(read, binding):
     return window(*read_windows(read, binding), binding)
 
 
+def inventory(read,spec,task):
+    """Inspect a real assignment before there is a registration or slot request."""
+    return probe(read,dict(issue_id=spec["issue_id"],workspace_id=spec["workspace_id"],
+                 project_id=spec["project_id"],run_id=task,owner_id=spec["writer"]),
+                 writer_runtime=spec["writer_runtime"])
+
+
+def probe(read, binding, *, supervisor=None, writer_runtime=None):
+    """Observe all owners in the original schedule. Never synthesize or reserve a window."""
+    task, = [r for r in read("issue","runs",uuid(binding["issue_id"]),"--active")
+             if r["id"] == uuid(binding["run_id"])]
+    require(task["agent_id"] == uuid(binding["owner_id"]) and task["status"] == "running"
+            and task["issue_id"] == binding["issue_id"] and task["workspace_id"] == binding["workspace_id"]
+            and not task.get("restricted") and (writer_runtime is None or task.get("runtime_id")==uuid(writer_runtime)),
+            "unexpected execution Run")
+    trigger = task.get("trigger_comment_id")
+    if trigger:
+        uuid(trigger)
+    issue = read("issue", "get", SCHEDULE)
+    rows = read("issue", "comment", "list", SCHEDULE, "--thread", ROOT, "--full")
+    roots = read("issue", "comment", "list", SCHEDULE, "--roots-only", "--summary")
+    root, = [r for r in roots if r["id"] == ROOT]
+    require(root.get("issue_id") == SCHEDULE and not root.get("restricted")
+            and type(root.get("reply_count")) is int and root["reply_count"] + 1 == len(rows),
+            "incomplete scheduler thread")
+    index = {r["id"]:r for r in rows}
+    owners = {uuid(binding["owner_id"])}
+    for row in rows:
+        require(row["issue_id"] == SCHEDULE and ancestry(row,index)
+                and not any(row.get(k) for k in ("restricted","content_truncated","thread_folded",
+                                                 "folded_count","deleted_at")), "incomplete scheduler row")
+        if payload(row["content"]):
+            require(row["author_type"] == "agent", "unconfirmed scheduler")
+            owners.add(uuid(row["author_id"]))
+
+    def cached(*args):
+        return issue if args[1] == "get" else rows
+
+    inspect_only = not any(k in binding for k in ("slot_id","registration_id","window_id"))
+    held, originals = [], []
+    for owner in sorted(owners):
+        query = owner_history if inspect_only else read_windows
+        grants, endings = query(cached,dict(binding,owner_id=owner),supervisor=supervisor)
+        for ident, grant in grants.items():
+            if ident not in endings:
+                held.append(ident)
+            if not inspect_only and owner == binding["owner_id"] and matches(binding,grant):
+                originals.append((ident, grant, endings.get(ident)))
+
+    result = dict(unreturned=len(held), execution_permitted=False, reservation_created=False,
+                  execution_run=task["id"], scheduler_issue=SCHEDULE, scheduler_root=ROOT,
+                  trigger_parent=trigger, cross_card_write_verified=False,
+                  route="trigger_parent_only" if trigger else
+                        "direct_unverified" if task.get("kind")=="direct" else "unknown",
+                  cross_host_lock_verified=False, window_verified=False)
+    if inspect_only:
+        return dict(result,status="busy" if held else "no_outstanding_seen")
+    require(len(originals) <= 1, "duplicate windows for the original registration and Run")
+    if "window_id" in binding:
+        require(held == [uuid(binding["window_id"])] and originals and
+                originals[0][0] == binding["window_id"], "wrong or conflicting GPU window")
+        return dict(result,status="observed",window_verified=True,
+                    window=window({held[0]:originals[0][1]}, {}, binding))
+    if not originals:
+        return dict(result,status="busy" if held else "no_grant")
+    ident, grant, ending = originals[0]
+    if ending:
+        return dict(result,status="returned",window_id=ident,return_id=ending[0])
+    if grant.get("stopped") or grant["conflicts"] or len(held)!=1:
+        return dict(result,status="reconcile",window_id=ident)
+    if grant["ends_at"]-now()<JOB_TIME:
+        return dict(result,status="insufficient_time",window_id=ident)
+    return dict(result,status="not_started" if grant["starts_at"]>now() else "check_original",window_id=ident)
+
+
 @contextmanager
 def claim_lock():
     # This file lock only serializes the existing POSIX scheduling host.

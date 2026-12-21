@@ -35,6 +35,10 @@ class RoleWindowTest(unittest.TestCase):
                          author_id=self.binding["owner_id"], source_task_id=self.binding["run_id"]), **changes)
 
     def read(self, *args):
+        if args == ("issue", "runs", self.binding["issue_id"], "--active"):
+            return [dict(id=self.binding["run_id"], issue_id=self.binding["issue_id"],
+                         workspace_id=self.binding["workspace_id"],agent_id=self.binding["owner_id"],
+                         status="running",runtime_id=uid(8),trigger_comment_id=uid(16))]
         if args == ("issue", "get", windows.SCHEDULE):
             return dict(id=windows.SCHEDULE, project_id=self.binding["project_id"],
                         workspace_id=self.binding["workspace_id"])
@@ -245,3 +249,61 @@ class RoleWindowTest(unittest.TestCase):
             grants,endings=windows.read_windows(self.read,bound)
             self.assertEqual(set(grants)-set(endings),{bound["window_id"]})
             self.rows.pop()
+
+    def probe(self, bound=None):
+        def read(*args):
+            if "--roots-only" in args:
+                return [dict(self.rows[0],reply_count=len(self.rows)-1)]
+            return self.read(*args)
+        return windows.probe(read, bound or self.binding)
+
+    def test_station_before_registration(self):
+        def read(*args):
+            if "--roots-only" in args:
+                return [dict(self.rows[0],reply_count=len(self.rows)-1)]
+            return self.read(*args)
+        spec=dict(self.binding,writer=self.binding["owner_id"],writer_runtime=uid(8))
+        current=windows.inventory(read,spec,self.binding["run_id"])
+        self.assertEqual(current["status"],"no_outstanding_seen")
+        self.assertFalse(current["window_verified"])
+        self.assertEqual(self.posts,[])
+        self.claim()
+        self.assertEqual(windows.inventory(read,spec,self.binding["run_id"])["status"],"busy")
+
+    def test_read_only_feasibility_and_recovery(self):
+        self.binding["issue_id"]=windows.FIRST_ISSUE
+        with patch.object(windows,"claim_lock",side_effect=AssertionError("write")):
+            result=self.probe()
+            self.assertEqual(result["status"],"no_grant")
+            self.assertEqual(result["trigger_parent"],uid(16))
+            self.assertEqual(result["route"],"trigger_parent_only")
+            self.assertFalse(result["cross_card_write_verified"])
+            with self.assertRaisesRegex(ValueError,"execution Run"):
+                windows.probe(self.read,self.binding,writer_runtime=uid(9))
+            self.assertFalse(result["execution_permitted"] or result["reservation_created"]
+                             or result["cross_host_lock_verified"])
+        _, bound=self.claim()
+        self.assertEqual(self.probe()["window_id"],bound["window_id"])
+        self.assertTrue(self.probe(bound)["window_verified"])
+        with self.assertRaises(ValueError):
+            self.probe(dict(bound,run_id=uid(55)))
+        self.clock+=timedelta(minutes=19)
+        self.assertEqual(self.probe()["status"],"insufficient_time")
+        with self.assertRaises(ValueError):
+            self.probe(bound)
+        result=dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="b"*64,
+                    job=dict(pid=27,actual_exit_code=0,own_job_active_processes_after=0))
+        closed=windows.return_window(self.read,self.post,bound,result)
+        self.assertEqual(self.probe()["return_id"],closed)
+        self.assertEqual(len(self.posts),2)
+
+    def test_read_only_probe_cannot_assume_exclusivity(self):
+        self.historical(managed=True)
+        self.rows[-1]["author_id"]=uid(18)
+        self.assertEqual(self.probe()["status"],"busy")
+        with patch.dict(self.rows[-1],content_truncated=True), self.assertRaises(ValueError):
+            self.probe()
+        with self.assertRaises(ValueError):
+            windows.probe(lambda *a: [dict(self.rows[0],reply_count=0)] if "--roots-only" in a
+                          else self.read(*a),self.binding)
+        self.assertFalse(self.posts)

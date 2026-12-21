@@ -105,6 +105,34 @@ ROLLBACK;
     return result
 
 
+def schedule_index(spec):
+    """Operator-only aggregate for CLI projections omitting progress events. No comment bodies leave SQL."""
+    import role_window
+    require(os.name=="posix" and not any(os.getenv(k) for k in
+            ("MULTICA_TASK_ID","MULTICA_TOKEN","MULTICA_TASK_ENV_FILE","MULTICA_AGENT_ID")), "operator only")
+    ws,project=uuid(spec["workspace_id"]),uuid(spec["project_id"])
+    issue,root=uuid(role_window.SCHEDULE),uuid(role_window.ROOT)
+    return _query(f"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='5s';
+WITH RECURSIVE t AS (
+ SELECT c.id,c.parent_id,c.type,c.content,c.deleted_at,c.revision FROM public.comment c
+ JOIN public.issue i ON i.id=c.issue_id AND i.project_id='{project}' AND i.workspace_id='{ws}'
+ WHERE c.id='{root}' AND c.parent_id IS NULL AND c.issue_id='{issue}' AND c.workspace_id='{ws}'
+ UNION ALL
+ SELECT c.id,c.parent_id,c.type,c.content,c.deleted_at,c.revision FROM public.comment c JOIN t ON c.parent_id=t.id
+ WHERE c.issue_id='{issue}' AND c.workspace_id='{ws}'
+)
+SELECT json_build_object('total',count(*),'progress',count(*) FILTER(WHERE type='progress_update'),
+ 'unsafe',count(*) FILTER(WHERE deleted_at IS NOT NULL OR type IS NULL OR content IS NULL
+     OR (type='progress_update' AND strpos(content,'FANREN-GPU-WINDOW-V1')>0)),
+ 'visible_sha256',encode(sha256(convert_to(string_agg(id::text||':'||coalesce(parent_id::text,'')||
+     ':'||revision::text||':'||encode(sha256(convert_to(content,'UTF8')),'hex'),',' ORDER BY id)
+     FILTER(WHERE type<>'progress_update'),'UTF8')),'hex')) FROM t;
+ROLLBACK;
+""")
+
+
 def _query(sql):
     raw = subprocess.check_output(["ssh","-oBatchMode=yes","-oStrictHostKeyChecking=yes",
         "-oConnectTimeout=6","tencent","sudo -n docker exec -i multica-postgres-1 "

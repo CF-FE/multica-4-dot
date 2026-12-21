@@ -138,6 +138,24 @@ class ReadinessTests(TestCase):
                 first_guard.recording_inventory(s)
             query.assert_called_once()
 
+    def test_progress_gap_requires_live_matching_visible_records(self):
+        root=ready.role_window.ROOT
+        rows=[dict(id=root,revision=1,parent_id=None,content="schedule")]
+        header=dict(id=root,reply_count=2,content_truncated=True)
+        index=dict(total=3,progress=2,unsafe=0,visible_sha256=digest(
+            (root+"::1:"+digest(b"schedule")).encode()))
+        def read(*args):
+            return [header] if "--roots-only" in args else rows
+        with patch.object(ready,"schedule",return_value=dict(window_verified=False)), \
+                patch.object(first_guard,"schedule_index",return_value=index):
+            observation=ready.checked_schedule({},read)
+            self.assertFalse(observation["window_verified"])
+            for change in (dict(unsafe=1),dict(progress=1),dict(total=4)):
+                with patch.dict(index,change),self.assertRaises(ValueError):
+                    ready.checked_schedule({},read)
+            with patch.dict(rows[0],content="replacement"),self.assertRaises(ValueError):
+                ready.checked_schedule({},read)
+
 
 class NativeChecks(TestCase):
     def setUp(self):

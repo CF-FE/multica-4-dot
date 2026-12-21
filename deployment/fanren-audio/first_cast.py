@@ -88,7 +88,7 @@ def binding(config, slot, retry=0):
                 registration_id=registration_id(issue,ticket["freeze_sha256"],slot,retry))
 
 
-def roster(spec, groups, division):
+def slot_inputs(spec, groups, division):
     """No grant, task or resource assumptions. Preserve the exact per-slot binding used by the worker."""
     profile = dict(groups=groups,segments=division,episode=spec["episode"],directory=spec["directory"],
                    version=spec["version"],source_sha256=spec["tsv"]["sha256"],freeze_sha256=spec["freeze"]["sha256"])
@@ -99,7 +99,11 @@ def roster(spec, groups, division):
     parents = {part["parent"]["id"] for part in parts.values()}
     require(len(parents)==1 and parents.issubset(slots) and len(parts)==2 and not set(parts).intersection(slots),
             "incorrect split scope")
-    return {slot:slot_pin(slot_details(config,slot)) for slot in sorted((set(slots)-parents)|set(parts))}
+    return {slot:slot_details(config,slot) for slot in sorted((set(slots)-parents)|set(parts))}
+
+
+def roster(spec, groups, division):
+    return {slot:slot_pin(view) for slot,view in slot_inputs(spec,groups,division).items()}
 
 
 def slot_pin(ticket):
@@ -164,7 +168,9 @@ def attest(spec, read):
     # The publisher and the native writer independently check the same frozen
     # episode, registry and all referenced contracts, never a loose voice label.
     require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"roles must be distinct")
-    pins = {k:v for k,v in spec.items() if k not in ("evidence","selected","decisions")}
+    import first_handoff
+    if "dispatch_pins" in spec:
+        first_handoff.mandate(spec,read)
     issue = spec["issue_id"]
     if spec.get("base_approvals"):
         require(spec["library_reader"] not in (spec["writer"],spec["reviewer"]),
@@ -173,9 +179,7 @@ def attest(spec, read):
                     first_registry.note(spec), read)
     for role in ("reviewer","lead"):
         note = uuid(spec["evidence"][role])
-        expected = "/note\n\nFIRST-INPUTS/1 "+digest(canonical(pins))
-        if role == "reviewer" and spec.get("base_approvals") and spec["library_reader"] == spec["lead"]:
-            expected += "\nLIBRARY-SOURCE/1 "+digest(canonical(spec["library_origin"]))
+        expected = first_handoff.note(spec,role)
         row = native_note(issue,note,spec[role],expected,read)
         if role=="reviewer" and spec.get("base_approvals") and "voice_register" in spec:
             first_registry.verify_review(spec,read,row)
@@ -651,9 +655,8 @@ if __name__=="__main__":
                 "not assigned")
         attest(spec,read)
         coords=dispatch_fields(spec,slot,int(attempt),task,*windows)
-        if windows:
-            shared_window(read,coords)
-        print(canonical(dict(coordinates=coords,execution_permitted=False)).decode())
+        observation=role_window.probe(read,coords,writer_runtime=spec["writer_runtime"])
+        print(canonical(dict(coordinates=coords,window=observation,execution_permitted=False)).decode())
     elif mode=="pilot-plan":
         print(canonical(pilot_plan(issue,slot,*rest)).decode())
     elif mode=="pending":
@@ -669,7 +672,11 @@ if __name__=="__main__":
         else:
             print(json.dumps(obj.plan() if mode=="plan" else obj.observed()))
     else:
-        require(mode in ("record","preflight"),"invalid mode")
+        require(mode in ("record","preflight","pair"),"invalid mode")
         attempt,run,window,dispatch=rest
         obj=EpisodeCast(issue,slot,int(attempt),dict(run_id=run,window_id=window,dispatch_id=dispatch))
-        print(json.dumps(obj.preflight() if mode=="preflight" else obj.submit(),ensure_ascii=True))
+        if mode=="pair":
+            import first_pair, guard_writer
+            print(canonical(first_pair.inspect(obj,guard_writer)).decode())
+        else:
+            print(json.dumps(obj.preflight() if mode=="preflight" else obj.submit(),ensure_ascii=True))

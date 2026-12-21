@@ -18,34 +18,10 @@ import role_window
 import voice_inputs
 import voice_sources
 from first_episode import asset, canonical, compile_turns, digest, load, require, uuid
+from first_handoff import DECISIONS, decision
 
 SUMMARY = "110e6189f783e8fc0e3ea2f20aae5d5fce92f1325c4735f8eb83c40b171604e6"
 HOLD = "7984f72c25ef3b23546d100e604203d29edfce98276310595f1004062b172794"
-# These pins identify original decisions only. They do not confer any native authority.
-DECISIONS = {
-    "C": ("01a29188-15fe-724a-8d8d-b6b92e07476f","025c6907232cfaf9447a3d760db214b3bcdeb7ace867af34f09d6cd8ec9dcf2d",
-          "01a2918a-9da3-7108-a738-62455f384c02","3b0cf6c772f30f8530397a0da4685505921765fada30bb47a9ee422478affc0a"),
-    "C1": ("01a2919a-f7ad-702e-a641-fbd95ba5ee61","8402a1de527ce5ee4f6898600ee9b1047ef25f3bee0edbd832ac0e9b0ea0452a",
-           "01a291d7-3539-7b63-8cb3-e99bdc52a08a","6d904ece227b1b96f3403813781b9eab99f19c3e52cf0dc981af396703662d19"),
-    "C2": ("01a2922d-a81e-7b80-b15f-bef6fd1db40d","9368b0a33e04bee55034376a0016ac17c360ef94b11b8e43b810ecf65c8a2bd4",
-           "01a2923a-01b1-7c33-9c20-7a56ec7bd792","9888c7a85a78b9927dd8945d226f45bc8c7e86341a5546937df639c80649186e"),
-}
-
-
-def decision(spec, read, refs):
-    issue = spec["freeze_issue"]
-    question, qsha, answer, asha = refs
-    rows = read("issue","comment","list",issue,"--full")
-    roots = read("issue","comment","list",issue,"--roots-only","--summary")
-    voice_sources.check_stops(issue, rows, roots, {question,answer}, preview=False)
-    for key, sha, kind, author in ((question,qsha,"agent",spec["lead"]),
-                                   (answer,asha,"member",spec["catalog_writer"])):
-        row, = [r for r in rows if r["id"] == key]
-        voice_sources.available(row)
-        require(row["revision"] == 1 and row["author_type"] == kind and row["author_id"] == author
-                and digest(row["content"].encode()) == sha, "decision changed")
-    require(row["parent_id"] == question,"wrong decision thread")
-    return "original_matched"
 
 
 def coverage(spec, report, speakers, records):
@@ -149,6 +125,22 @@ def schedule(spec,read):
     return dict(unreturned=total, target_unreturned=ours, window_verified=False)
 
 
+def checked_schedule(spec,read):
+    """Corroborate the operator's view only. A workstation cannot inherit this observation."""
+    result=schedule(spec,read)
+    rows=read("issue","comment","list",role_window.SCHEDULE,"--thread",role_window.ROOT,"--full")
+    roots=read("issue","comment","list",role_window.SCHEDULE,"--roots-only","--summary")
+    header,=[r for r in roots if r["id"]==role_window.ROOT]
+    voice_sources.available({k:v for k,v in header.items() if k!="content_truncated"})
+    index=first_guard.schedule_index(spec)
+    visible=sorted(f'{uuid(c["id"])}:{c["parent_id"] or ""}:{c["revision"]}:{digest(c["content"].encode())}'
+                   for c in rows)
+    require(index and not index["unsafe"] and index["total"]==header["reply_count"]+1
+            and index["progress"]+len(rows)==index["total"]
+            and digest(",".join(visible).encode())==index["visible_sha256"],"unconfirmed scheduler coverage")
+    return dict(result,visible=len(rows),progress=index["progress"],coverage="operator_readback")
+
+
 def projection(spec,root,read):
     """Mac maintenance copy only. No old contracts, prompts, media, or grant acquisition."""
     import first_direction
@@ -214,11 +206,13 @@ def inspect(spec, root, reader):
                   execution_permitted=False, live_balance="unknown", routes="requires_assigned_run",
                   formal_inputs="not_verified", writer_access="not_verified", release="disabled")
     checks = {name:(lambda ref=ref:decision(spec,read,ref)) for name,ref in DECISIONS.items()}
+    import first_handoff
     checks.update(candidate=lambda:material(spec,root), projection=lambda:projection(spec,root,read),
+                  formal_inputs=lambda:first_handoff.readback(first_handoff.prepare(root,read),read),
                   freeze=lambda:freeze(spec,read),
                   events=lambda:first_guard.freeze_events(spec), library=lambda:first_registry.status(spec,read),
                   registration=lambda:source_index(spec,read), writer=lambda:writer(spec,read),
-                  assignment=lambda:assignment(spec,read), schedule=lambda:schedule(spec,read),
+                  assignment=lambda:assignment(spec,read), schedule=lambda:checked_schedule(spec,read),
                   guard=lambda:first_guard.recording_inventory(spec))
     for name, fn in checks.items():
         try:
