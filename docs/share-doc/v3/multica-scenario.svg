@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
+<title id="title">Multica v3 · 场景视图 · 音轨换版，为什么字幕不能直接沿用？</title>
+<desc id="desc">单集的装配依赖音轨、字幕和封面。音轨变化后，先撤下装配候选，再核收新音轨，复核字幕同步，最后重新集成。独立封面保持不变。</desc>
+<defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
+<marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#2356B4" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#A34A18" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#6242AA" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a5" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#122D40" d="M1,1 L13,7 L1,13 Z"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1000" rx="0" fill="#F7F9F9"/>
+<rect x="0" y="0" width="1600" height="8" rx="0" fill="#122D40"/>
+<rect x="0" y="0" width="340" height="8" rx="0" fill="#007565"/>
+<path d="M70 49 L83 49 L97 35" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M83 49 L97 63" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70" cy="49" r="6" fill="#007565"/>
+<circle cx="97" cy="35" r="6" fill="#007565"/>
+<circle cx="97" cy="63" r="6" fill="#007565"/>
+<text x="122" y="58" text-anchor="start" fill="#122D40" font-size="25" font-weight="750">MULTICA</text>
+<text x="267" y="58" text-anchor="start" fill="#007565" font-size="24" font-weight="700">v3</text>
+<path d="M323 35 L323 63" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="348" y="58" text-anchor="start" fill="#405B6B" font-size="22" font-weight="550">项目协作架构   /   4+1</text>
+<text x="1536" y="59" text-anchor="end" fill="#007565" font-size="26" font-weight="700">+1    场景视图</text>
+<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">音轨换版，为什么字幕不能直接沿用？</text>
+<path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="64" y="196" width="152" height="36" rx="9" fill="#FFF0DE"/>
+<text x="140.0" y="221" text-anchor="middle" fill="#A34A18" font-size="20" font-weight="650">流程示例</text>
+<text x="238" y="222" text-anchor="start" fill="#122D40" font-size="24" font-weight="620">篇章 → 单集 → 叶子任务</text>
+<text x="1535" y="222" text-anchor="end" fill="#405B6B" font-size="22" font-weight="500">触发条件    字幕按音轨 v1 制作，装配改用 v2</text>
+<rect x="226" y="255" width="266" height="86" rx="12" fill="#E1F4EE"/>
+<text x="359" y="293" text-anchor="middle" fill="#007565" font-size="26" font-weight="680">单集负责人</text>
+<text x="359" y="324" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="550">核收与接回</text>
+<path d="M359 342 L359 810" stroke="#94ABB7" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
+<rect x="546" y="255" width="266" height="86" rx="12" fill="#E6EFFE"/>
+<text x="679" y="293" text-anchor="middle" fill="#2356B4" font-size="26" font-weight="680">音频承办人</text>
+<text x="679" y="324" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="550">交付新音轨</text>
+<path d="M679 342 L679 810" stroke="#94ABB7" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
+<rect x="866" y="255" width="266" height="86" rx="12" fill="#F0EAFD"/>
+<text x="999" y="293" text-anchor="middle" fill="#6242AA" font-size="26" font-weight="680">字幕承办人</text>
+<text x="999" y="324" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="550">按新音轨校时</text>
+<path d="M999 342 L999 810" stroke="#94ABB7" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
+<rect x="1186" y="255" width="266" height="86" rx="12" fill="#E1F4EE"/>
+<text x="1319" y="293" text-anchor="middle" fill="#007565" font-size="26" font-weight="680">装配承办人</text>
+<text x="1319" y="324" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="550">齐套后集成</text>
+<path d="M1319 342 L1319 810" stroke="#94ABB7" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
+<circle cx="84" cy="400" r="19" fill="#122D40"/>
+<text x="84" y="407" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">1</text>
+<text x="119" y="409" text-anchor="start" fill="#122D40" font-size="23" font-weight="650">停旧件</text>
+<circle cx="84" cy="511" r="19" fill="#122D40"/>
+<text x="84" y="518" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">2</text>
+<text x="119" y="520" text-anchor="start" fill="#122D40" font-size="23" font-weight="650">核新版</text>
+<circle cx="84" cy="634" r="19" fill="#122D40"/>
+<text x="84" y="641" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">3</text>
+<text x="119" y="643" text-anchor="start" fill="#122D40" font-size="23" font-weight="650">验字幕</text>
+<circle cx="84" cy="758" r="19" fill="#122D40"/>
+<text x="84" y="765" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">4</text>
+<text x="119" y="767" text-anchor="start" fill="#122D40" font-size="23" font-weight="650">再装配</text>
+<path d="M359 394 L1312 394" stroke="#A34A18" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a3)"/>
+<circle cx="359" cy="394" r="5" fill="#A34A18"/>
+<rect x="659.5" y="359" width="359" height="30" rx="4" fill="#F7F9F9"/>
+<text x="839.0" y="382" text-anchor="middle" fill="#A34A18" font-size="21" font-weight="620">先撤下旧装配候选，保留旧件供对账</text>
+<path d="M359 448 L992 448" stroke="#A34A18" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a3)"/>
+<circle cx="359" cy="448" r="5" fill="#A34A18"/>
+<rect x="478.5" y="413" width="401" height="30" rx="4" fill="#F7F9F9"/>
+<text x="679.0" y="436" text-anchor="middle" fill="#A34A18" font-size="21" font-weight="620">暂停旧字幕送审，受影响清单行转为等待</text>
+<path d="M679 524 L366 524" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a2)"/>
+<circle cx="679" cy="524" r="5" fill="#2356B4"/>
+<rect x="410.06" y="489" width="217.88" height="30" rx="4" fill="#F7F9F9"/>
+<text x="519.0" y="512" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="620">交回 v2 音轨和摘要</text>
+<rect x="784" y="479" width="678" height="66" rx="10" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<text x="805" y="520" text-anchor="start" fill="#007565" font-size="21" font-weight="620">核收 v2 后再核字幕。封面未受影响，沿用原验收结论。</text>
+<path d="M359 600 L992 600" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a4)"/>
+<circle cx="359" cy="600" r="5" fill="#6242AA"/>
+<rect x="492.04499999999996" y="565" width="373.9100000000001" height="30" rx="4" fill="#F7F9F9"/>
+<text x="679.0" y="588" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">按原卡契约提供定版口播稿和音轨 v2</text>
+<path d="M999 663 L366 663" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
+<circle cx="999" cy="663" r="5" fill="#6242AA"/>
+<rect x="486.06" y="628" width="385.88" height="30" rx="4" fill="#F7F9F9"/>
+<text x="679.0" y="651" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">交 SRT、实际音轨摘要和同版独审证据</text>
+<path d="M359 735 L1312 735" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<circle cx="359" cy="735" r="5" fill="#007565"/>
+<rect x="617.5" y="700" width="443" height="30" rx="4" fill="#F7F9F9"/>
+<text x="839.0" y="723" text-anchor="middle" fill="#007565" font-size="21" font-weight="620">音轨、字幕、封面齐备且获准后，交给装配岗</text>
+<path d="M1319 798 L366 798" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a1)"/>
+<circle cx="1319" cy="798" r="5" fill="#007565"/>
+<rect x="617.5" y="763" width="443" height="30" rx="4" fill="#F7F9F9"/>
+<text x="839.0" y="786" text-anchor="middle" fill="#007565" font-size="21" font-weight="620">回成品与版本清单，单集主责复验接缝和同步</text>
+<rect x="64" y="829" width="1472" height="50" rx="10" fill="#E1F4EE"/>
+<text x="800" y="862" text-anchor="middle" fill="#007565" font-size="24" font-weight="650">单集整卡送审     →     按项目约定签认与核收     →     篇章主责接回</text>
+<rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
+<rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">旧清单仍可能显示就绪。核对字幕实际使用的音轨摘要，才能判断是否适配新版。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">实线为委派或变更   ·   虚线为回件</text>
+</svg>

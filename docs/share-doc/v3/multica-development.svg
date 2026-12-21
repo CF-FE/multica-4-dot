@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
+<title id="title">Multica v3 · 开发视图 · 改一条规则，应该改在哪里？</title>
+<desc id="desc">协作仓库维护通用契约和集成，项目仓库定义专业标准。原卡引用一个定版，下层模块复用 Multica 原生功能，受管动作接既有授权和回程。</desc>
+<defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
+<marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#2356B4" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#A34A18" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#6242AA" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a5" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#122D40" d="M1,1 L13,7 L1,13 Z"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1000" rx="0" fill="#F7F9F9"/>
+<rect x="0" y="0" width="1600" height="8" rx="0" fill="#122D40"/>
+<rect x="0" y="0" width="340" height="8" rx="0" fill="#007565"/>
+<path d="M70 49 L83 49 L97 35" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M83 49 L97 63" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70" cy="49" r="6" fill="#007565"/>
+<circle cx="97" cy="35" r="6" fill="#007565"/>
+<circle cx="97" cy="63" r="6" fill="#007565"/>
+<text x="122" y="58" text-anchor="start" fill="#122D40" font-size="25" font-weight="750">MULTICA</text>
+<text x="267" y="58" text-anchor="start" fill="#007565" font-size="24" font-weight="700">v3</text>
+<path d="M323 35 L323 63" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="348" y="58" text-anchor="start" fill="#405B6B" font-size="22" font-weight="550">项目协作架构   /   4+1</text>
+<text x="1536" y="59" text-anchor="end" fill="#007565" font-size="26" font-weight="700">02    开发视图</text>
+<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">改一条规则，应该改在哪里？</text>
+<path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="64" y="205" width="410" height="180" rx="16" fill="#E1F4EE"/>
+<text x="88" y="243" text-anchor="start" fill="#007565" font-size="21" font-weight="620">协作仓库   /   multica-4-dot</text>
+<text x="88" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">通用交付契约</text>
+<text x="88" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">统一委派、回件和变更规则</text>
+<text x="88" y="365" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">docs/v3/contracts/delivery.md</text>
+<rect x="584" y="205" width="432" height="180" rx="16" fill="#E6EFFE"/>
+<text x="608" y="243" text-anchor="start" fill="#2356B4" font-size="21" font-weight="620">各项目仓库</text>
+<text x="608" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">项目契约与专业规范</text>
+<text x="608" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">固定通用版本，补专业验收标准</text>
+<text x="608" y="365" text-anchor="start" fill="#2356B4" font-size="19" font-weight="600" class="mono">docs/contracts/</text>
+<rect x="1126" y="205" width="410" height="180" rx="16" fill="#F0EAFD"/>
+<text x="1150" y="243" text-anchor="start" fill="#6242AA" font-size="21" font-weight="620">Multica   /   原生对象</text>
+<text x="1150" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">承接交付的原卡</text>
+<text x="1150" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">引用定版，补本次差异</text>
+<text x="1150" y="365" text-anchor="start" fill="#6242AA" font-size="19" font-weight="600" class="mono">Issue · Workflow · Run</text>
+<path d="M474 304 L581 304" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<text x="527.5" y="290" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">按需扩展</text>
+<path d="M1016 304 L1123 304" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="1069.5" y="290" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">逐件选用</text>
+<rect x="64" y="411" width="1472" height="65" rx="11" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<text x="88" y="452" text-anchor="start" fill="#2356B4" font-size="23" font-weight="680">共享查阅</text>
+<path d="M214 428 L214 460" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="243" y="451" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">本仓库的本地推送钩子只提醒。维护者获准后手动发布到 Multica Docs，在途任务沿用原卡定版。</text>
+<rect x="64" y="508" width="932" height="360" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<text x="90" y="553" text-anchor="start" fill="#122D40" font-size="27" font-weight="700" class="mono">multica-4-dot</text>
+<text x="965" y="551" text-anchor="end" fill="#405B6B" font-size="22" font-weight="500">工作区共用模块</text>
+<path d="M90 576 L964 576" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="621" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">协作规范与清单</text>
+<text x="312" y="621" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">skills/workspace-coordination/</text>
+<text x="964" y="621" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">拆分、交接与就绪检查</text>
+<text x="92" y="688" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">原生接入</text>
+<text x="312" y="688" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">mcp/multica_backend/</text>
+<text x="964" y="688" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">按身份读写原卡</text>
+<text x="92" y="755" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">缺口巡查</text>
+<text x="312" y="755" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">unblock/</text>
+<text x="964" y="755" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">查在途、去重与唤醒</text>
+<text x="92" y="822" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">受管核验</text>
+<text x="312" y="822" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">deployment/workspace-safety/</text>
+<text x="964" y="822" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">隔离取件与规则全检</text>
+<path d="M90 646 L964 646" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M90 713 L964 713" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M90 780 L964 780" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1106" y="508" width="430" height="360" rx="16" fill="#122D40"/>
+<text x="1132" y="554" text-anchor="start" fill="#FFFFFF" font-size="27" font-weight="680">既有接口</text>
+<text x="1132" y="613" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Multica API / CLI</text>
+<text x="1132" y="647" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">派发、回件、审核与唤醒</text>
+<text x="1132" y="704" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Decision Service / Guard</text>
+<text x="1132" y="738" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">核决定及实际执行资格</text>
+<text x="1132" y="795" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Task Mailbox / T5 Worker</text>
+<text x="1132" y="829" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">受管标准件的转达与回报</text>
+<path d="M996 616 L1103 616" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<text x="1049.5" y="602" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">复用</text>
+<path d="M996 774 L1103 774" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
+<text x="1049.5" y="760" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">按需</text>
+<rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
+<rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">共享规则改在协作仓库，专业差异改在项目仓库，单次例外留在原卡。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">ADR-011   /   交付契约</text>
+</svg>

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
+<title id="title">Multica v3 · 逻辑视图 · 一件交付，谁负责到底？</title>
+<desc id="desc">项目负责人统筹结果。每张原卡有一名交付主责。父卡按契约委派，叶子承办人交件，质量岗独审，父级逐层核收。</desc>
+<defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
+<marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#2356B4" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#A34A18" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#6242AA" d="M1,1 L13,7 L1,13 Z"/></marker>
+<marker id="a5" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#122D40" d="M1,1 L13,7 L1,13 Z"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1000" rx="0" fill="#F7F9F9"/>
+<rect x="0" y="0" width="1600" height="8" rx="0" fill="#122D40"/>
+<rect x="0" y="0" width="340" height="8" rx="0" fill="#007565"/>
+<path d="M70 49 L83 49 L97 35" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M83 49 L97 63" stroke="#007565" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70" cy="49" r="6" fill="#007565"/>
+<circle cx="97" cy="35" r="6" fill="#007565"/>
+<circle cx="97" cy="63" r="6" fill="#007565"/>
+<text x="122" y="58" text-anchor="start" fill="#122D40" font-size="25" font-weight="750">MULTICA</text>
+<text x="267" y="58" text-anchor="start" fill="#007565" font-size="24" font-weight="700">v3</text>
+<path d="M323 35 L323 63" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="348" y="58" text-anchor="start" fill="#405B6B" font-size="22" font-weight="550">项目协作架构   /   4+1</text>
+<text x="1536" y="59" text-anchor="end" fill="#007565" font-size="26" font-weight="700">01    逻辑视图</text>
+<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">一件交付，谁负责到底？</text>
+<path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="64" y="215" width="385" height="152" rx="16" fill="#FFF0DE"/>
+<rect x="88" y="239" width="6" height="28" rx="3" fill="#A34A18"/>
+<text x="109" y="263" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">工作区协调员</text>
+<text x="89" y="306" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">无人接手或跨项目冲突时</text>
+<text x="89" y="341" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">协调人选，跟到实际承接</text>
+<rect x="1151" y="215" width="385" height="152" rx="16" fill="#F0EAFD"/>
+<rect x="1175" y="239" width="6" height="28" rx="3" fill="#6242AA"/>
+<text x="1196" y="263" text-anchor="start" fill="#6242AA" font-size="28" font-weight="680">指定验收人</text>
+<text x="1176" y="306" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">在委托范围内验收或签认</text>
+<text x="1176" y="341" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">G8 按有效专项委托办理</text>
+<rect x="553" y="207" width="494" height="168" rx="16" fill="#E1F4EE"/>
+<rect x="577" y="231" width="6" height="28" rx="3" fill="#007565"/>
+<text x="598" y="255" text-anchor="start" fill="#007565" font-size="28" font-weight="680">项目负责人</text>
+<text x="578" y="298" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">统筹业务、项目资源和最终交付</text>
+<text x="578" y="333" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">开工前查漏，遇阻时主动协调</text>
+<path d="M449 298 L550 298" stroke="#A34A18" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a3)"/>
+<text x="499.5" y="284" text-anchor="middle" fill="#A34A18" font-size="21" font-weight="650">补位</text>
+<path d="M1047 298 L1148 298" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
+<text x="1097.5" y="284" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">按需</text>
+<path d="M715 377 L715 464" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<path d="M881 464 L881 377" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="699" y="428.5" text-anchor="end" fill="#007565" font-size="21" font-weight="650">拆分</text>
+<text x="898" y="428.5" text-anchor="start" fill="#2356B4" font-size="21" font-weight="650">集成</text>
+<rect x="553" y="466" width="494" height="164" rx="16" fill="#122D40"/>
+<text x="581" y="511" text-anchor="start" fill="#FFFFFF" font-size="29" font-weight="700">父卡主责</text>
+<text x="1018" y="508" text-anchor="end" fill="#9EDDD3" font-size="21" font-weight="600">原 Issue</text>
+<text x="581" y="559" text-anchor="start" fill="#FFFFFF" font-size="24" font-weight="550">协调直接子任务，核收并集成</text>
+<text x="581" y="599" text-anchor="start" fill="#C5DFE6" font-size="22" font-weight="500">清单指向实物、证据和下一步</text>
+<rect x="64" y="473" width="385" height="152" rx="16" fill="#E6EFFE"/>
+<rect x="88" y="497" width="6" height="28" rx="3" fill="#2356B4"/>
+<text x="109" y="521" text-anchor="start" fill="#2356B4" font-size="28" font-weight="680">交付契约</text>
+<text x="89" y="564" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">固定版本、用途与输入</text>
+<text x="89" y="599" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">明确权限边界、标准和接收人</text>
+<path d="M449 554 L550 554" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="499.5" y="540" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">约定</text>
+<rect x="1151" y="473" width="385" height="152" rx="16" fill="#F0EAFD"/>
+<rect x="1175" y="497" width="6" height="28" rx="3" fill="#6242AA"/>
+<text x="1196" y="521" text-anchor="start" fill="#6242AA" font-size="28" font-weight="680">质量团队</text>
+<text x="1176" y="564" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">由未参与该版制作的人独审</text>
+<text x="1176" y="599" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">核对同版实物，明确返工去向</text>
+<path d="M1151 554 L1050 554" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a4)"/>
+<text x="1100.5" y="540" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">结论</text>
+<path d="M715 632 L715 715" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<path d="M881 715 L881 632" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="699" y="681.5" text-anchor="end" fill="#007565" font-size="21" font-weight="650">委派</text>
+<text x="898" y="681.5" text-anchor="start" fill="#2356B4" font-size="21" font-weight="650">交回</text>
+<rect x="553" y="717" width="494" height="151" rx="16" fill="#E1F4EE"/>
+<rect x="577" y="741" width="6" height="28" rx="3" fill="#007565"/>
+<text x="598" y="765" text-anchor="start" fill="#007565" font-size="28" font-weight="680">叶子任务承办人</text>
+<text x="578" y="808" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">一个岗位能独立交付并自检</text>
+<text x="578" y="843" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">负责人可亲办，独审须另找合格人选</text>
+<rect x="64" y="717" width="385" height="151" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<rect x="88" y="741" width="6" height="28" rx="3" fill="#007565"/>
+<text x="109" y="765" text-anchor="start" fill="#007565" font-size="28" font-weight="680">横向专业岗</text>
+<text x="89" y="808" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">按需承办或提供专业支持</text>
+<text x="89" y="843" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">小队接单由队长落实到人</text>
+<path d="M449 799 L550 799" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
+<text x="499.5" y="785" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">承办</text>
+<rect x="1151" y="717" width="385" height="151" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<rect x="1175" y="741" width="6" height="28" rx="3" fill="#2356B4"/>
+<text x="1196" y="765" text-anchor="start" fill="#2356B4" font-size="28" font-weight="680">同级任务</text>
+<text x="1176" y="808" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">按依赖共享已核收的成果</text>
+<text x="1176" y="843" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">只传本步需要的版本与差异</text>
+<path d="M1151 799 L1050 799" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="1100.5" y="785" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">供件</text>
+<rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
+<rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">一张卡保留一名交付主责。送审可更换当前办理人，换主责须确认新主责已接手。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">实线为常规协作   ·   虚线为按需介入</text>
+</svg>
