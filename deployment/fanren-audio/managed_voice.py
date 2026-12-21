@@ -18,6 +18,8 @@ RUNTIME = PREP / "qwen3-tts-rebuild-20261123"
 ENTRY = RUNTIME / "qwen_int4_accept.py"
 ENTRY_SHA = "c2b10d6a3b148ed153c8663192ab85d24e7cc89d837baccf1f3ecef4024adf4f"
 SPEC_SHA = "fdd880d43e52a99d7cacbf85fa8d48146fa57f0c28c626869b1fcbb026a65999"
+BASE_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+BASE_REVISION = "fd4b254389122332181a7c3db7f27e918eec64e3"
 MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 MODEL_REVISION = "0c0e3051f131929182e2c023b9537f8b1c68adfe"
 MANIFEST_SHA = "cb8764bcf3f25b12aa544f2803778dddeb3e92424405c4d745f77956dbd6c9f2"
@@ -63,7 +65,34 @@ def resources(controls, nvml):
     return dict(gpu=gpu, budget_bytes=budget, ram_free_bytes=ram, disk_free_bytes=disk)
 
 
-def load_context(rows, adapter_sha256, held=None):
+def base_binding(base, unit):
+    # Never serialize reference PCM or its transcript in requests or Guard subjects.
+    require((base["model"], base["model_revision"], base["model_manifest_sha256"]) ==
+            (BASE_ID, BASE_REVISION, MANIFEST_SHA), "unknown Base model")
+    require(base["approved"] is True and base["purpose"] == "internal_episode"
+            and "P"+unit["source_slot"]["turn"] in base["turns"]
+            and base["speaker"] == unit["source_slot"]["speaker"]
+            and unit["identity_note"] == base["role"] == base["character_id"] and unit["preset"] == "base_fixed_reference"
+            and unit["language"] == "Chinese" and unit["instruct"] == ""
+            and type(unit["seed"]) is int and unit["seed"] == base["seed"]
+            and str(UUID(base["approval_id"])) == base["approval_id"] and UUID(base["approval_id"]).int,
+            "Base role or seed changed")
+    wav, text = base["reference_bytes"], base["reference_text"]
+    require(type(wav) is bytes and sha256(wav).hexdigest() == base["reference"]["sha256"] == base["wav_sha"]
+            and len(wav) == 44 + 2 * base["frames"] and text.strip()
+            and sha256(text.encode()).hexdigest() == base["text_sha256"] == base["text_sha"], "Base reference changed")
+    settings = unit["generation"]
+    keys = {"temperature", "top_p", "top_k", "subtalker_temperature", "subtalker_top_p", "subtalker_top_k"}
+    require(set(base["sampling"]) == keys and set(settings) == keys | {"max_new_tokens","do_sample","subtalker_dosample"}
+            and settings["do_sample"] is settings["subtalker_dosample"] is True
+            and type(settings["max_new_tokens"]) is int and 0 < settings["max_new_tokens"] <= base["generation"]["max_new_tokens"] <= 2048
+            and all(type(settings[k]) is type(base["sampling"][k]) and settings[k] == base["sampling"][k]
+                    for k in keys), "Base sampling changed")
+    return dict(reference_sha256=base["reference"]["sha256"], reference_text_sha256=base["text_sha256"],
+                original_sha256=base["original"]["sha256"], approval_id=base["approval_id"])
+
+
+def load_context(rows, adapter_sha256, held=None, *, base=None):
     require(sys.flags.isolated and sys.dont_write_bytecode, "isolated interpreter required")
     raw = ENTRY.read_bytes()
     require(ENTRY.resolve() == ENTRY and sha256(raw).hexdigest() == ENTRY_SHA, "runtime changed")
@@ -75,12 +104,21 @@ def load_context(rows, adapter_sha256, held=None):
     controls, _, versions = runtime.check_environment(full=False)
     for path in (ENTRY, spec, RUNTIME / "python-cache"):
         controls.plain(path)
-    model_path = runtime.MODEL_ROOT / "custom_voice"
+    kind, model_id, revision = ("custom_voice", MODEL_ID, MODEL_REVISION) if base is None else (
+        "base", BASE_ID, BASE_REVISION)
+    model_path = runtime.MODEL_ROOT / kind
     manifest = runtime.MODEL_ROOT.parent / "source-plan/model-preparation-source-manifest.json"
-    model, = [x for x in json.loads(pin(controls, manifest, MANIFEST_SHA))["models"] if x["id"] == "custom_voice"]
+    model, = [x for x in json.loads(pin(controls, manifest, MANIFEST_SHA))["models"] if x["id"] == kind]
     files = {x["path"]: x for x in model["files"]}
-    require((model["repo"], model["project_huggingface_revision"], len(files)) ==
-            (MODEL_ID, MODEL_REVISION, 13), "unexpected model")
+    require((model["repo"], model["project_huggingface_revision"]) == (model_id, revision)
+            and len(files) == len(model["files"]) and (base is not None or len(files) == 13),
+            "unexpected model")
+    if base is not None:
+        # The pinned manifest defines the exact Base inventory. Reject unpinned
+        # sidecars or alternate weights before loading through Transformers.
+        require(any(k.endswith(".safetensors") for k in files)
+                and set(files) == {p.relative_to(model_path).as_posix() for p in model_path.rglob("*") if p.is_file()},
+                "unexpected Base inventory")
     for name, item in files.items():
         path = model_path / name
         controls.plain(path)
@@ -93,11 +131,13 @@ def load_context(rows, adapter_sha256, held=None):
     config = json.loads(pin(controls, model_path / "config.json", files["config.json"]["sha256"]))
     pin(controls, model_path / "README.md", files["README.md"]["sha256"])
     require((config["tts_model_type"], config["tts_model_size"], config["tokenizer_type"]) ==
-            ("custom_voice", "1b7", "qwen3_tts_tokenizer_12hz")
+            (kind, "1b7", "qwen3_tts_tokenizer_12hz")
             and "chinese" in config["talker_config"]["codec_language_id"], "unsupported speech model")
     return SimpleNamespace(core=sys.modules[__name__], controls=controls, versions=versions,
                            runtime=runtime, rows=rows, adapter_sha256=adapter_sha256,
-                           model_path=model_path, customvoice_files_verified=len(files) if held is not None else 0)
+                           model_path=model_path, model_id=model_id, model_revision=revision, base=base,
+                           base_files_verified=base is not None and held is not None,
+                           customvoice_files_verified=len(files) if held is not None and base is None else 0)
 
 
 def wave_info(controls, path, expected=None):
@@ -138,19 +178,33 @@ class Job:
         unit = ctx.units[slot]
         require(unit["source_slot"]["id"] == slot and unit["phrases"] ==
                 [dict(source_slot=unit["source_slot"], spoken_text=unit["spoken_text"])], "single slot required")
-        return {**unit, **self.extra, **{k:self.scope[k] for k in
+        base = getattr(ctx, "base", None)
+        extra = {}
+        if base is not None:
+            scope = base["episode_scope"]
+            require(scope["issue_id"] == self.scope["issue_id"] and scope["episode"] == self.scope["episode"]
+                    and scope["version"] == self.scope["text_version"]
+                    and all(scope[k] == self.ticket[k] for k in ("workspace_id", "project_id", "issue_id")),
+                    "Base scope changed")
+            extra["base_binding"] = base_binding(base, unit)
+        else:
+            require(unit.get("preset") != "base_fixed_reference", "missing Base inputs")
+        return {**unit, **self.extra, **extra, **{k:self.scope[k] for k in
                 ("issue_id", "episode", "text_version", "source_sha256", "freeze_sha256")},
                 "trigger_comment_id":self.trigger, "first_pieces_sha256":self.first_sha,
-                "model":MODEL_ID, "model_revision":MODEL_REVISION, "model_manifest_sha256":MANIFEST_SHA,
+                "model":BASE_ID if base is not None else MODEL_ID,
+                "model_revision":BASE_REVISION if base is not None else MODEL_REVISION, "model_manifest_sha256":MANIFEST_SHA,
                 "model_path":str(ctx.model_path), "adapter_sha256":ctx.adapter_sha256,
                 "runtime_entry_sha256":ENTRY_SHA, "runtime_spec_sha256":SPEC_SHA,
                 "gpu_controls_sha256":ctx.runtime.CURRENT_CONTROLS_SHA, "nvml_sha256":NVML["sha256"],
-                "versions":ctx.versions, "method":"generate_custom_voice", "max_generation_calls":1,
+                "versions":ctx.versions, "method":"generate_voice_clone" if base is not None else "generate_custom_voice", "max_generation_calls":1,
                 "output":str(directory / (slot + ".wav"))}
 
     def read_request(self, ctx, slot, directory):
         expected = self.request_binding(ctx, slot, directory)
         request, digest = read_object(ctx.controls, directory / "request.json")
+        if getattr(ctx, "base", None) is not None:
+            require(base_binding(ctx.base, request) == expected["base_binding"], "Base request drift")
         require(all(request[k] == v for k,v in expected.items()) and request["api_action"] == self.action
                 and str(UUID(request["run_id"])) == request["run_id"], "request scope drift")
         return request, digest
@@ -187,6 +241,8 @@ class Job:
         unit = self.ctx.units[slot]
         fixed = dict(voice=unit, model=MODEL_REVISION, source=self.scope["source_sha256"],
                      freeze=self.scope["freeze_sha256"], authority=self.claim_subject["version"])
+        if getattr(self.ctx, "base", None) is not None:
+            fixed.update(model=BASE_REVISION, base_binding=base_binding(self.ctx.base, unit))
         version = sha256(json.dumps(fixed, sort_keys=True, separators=(",",":"),
                                     ensure_ascii=False, allow_nan=False).encode()).hexdigest()
         return dict(operation_id=self.action, resource=slot, version=version,
@@ -246,7 +302,7 @@ class Job:
         return dict(version=reply["version"], ticket=reply["ticket"])
 
     def launch(self, ctx, slot, run, session, nvml, resources):
-        require(ctx.customvoice_files_verified == 13, "model handles required")
+        require(ctx.base_files_verified if getattr(ctx,"base",None) is not None else ctx.customvoice_files_verified == 13, "model handles required")
         _, actor, *_ = self.preflight(slot)
         request = self.request_binding(ctx, slot, self.output)
         ctx.controls.plain(self.output.parent)
@@ -315,8 +371,14 @@ class Job:
             wrapper = factory(path, quantization_config=quant_factory.make_config(BitsAndBytesConfig,torch,"int4"),
                               device_map={"":0}, dtype=torch.bfloat16, attn_implementation="sdpa", local_files_only=True,
                               trust_remote_code=False, use_safetensors=True, weights_only=True, offload_state_dict=False)
-            require(request["preset"].lower() in wrapper.get_supported_speakers()
-                    and request["language"].lower() in wrapper.get_supported_languages(), "unsupported preset")
+            base = getattr(ctx, "base", None)
+            require(request["language"].lower() in wrapper.get_supported_languages(), "unsupported language")
+            if base is None:
+                require(request["preset"].lower() in wrapper.get_supported_speakers(), "unsupported preset")
+            else:
+                require(wrapper.model.config.tts_model_type == "base"
+                        and callable(wrapper.create_voice_clone_prompt) and callable(wrapper.generate_voice_clone),
+                        "unsupported Base runtime")
             settings = request["generation"]
             nested = dict(max_new_tokens=15, do_sample=settings["subtalker_dosample"],
                           output_hidden_states=True, return_dict_in_generate=True,
@@ -337,8 +399,18 @@ class Job:
                 require(not os.path.lexists(self.output/"stop.txt"), "stop after consumption, reconcile")
                 source = request["source_slot"]
                 write_new(self.output/"generate-begin.json",dict(api_action=self.action,count=1,phrase_slots=[source],utc=controls.utc()))
-                waves, rate = wrapper.generate_custom_voice(text=request["spoken_text"], speaker=request["preset"],
-                            language=request["language"], instruct=request["instruct"], **settings)
+                if base is None:
+                    waves, rate = wrapper.generate_custom_voice(text=request["spoken_text"], speaker=request["preset"],
+                                language=request["language"], instruct=request["instruct"], **settings)
+                else:
+                    require(base_binding(base, request) == request["base_binding"], "Base request drift")
+                    pcm = np.frombuffer(base["reference_bytes"], dtype="<i2", offset=44).astype(np.float32) / 32768
+                    prompt = wrapper.create_voice_clone_prompt(ref_audio=(pcm, RATE),
+                        ref_text=base["reference_text"], x_vector_only_mode=False)
+                    require(len(prompt) == 1 and not os.path.lexists(self.output/"stop.txt"), "Base prompt stopped")
+                    check_current()
+                    waves, rate = wrapper.generate_voice_clone(text=request["spoken_text"], language=request["language"],
+                                                              voice_clone_prompt=prompt, **settings)
                 write_new(self.output/"generate-return.json",dict(api_action=self.action,count=1,waveform_count=len(waves),
                                                                  sample_rate=rate,utc=controls.utc()))
             finally:

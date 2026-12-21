@@ -280,11 +280,18 @@ class Cast:
                 and sum("\u4e00" <= c <= "\u9fff" for c in text) == self.binding["units"], "native frozen turn changed")
         candidate, anchor = self.voice_anchor()
         original = json.loads(ctx.core.pin(ctx.controls, local(self.root / candidate, self.root), anchor))
+        fixed = getattr(ctx, "base", None)
+        require((fixed is not None) == ("base" in role), "wrong model route")
+        if fixed is not None:
+            require(all(fixed[k] == v for k, v in role["base"].items())
+                    and fixed["role"] == role["character_id"], "fixed reference drift")
+        model, revision = ((base.MODEL_ID, base.MODEL_REVISION) if fixed is None else
+                           (base.BASE_ID, base.BASE_REVISION))
         require(all(original[field] == self.binding[field] for field in
                     ("issue_id", "episode", "text_version", "source_sha256", "freeze_sha256", "preset", "seed"))
                 and original["identity_note"] == self.binding["character_id"] and original["language"] == "Chinese"
                 and (original["model"], original["model_revision"], original["model_manifest_sha256"], original["model_path"])
-                == (base.MODEL_ID, base.MODEL_REVISION, base.MANIFEST_SHA, str(ctx.model_path)), "native reference voice changed")
+                == (model, revision, base.MANIFEST_SHA, str(ctx.model_path)), "native reference voice changed")
         unit = {**phrase, **{key: original[key] for key in ("preset", "preset_voice_dialect", "language", "identity_note",
                                                            "seed", "generation")}, "phrases": [phrase],
                 "text_utf8_bytes": len(text.encode("utf-8")), "source_evidence": row["evidence"],
@@ -292,7 +299,10 @@ class Cast:
                 "voice_anchor_request_sha256": anchor}
         if plan_new:
             require("generation_plan" not in claim, "original generation plan is already frozen")
-            claim["generation_plan"] = self.plan_generation(original, text, row["performance"])
+            # Use the verified reference string in memory, never a copied draft transcript.
+            target = original if fixed is None else dict(original, spoken_text=fixed["reference_text"])
+            claim["generation_plan"] = self.plan_generation(target, text, row["performance"])
+        require(fixed is None or "generation_plan" in claim, "Base requires a frozen generation plan")
         if "generation_plan" in claim:
             plan = claim["generation_plan"]
             settings, original_settings = plan["generation"], original["generation"]
@@ -309,6 +319,10 @@ class Cast:
                             for key, value in original_settings.items() if key != "max_new_tokens"),
                     "recorded generation plan changes the frozen speech or voice parameters")
             unit.update(generation=settings, instruct=plan["draft_instruction"], generation_plan=plan)
+        if fixed is not None:
+            # Keep direction as review evidence only. Base has no instruct input.
+            unit["instruct"] = ""
+            managed_voice.base_binding(fixed, unit)
         job_ctx = SimpleNamespace(**{**vars(ctx), "units": {self.slot: unit}})
         if plan_only:
             require(plan_new, "plan requires the frozen generation parameters")

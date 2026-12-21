@@ -143,21 +143,32 @@ def compile_profile(spec, folder):
                 and contract["text_version"] == spec["version"]
                 and (contract["issue_id"],contract["episode"]) == (spec["issue_id"],spec["episode"])
                 and contract["identity_note"] == role and contract["language"] == "Chinese"
-                and (contract["model"],contract["model_revision"],contract["model_manifest_sha256"])
-                    == (managed_voice.MODEL_ID,managed_voice.MODEL_REVISION,managed_voice.MANIFEST_SHA)
-                and type(contract["seed"]) is int and re.fullmatch(r"[A-Za-z0-9_-]+",contract["preset"])
-                and contract["instruct"].strip() and contract["spoken_text"].strip()
+                and type(contract["seed"]) is int
                 and contract["revision"] and contract["registry_id"] and uuid(contract["approval_id"]),
                 "unverified role, model or anchor")
         reference = asset(folder,contract["reference"])
-        with wave.open(io.BytesIO(reference),"rb") as wav:
-            frames = wav.getnframes()
-            require(frames > 0 and wav.getnchannels()==1 and wav.getsampwidth()==2
-                    and len(wav.readframes(frames))==frames*2, "invalid reference audio")
-        require(registry["references"][contract["registry_id"]]==dict(
-                    approval_id=contract["approval_id"],revision=contract["revision"],
-                    character_id=role,contract_sha256=ref["sha256"],reference_sha256=digest(reference)),
-                "unbound registry entry")
+        entry = dict(approval_id=contract["approval_id"], revision=contract["revision"],
+                     character_id=role, contract_sha256=ref["sha256"], reference_sha256=digest(reference))
+        roles[speaker] = dict(character_id=role, instruct=contract["instruct"])
+        if contract["model"] == managed_voice.MODEL_ID:
+            require((contract["model_revision"],contract["model_manifest_sha256"])
+                    == (managed_voice.MODEL_REVISION,managed_voice.MANIFEST_SHA)
+                    and re.fullmatch(r"[A-Za-z0-9_-]+", contract["preset"])
+                    and contract["preset"] != "base_fixed_reference" and "original" not in contract
+                    and contract["instruct"].strip() and contract["spoken_text"].strip(),
+                    "unverified role, model or anchor")
+            with wave.open(io.BytesIO(reference),"rb") as wav:
+                frames = wav.getnframes()
+                require(frames > 0 and wav.getnchannels()==1 and wav.getsampwidth()==2
+                        and len(wav.readframes(frames))==frames*2, "invalid reference audio")
+        else:
+            import first_reference
+            approval = spec.get("base_approvals", {}).get(role)
+            require(bool(approval), "unverified role, model or anchor")
+            roles[speaker]["base"] = first_reference.compile_base(
+                contract, folder, approval, reference, ["P"+piece["turn"] for piece,_ in turns])
+            entry["base_approval_sha256"] = approval["sha256"]
+        require(registry["references"][contract["registry_id"]] == entry, "unbound registry entry")
         targets, units = {}, {}
         for piece, voice in turns:
             slot, turn = piece["id"], piece["turn"]
@@ -166,7 +177,6 @@ def compile_profile(spec, folder):
             units[slot] = sum("\u4e00" <= c <= "\u9fff" for c in rows[turn]["spoken_text"])
             require(units[slot] > 0, "unmeasurable turn")
             cast[turn] = dict(character_id=role,source_slot=piece)
-        roles[speaker] = dict(character_id=role, instruct=contract["instruct"])
         first, rep = ref["first"], ref["representative"]
         require(first in targets and rep in targets and (first == rep) == (len(targets)==1),
                 "first/representative coverage mismatch")
@@ -175,6 +185,8 @@ def compile_profile(spec, folder):
             scope_id=digest(canonical([common,spec["freeze"],spec["tsv"],ref,spec["limits"],
                                        spec["pilot_turns"],spec.get("reference_index")])),
             anchor=ref)
+    require(set(spec.get("base_approvals", {})) ==
+            {r["character_id"] for r in roles.values() if "base" in r}, "base approval coverage")
     pilots = tuple(cast[key[1:]]["source_slot"]["id"] for key in spec["pilot_turns"])
     # All pilot dependencies must remain inside the pilot set, otherwise
     # pilot -> non-pilot -> all pilots would deadlock before recording.

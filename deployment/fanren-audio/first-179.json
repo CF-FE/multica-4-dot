@@ -19,5 +19,12 @@
   "roles":11,
   "count":58,
   "limits":{"first":100,"rework":20,"per_slot":2,"claims":120,"calls":120,"gpu_seconds":14400},
+  "roles_binding": {
+    "lead":"24b84d8a-54b6-4a42-8bf1-221ee61930cd",
+    "writer":"5e95d31e-f625-4197-be12-71920608e4ed",
+    "writer_runtime":"43bd3542-b1bb-4ddf-811d-d685585d7c38",
+    "library_reader":"3aa364b1-d5a8-4213-bb5f-282131e4def7"
+  },
+  "required_base":["韩立","旁白"],
   "contracts":{}
 }

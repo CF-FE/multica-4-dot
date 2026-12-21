@@ -3,6 +3,7 @@ import argparse
 import os
 import subprocess
 from pathlib import Path
+from datetime import datetime
 import sys
 
 if __name__ == "__main__":
@@ -12,13 +13,13 @@ from first_episode import canonical, compile_profile, digest, load, require, uui
 HERE=Path(__file__).resolve().parent
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
-EXTRA=("first_episode.py","first_cast.py","first_quota.py")
+EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py")
 
 
 def baseline():
     # The administrative build target is fixed independently of the candidate.
     raw = (HERE/"first-179.json").read_bytes()
-    require(digest(raw)=="d630c81dc95030b04b64db4620a98e09556983c9f254c3476f796326161a6282",
+    require(digest(raw)=="36914cd40986989d1760d1b0c327b8fd499e164341ba9b2ea706a3691abaa660",
             "project input baseline changed")
     return load(raw)
 
@@ -29,6 +30,12 @@ def check_baseline(spec):
                 "source","spoken","tsv","mapping","text_grant","text_attachment","reference_index",
                 "pilot_turns","roles","count"):
         require(canonical(spec.get(key)) == canonical(base[key]), "foreign release input: "+key)
+    if spec["enabled"] and "roles_binding" in base:
+        for key, pinned in base["roles_binding"].items():
+            require(uuid(spec[key]) == uuid(pinned), "unappointed first-take role")
+        require(datetime.fromisoformat(spec["valid_until"]) <= datetime.fromisoformat(base["valid_until"]),
+                "unreviewed expiry")
+
     # The same pinned project index caps expiry and every quota in compile_profile.
 
 
@@ -37,7 +44,12 @@ def assemble(path, expected, inputs, sources, read):
     require(digest(raw)==expected,"different release input")
     spec = load(raw)
     check_baseline(spec)
-    compile_profile(spec,inputs)
+    _,_,roles=compile_profile(spec,inputs)
+    for speaker in baseline().get("required_base", []):
+        require("base" in roles[speaker], "fixed-reference roles required")
+    if spec.get("base_approvals"):
+        from first_registry import binding
+        binding(spec, inputs)
     uid=uuid(spec["issue_id"])
     require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"missing reviewer")
     from first_cast import attest

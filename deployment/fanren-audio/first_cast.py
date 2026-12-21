@@ -1,5 +1,4 @@
 """Win-native first takes for a pinned single-issue release. No ambient enrollment."""
-from datetime import timedelta
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,8 @@ if __name__ == "__main__":
     sys.path.insert(0,str(ENTRY.parent))
 from first_episode import asset, canonical, compile_profile, digest, load, require, uuid
 import first_quota
+import first_identity
+import first_registry
 import managed_voice
 import role_cast
 import role_source
@@ -62,6 +63,11 @@ def attest(spec, read):
     require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"roles must be distinct")
     pins = {k:v for k,v in spec.items() if k not in ("evidence","selected","decisions")}
     issue = spec["issue_id"]
+    if spec.get("base_approvals"):
+        require(spec["library_reader"] not in (spec["writer"],spec["reviewer"]),
+                "registry reader cannot record or independently review")
+        native_note(issue, uuid(spec["evidence"]["library"]), uuid(spec["library_reader"]),
+                    first_registry.note(spec), read)
     for role in ("reviewer","lead"):
         note = uuid(spec["evidence"][role])
         expected = "/note\n\nFIRST-INPUTS/1 "+digest(canonical(pins))
@@ -141,6 +147,8 @@ class EpisodeCast(role_cast.Cast):
         require(spec["directory"] == "clou"+str(int(spec["issue_number"]))+"-"+spec["episode"].replace("-","")
                 and type(spec["issue_number"]) is int and spec["issue_number"]>0, "invalid issue directory")
         inputs = role_cast.local(root/spec["directory"]/"inputs",root)
+        if spec.get("base_approvals"):
+            first_registry.binding(spec, inputs)
         profile, self.scope, self.roles = compile_profile(spec, inputs)
         config = dict(workspace_id=spec["workspace_id"],project_id=spec["project_id"],
                       owner=uuid(spec["writer"]),episodes={issue:profile})
@@ -163,14 +171,27 @@ class EpisodeCast(role_cast.Cast):
         ref = self.group["anchor"]
         return self.profile["directory"]+"/inputs/"+ref["file"], ref["sha256"]
 
+    def action_key(self):
+        if self.binding["preset"] == "base_fixed_reference":
+            # The slot registration, claim directory and quota ledger are shared.
+            return f'{self.binding["registration_id"]}/{self.slot}/generate_voice_clone/1'
+        return super().action_key()
+
     def native_profile(self, held=None):
         spec = installed(self.binding["issue_id"])
+        if spec.get("base_approvals"):
+            first_registry.binding(spec, self.folder/"inputs")
         require(spec == self.spec and compile_profile(spec,self.folder/"inputs") ==
                 (self.profile,self.scope,self.roles), "release or evidence changed")
         episode = SimpleNamespace(SCOPE=self.scope, FIRST_SHA=self.profile["freeze_sha256"],
                                   ROLES=self.roles, engine=role_source)
+        role = self.roles[self.scope["rows"][self.turn]["speaker"]]
+        options = {}
+        if "base" in role:
+            from first_reference import runtime_input
+            options["base"] = runtime_input(self.folder/"inputs", role["base"])
         return episode, managed_voice.load_context(self.scope["rows"],
-                    digest(Path(managed_voice.__file__).read_bytes()),held)
+                    digest(Path(managed_voice.__file__).read_bytes()),held,**options)
 
     def read(self,*args):
         raw = subprocess.check_output([os.environ["MULTICA_CLI_PATH"],"--workspace-id",
@@ -180,13 +201,8 @@ class EpisodeCast(role_cast.Cast):
     def check_actor(self,action):
         import guard_writer
         actor, _, _ = guard_writer.resolve(action)
-        require(all(actor[k]==self.spec[k+"_id"] for k in ("workspace","project","issue"))
-                and actor["agent"]==self.spec["writer"] and actor["task"]==self.execution["run_id"],
-                "wrong execution identity")
-        now = self.clock()
-        require(role_cast.utc(self.spec["valid_from"]) <= now and
-                now+timedelta(seconds=managed_voice.WALL_SECONDS+5) < role_cast.utc(self.spec["valid_until"]),
-                "approval outside period")
+        first_identity.verify(self.spec, actor, self.execution["run_id"], self.clock(),
+                              managed_voice.WALL_SECONDS + 5)
 
     def prior(self,slot,attempt,decision,read):
         issue = self.binding["issue_id"]
@@ -199,6 +215,13 @@ class EpisodeCast(role_cast.Cast):
     def live(self):
         self.check_actor("recording.claim")
         issue = self.binding["issue_id"]
+        if self.spec.get("base_approvals"):
+            writer = self.read("agent","get",self.spec["writer"])
+            require(writer["id"] == self.spec["writer"] and writer["workspace_id"] == self.spec["workspace_id"]
+                    and writer["runtime_id"] == self.spec["writer_runtime"] and not writer.get("archived_at")
+                    and writer["permission_mode"] == "private" and not writer.get("invocation_targets")
+                    and writer["max_concurrent_tasks"] == 1, "writer scope drift")
+            first_registry.binding(self.spec, self.folder/"inputs")
         card = self.read("issue","get",issue)
         project = self.read("project","get",self.spec["project_id"])
         require(card["id"]==issue and card["identifier"]=="CLOU-"+str(self.spec["issue_number"])
