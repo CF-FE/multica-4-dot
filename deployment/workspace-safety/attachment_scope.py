@@ -81,7 +81,7 @@ def live(ctx, policy, read, *, comments=False):
 
 
 def delegation(ctx, policy, read, project, marker=MARK):
-    trigger = live(ctx, policy, read, comments=marker=="COMMENTS/1 ")
+    trigger = live(ctx, policy, read, comments=marker in ("COMMENTS/1 ", "PUBLISHER/1 "))
     here = read("issue", "get", ctx["issue_id"])
     require(here["workspace_id"] == ctx["workspace_id"] and here["project_id"] == uid(project)
             and here["id"] == ctx["issue_id"] and not here.get("archived_at"), "wrong_project")
@@ -100,7 +100,7 @@ def delegation(ctx, policy, read, project, marker=MARK):
             and not msg.get("content_truncated") and author[1] != ctx["agent_id"]
             and author in ((pr["lead_type"], pr["lead_id"]), ("member", policy["maintainer"])),
             "invalid_delegation")
-    line, = [s for s in msg["content"].splitlines() if s.startswith((MARK, "COMMENTS/1 "))]
+    line, = [s for s in msg["content"].splitlines() if s.startswith((MARK, "COMMENTS/1 ", "PUBLISHER/1 "))]
     require(line.startswith(marker), "wrong_mode")
     spec = loads(line[len(marker):])
     require(spec["agent"] == ctx["agent_id"] and spec["project"] == project

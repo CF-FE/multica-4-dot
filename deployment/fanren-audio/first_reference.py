@@ -1,11 +1,40 @@
 """Read-only fixed-reference adapter. No approval issuance or model calls."""
 import math
+import re
 import struct
 
 from first_episode import asset, canonical, digest, load, require
 
 SAMPLE_KEYS = ("temperature", "top_p", "top_k", "subtalker_temperature",
                "subtalker_top_p", "subtalker_top_k")
+REBUILT = "fanren.base-recipe/v1"
+
+
+def reconstruction(base, doc):
+    """A separately reviewed replacement. Never infer this branch from missing history."""
+    pin = base["reconstruction"]
+    require(isinstance(pin, dict) and set(pin) == {"revision", "basis_sha256"}
+            and isinstance(pin["revision"], str)
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pin["revision"])
+            and isinstance(pin["basis_sha256"], str)
+            and re.fullmatch("[a-f0-9]{64}", pin["basis_sha256"])
+            and pin["basis_sha256"] not in (base["contract_sha"], base["wav_sha"], base["text_sha"]),
+            "invalid reconstruction source")
+    require(set(doc) == {"schema", "canonical_id", "selected_voice", "reconstruction", "seed"}
+            and doc["schema"] == REBUILT and doc["reconstruction"] == pin,
+            "wrong reconstructed recipe or revision")
+    voice = doc["selected_voice"]
+    require(set(voice) == {"model", "revision", "mode", "reference", "clone_prompt_creation", "generation_call"}
+            and set(voice["reference"]) == {"text", "sha256"}
+            and set(voice["clone_prompt_creation"]) == {"ref_text"},
+            "unexpected reconstructed fields")
+    call = voice["generation_call"]
+    require(isinstance(call, dict) and set(call) == set(SAMPLE_KEYS) | {
+                "do_sample", "subtalker_dosample", "max_new_tokens"}
+            and type(call["max_new_tokens"]) is int and 1 <= call["max_new_tokens"] <= 2048
+            and canonical(call) == canonical(base["generation"])
+            and set(base["sampling"]) == set(SAMPLE_KEYS), "incomplete rebuilt generation")
+    return doc["seed"], {}
 
 
 def verify_material(base, original_bytes, wav_bytes):
@@ -29,12 +58,17 @@ def verify_material(base, original_bytes, wav_bytes):
     header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36+frames*2, b"WAVE", b"fmt ",
                          16, 1, 1, 24000, 48000, 2, 16, b"data", frames*2)
     require(wav_bytes[:44] == header, "fixed reference PCM")
-    replay = doc["replay_evidence"]
-    seed = replay["seed_setting"]["question"]
+    if "reconstruction" in base:
+        seed, defaults = reconstruction(base, doc)
+    else:
+        require(doc.get("schema") != REBUILT and "reconstruction" not in doc
+                and isinstance(doc.get("replay_evidence"), dict), "original replay evidence required")
+        replay = doc["replay_evidence"]
+        seed = replay["seed_setting"]["question"]
+        defaults = replay.get("effective_generation_defaults_merged", {})
     require(type(seed) is int and 0 <= seed < 2**32 and seed == base["seed"], "fixed seed")
     call = voice["generation_call"]
     require(type(call) is dict, "missing generation call")
-    defaults = replay.get("effective_generation_defaults_merged", {})
     require(type(defaults) is dict, "malformed effective defaults")
     for key in SAMPLE_KEYS:
         value = call[key] if key in call else defaults[key]
@@ -77,6 +111,8 @@ def compile_base(contract, folder, approval, reference, turns):
                     model_manifest_sha256=MANIFEST_SHA, seed=contract["seed"], sampling=sampling,
                     wav_sha=digest(reference), text_sha=snapshot["text_sha"],
                     frames=snapshot["frames"], rate=24000, generation=gen)
+    if "reconstruction" in contract:
+        expected.update(schema="fanren.rebuilt-base-approval/v1", reconstruction=contract["reconstruction"])
     require(canonical(snapshot) == canonical(expected), "fixed reference approval")
     base = dict(expected, character_id=role, reference=contract["reference"],
                 original=contract["original"], text_sha256=expected["text_sha"])

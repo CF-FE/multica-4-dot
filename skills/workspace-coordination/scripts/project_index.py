@@ -1,5 +1,6 @@
 """Filter an authorized issue/manifest in memory. No file access, retrieval or grants."""
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -66,24 +67,72 @@ def project_index(doc, project, workspace, issue, *, sha256=None, size=None):
     return dict(parent=issue, children=children)
 
 
+def supply(raw, workspace, project, issue, index_sha256, target, seen):
+    """Locate one digest in an independently pinned export. Never attest availability."""
+    check(hashlib.sha256(raw).hexdigest() == index_sha256)
+    for pin in [target, *seen]:
+        check(isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin))
+    doc = json.loads(raw, object_pairs_hook=unique)
+    check(isinstance(doc, dict) and set(doc) == {
+        "workspace_id", "project_id", "issue_id", "source_id", "version",
+        "holder_id", "return_comment_id", "members"})
+    for key, expected in (("workspace_id", workspace), ("project_id", project), ("issue_id", issue)):
+        check(doc[key] == uid(expected))
+    uid(doc["holder_id"])
+    uid(doc["return_comment_id"])
+
+    def opaque(value):
+        check(isinstance(value, str) and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", value)
+              and value.lower() not in ("unknown", "none", "null", "pending", "tbd"))
+        return value
+
+    source = opaque(doc["source_id"])
+    opaque(doc["version"])
+    check(isinstance(doc["members"], list) and doc["members"])
+    inventory, matches = {}, []
+    for i, row in enumerate(doc["members"], 1):
+        check(isinstance(row, dict) and set(row) == {"id", "sha256"})
+        key, pin = opaque(row["id"]), row["sha256"]
+        check(key not in inventory and isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin))
+        inventory[key] = pin
+        if pin == target:
+            matches.append(i)
+    # New wrappers, holder changes and reordering alone do not prove new material.
+    canonical = json.dumps([source, inventory], sort_keys=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    check(index_sha256 not in seen and fingerprint not in seen)
+    return dict(issue=issue, index_sha256=index_sha256, inventory_sha256=fingerprint,
+                target_sha256=target, compared_pins=len(set(seen)), checked=len(inventory),
+                hint_rows=matches, ambiguous=len(matches)>1, bytes_verified=False,
+                rights_verified=False, return_verified=False, recovered=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("mode", choices=("copies", "children"))
+    parser.add_argument("mode", choices=("copies", "children", "supply"))
     for key in ("workspace", "project", "issue"):
         parser.add_argument(key)
     parser.add_argument("--sha256")
     parser.add_argument("--size", type=int)
+    parser.add_argument("--index-sha256")
+    parser.add_argument("--seen", action="append", default=[])
     args = parser.parse_args()
     try:
-        check((args.mode == "copies") == (args.sha256 is not None))
+        check((args.mode != "children") == (args.sha256 is not None))
         raw = sys.stdin.buffer.read(LIMIT + 1)
         check(len(raw) <= LIMIT)
-        result = project_index(json.loads(raw, object_pairs_hook=unique), args.project,
-                               args.workspace, args.issue, sha256=args.sha256, size=args.size)
+        if args.mode == "supply":
+            check(args.size is None)
+            result = supply(raw, args.workspace, args.project, args.issue,
+                            args.index_sha256, args.sha256, args.seen)
+        else:
+            check(args.index_sha256 is None and not args.seen)
+            result = project_index(json.loads(raw, object_pairs_hook=unique), args.project,
+                                   args.workspace, args.issue, sha256=args.sha256, size=args.size)
         output = json.dumps(result, separators=(",", ":"))
         check(len(output) <= 2400)
     except (KeyError, TypeError, ValueError, RecursionError, AttributeError, OSError):
-        sys.exit("STOP: verify scope, fields and size; no partial output")
+        sys.exit("STOP: verify scope, fields, digest, prior coverage and size; no partial output")
     print(output)
 
 

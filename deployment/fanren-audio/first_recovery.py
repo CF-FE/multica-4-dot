@@ -9,7 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from first_episode import asset, canonical, digest, load, require, uuid
-from first_reference import verify_material
+from first_reference import verify_material, SAMPLE_KEYS
 
 
 def compare(folder, request, reviewed_sha256):
@@ -27,12 +27,25 @@ def compare(folder, request, reviewed_sha256):
             and re.fullmatch(r"v[1-9][0-9]*", scope["version"])
             and datetime.fromisoformat(data["valid_until"]) > datetime.now(timezone.utc),
             "invalid or expired material scope")
-    original, ref = data["original"], data["reference"]
+    rebuilt = "reconstruction" in data
+    if rebuilt:
+        require(set(data) == {"scope", "purpose", "role", "valid_until", "recipe", "reference",
+                              "text_sha", "frames", "seed", "generation", "reconstruction"},
+                "rebuilt request must be candidate only")
+        original = data["recipe"]
+        generation = data["generation"]
+        sampling = {k: generation[k] for k in SAMPLE_KEYS}
+    else:
+        require("recipe" not in data, "explicit reconstruction required")
+        original, sampling = data["original"], data["sampling"]
+    ref = data["reference"]
     fields = dict(model=BASE_ID, model_revision=BASE_REVISION, model_manifest_sha256=MANIFEST_SHA,
                   contract_sha=original["sha256"], wav_sha=ref["sha256"], text_sha=data["text_sha"])
     base = dict(fields, character_id=role, role=role, original=original, reference=ref,
                 text_sha256=data["text_sha"], frames=data["frames"],
-                seed=data["seed"], sampling=data["sampling"])
+                seed=data["seed"], sampling=sampling)
+    if rebuilt:
+        base.update(reconstruction=data["reconstruction"], generation=generation)
     require(type(base["seed"]) is int, "invalid seed")
     verify_material(base, asset(folder, original), asset(folder, ref))
     result = dict(reviewed_sha256=reviewed_sha256, role=role, execution_permitted=False,
@@ -41,7 +54,9 @@ def compare(folder, request, reviewed_sha256):
         # A content reference, never a registry ID or a substitute for readback.
         material = dict(workspace_id=scope["workspace_id"], project_id=scope["project_id"],
                         role=role, purpose=data["purpose"], **fields)
-        return dict(result, schema="fanren.base-candidate/v1", scope=scope,
+        if rebuilt:
+            result.update(reconstruction=data["reconstruction"], historical_original_verified=False)
+        return dict(result, schema="fanren.rebuilt-base-candidate/v1" if rebuilt else "fanren.base-candidate/v1", scope=scope,
                     purpose=data["purpose"], valid_until=data["valid_until"],
                     material_sha256=digest(canonical(material)), active=False,
                     prior_registration="unknown", next_step="independent_source_review")

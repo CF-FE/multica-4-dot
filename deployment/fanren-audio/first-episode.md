@@ -10,7 +10,7 @@ Mac 核同版输入和候选包，Win 本机实派岗按原号办理。首录和
 
 负责人逐角核来源、用途、现行决定、停令及读权。可用原合同、参考 WAV 或各自已获准的同字节副本，预先以独立记录锁定完整摘要。分源时逐件原位核证，核合同内引、参考文本和提示输入。只有交付权限覆盖且两件已在同一受控目录，才运行下面的检查。工具不跨目录收集，禁止用链接拼接。摘要一致但字段或格式不兼容，记同版已核、适配待证，不改原件凑通过。重建的新合同另审，不补造历史字段。已有回证失效或冲突时保留原号查明，不能去掉回证改走新登记。
 
-使用 [单角核对](first_recovery.py) 前，沿原卡独立核定请求文件摘要和有效期。请求 JSON 复用 [Library 回读](first_registry.py) 的 `scope`（工作区、项目、卡 UUID 及 episode、version）、`purpose=internal_episode`、带时区的 `valid_until` 和 [Base 材料](first_reference.py) 的 `role`、`text_sha`、`frames`、`seed`、`sampling`。另列同目录 `original`、`reference`，每项含 file、sha256。已有获准的同范围导出则附 `library` 文件引用和 `library_reader`。在仓库根执行：
+使用 [单角核对](first_recovery.py) 前，沿原卡独立核定请求文件摘要和有效期。请求 JSON 复用 [Library 回读](first_registry.py) 的 `scope`（工作区、项目、卡 UUID 及 episode、version）、`purpose=internal_episode`、带时区的 `valid_until` 和 [Base 材料](first_reference.py) 的 `role`、`text_sha`、`frames`、`seed`、`sampling`。另列同目录 `original`、`reference`，每项含 file、sha256。已有获准的同范围导出则附 `library` 文件引用和 `library_reader`。在仓库根执行
 
 ```sh
 python3 -IB deployment/fanren-audio/first_recovery.py "$REQUEST" "$REVIEWED_SHA256"
@@ -43,7 +43,7 @@ python3 -IB deployment/fanren-audio/first_recovery.py "$REQUEST" "$REVIEWED_SHA2
 
 **按实际参考绑定核对。** 本次禁用候选由项目负责人管理项目模型库，兼任 Library 核读经办。原 Win 管理员的历史回件留档，不转签。负责人从获准入口核真实登记或有权方提供的可核导出，仅引用本集角色与用途。管理委托不自动取得旧库、受限原件或底层写权。技术写入仍经原有权入口，不能以本集表反写。负责人、录音岗与独审岗三者分离。发布及实岗领用、执行前按原卡核工作区、项目与现任负责人，必须匹配受审绑定。换任先停新、查在途，继任人核新委托并更新受审基线和本次回证，原有效业务决定沿原范围复用。
 
-1. [固定参考适配](first_reference.py)按原合同核 `canonical_id`、`selected_voice`、参考 WAV 和两处原样文本、`replay_evidence.seed_setting.question`、六个有效采样值。当前只支持明确匹配此结构的原件与标准 44 字节头单声道 24 kHz PCM16。旁白独立核自身结构和种子，不从角色合同推测。合同中的 `original` 和 `reference` 均为固定文件引用。Base 的 `preset` 为 `base_fixed_reference`，方言和指令为空，使用固定 prompt，保留场景要求供听审。表演指令不传模型。
+1. [固定参考适配](first_reference.py)按原合同核 `canonical_id`、`selected_voice`、参考 WAV 和两处原样文本、`replay_evidence.seed_setting.question`、六个有效采样值。另支持[显式新配方](#缺历史配方时)，两路都要求标准 44 字节头单声道 24 kHz PCM16。旁白独立核自身结构和种子，不从角色合同推测。合同中的 `original` 和 `reference` 均为固定文件引用。Base 的 `preset` 为 `base_fixed_reference`，方言和指令为空，使用固定 prompt，保留场景要求供听审。表演指令不传模型。
 2. 每个 Base 角色以 `base_approvals[角色ID]` 引用本集批准快照，完整字段见 `compile_base`。本集 registry 增列 `base_approval_sha256`。独立的 `library` 引用只读导出，格式见 [binding](first_registry.py) 和[合成夹具](test_first_access.py)。导出含原登记摘要、修订、期限、核对人、项目与集版、用途及每角 Library ID、批准号、模型和原件摘要，不含原音或路径。不可凭目录中自填的 UUID 或 approved 布尔值放行。
 3. 经办人先沿获准入口复算正式登记的摘要、逐项核实际参考和用途、查撤销，再在隔离目录执行 `python -IB first_registry.py SPEC INPUTS`。输出只证输入相符。实际核对通过，才由被指定经办人本人在同卡原生 Run 记 `/note`、空行、`FIRST-LIBRARY/1 <binding_digest>`。将评论 UUID 填入 `evidence.library`。同一有效绑定沿原号复用。构建和执行都核同卡作者、初始修订、当次 Run 和全文。技术回证不会替代原许可或两份 FIRST-INPUTS/1。变更或撤销先停相应使用、查在途并收回关联配置。
 4. 专岗身份由 [first_identity](first_identity.py) 验证，只读探针独立于候选包。复用同一身份和期限检查，发布固定工作区、卡、岗位、运行时与期限。仅在确有该卡工作时由负责人交接实际承办。点名、未受派、候办和 `plan` 均不能证明 Guard 身份。受派后独立核验专岗仍为私有且单并发。生产另验 Guard 绑定、窗口、恢复基线及每次执行号。临时岗位交完、撤销或到期停新，管理员查在途、撤绑定、归档临时岗并读回。不得重放验证旧回件。
@@ -62,6 +62,16 @@ python3 -IB deployment/fanren-audio/first_recovery.py "$REQUEST" "$REVIEWED_SHA2
 - 两端 `~/.multica/integrations/first-standby-98b8756243c5ca2e` 各 20 文件，未配置正式写者入口，无真实模型输入或钥匙。Mac 和 Win 原音频环境分别通过 40 项合成测试。Win 默认解释器缺 NumPy 时跳过两项。清单内 Base 12 件、CustomVoice 13 件核文件大小及配置摘要，未读权重内容。实际加载、真实库绑定、监督器与生产回退尚未通过。未触碰事故旧根，不得从禁用包直接启用。回退时停止引用该目录，保留原发行及账本。
 
 **2026-12-21 增量。** Mac 和 Win 在原集成目录新增禁用包 `first-standby-84d0e7a08a8f6732`，22 个文件逐个读回，含只读恢复核验和显式预置分支。Mac 与 Win 的 Qwen 解释器各通过 44 项合成测试。Win 通用解释器缺 NumPy 跳过两项，已在 Qwen 环境补验。无登记、领录或生产切换。停用该候选即可回到原验收包，原账与原件保留。
+
+### 缺历史配方时
+
+只在真实参考 WAV、原样逐字稿及有效参数有独立依据时建立新版本。原历史结构缺 `replay_evidence` 直接停止，不能补造。已知原件不兼容时先记录版本和具体适配差额。用上方同一检查命令，按[合成实例](test_first_recovery.py)准备两份相互约束的输入。
+
+1. 另建 `fanren.base-recipe/v1`，只含 schema、canonical_id、selected_voice、seed、reconstruction。后者固定新修订 revision 与独立原据的 basis_sha256。selected_voice 明列 model、revision、mode、reference（text、sha256）、clone_prompt_creation（ref_text）、generation_call（六项采样、两项采样开关及 max_new_tokens）。禁用隐式默认值。
+2. 审定请求沿用 scope、purpose、valid_until、role、text_sha、frames、seed、reference。用 recipe 引用新配方，generation 明列完整参数，reconstruction 与新版本相同。不得同时传历史 original、sampling 或 library。输出 `fanren.rebuilt-base-candidate/v1` 仅可送独审核源。核验工具无法自行证明依据真实。
+3. 获准登记后仍按原生回证与实岗流程核对。正式输入的 original 指向新配方完整摘要，合同和新批准快照都必须绑定 reconstruction，批准类型为 `fanren.rebuilt-base-approval/v1`。旧批准不兼容。实际使用前复核同版字节和参数，未核不得开录。
+
+2026-12-21，Mac、Win 新增独立禁用验收包 `first-standby-b89f702a4c68408e`，各 22 文件核符。两端各通过 52 项测试，Win 通用环境缺 NumPy 的两项已在原音频环境补验。含 321,644 字节合成静音与 31 字符合成文本，未读真实旁白。无登记、激活或领录。回退时停用该验收包，原发行和已耗不变。
 
 ## 发布、预检与退出
 

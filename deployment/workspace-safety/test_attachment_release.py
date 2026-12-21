@@ -36,7 +36,7 @@ class Release(TestCase):
             root=Path(directory).resolve()
             data=release.build()
             pin=sha256(data).hexdigest()
-            self.assertEqual(pin,"4887d087316cc69d133fb147ed154095ec192dee9ba13b00c2d312f18a5f017f")
+            self.assertEqual(pin,"815f0e82bd90d32d570a5d62465184e69edbb32f82094763c3fd9582ac841900")
             with self.assertRaises(ValueError):
                 release.stage(data,b"bad",root)
             dst=release.stage(data,pin,root)

@@ -1,6 +1,9 @@
 import unittest
+from copy import deepcopy
 
 import first_recovery
+import first_reference
+import first_episode
 import test_first_access as fixture
 
 
@@ -24,6 +27,94 @@ class Recovery(unittest.TestCase):
             self.data.update(library_reader=self.spec["library_reader"], library=self.put("export.json", doc))
         request = self.put("request.json", self.data)
         return first_recovery.compare(self.inputs, request["file"], request["sha256"])
+
+    def rebuild(self):
+        pin = dict(revision="rebuilt-v1", basis_sha256=first_episode.digest(b"reviewed source"))
+        recipe = deepcopy(self.original)
+        del recipe["replay_evidence"]
+        recipe.update(schema=first_reference.REBUILT, reconstruction=pin, seed=self.data["seed"])
+        recipe["selected_voice"]["generation_call"] = deepcopy(self.contract["generation"])
+        del self.data["original"], self.data["sampling"]
+        self.data.update(reconstruction=pin, generation=self.contract["generation"],
+                         recipe=self.put("recipe.json", recipe))
+        return recipe
+
+    def test_rebuild_requires_new_review_and_approval(self):
+        self.rebuild()
+        candidate = self.check()
+        self.assertFalse(candidate["historical_original_verified"])
+        self.assertFalse(candidate["active"] or candidate["execution_permitted"] or candidate["write_permitted"])
+        self.assertNotIn("approval_id", candidate)
+        self.assertNotIn(self.text, str(candidate))
+        self.contract.update(original=self.data["recipe"], reconstruction=self.data["reconstruction"])
+        self.approved["contract_sha"] = candidate["contract_sha"]
+        self.rebind()
+        with self.assertRaisesRegex(ValueError, "approval"):
+            first_episode.compile_profile(self.spec, self.inputs)
+        self.approved.update(schema="fanren.rebuilt-base-approval/v1",
+                             reconstruction=self.data["reconstruction"])
+        self.rebind()
+        base = first_episode.compile_profile(self.spec, self.inputs)[2]["甲"]["base"]
+        material = first_reference.runtime_input(self.inputs, base)
+        self.assertEqual(material["reference_text"], self.text)
+        self.assertEqual(material["reference_bytes"], self.wav)
+        self.put(self.data["reference"]["file"], self.wav[:-1]+b"x")
+        with self.assertRaises(ValueError):
+            first_reference.runtime_input(self.inputs, base)
+
+    def test_synthetic_narrator_candidate_is_not_a_restored_asset(self):
+        import io
+        import wave
+        with io.BytesIO() as buff:
+            with wave.open(buff, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(bytes(160800 * 2))
+            raw = buff.getvalue()
+        self.assertEqual(len(raw), 321644)
+        text = "测" * 31
+        self.data.update(role="NARRATOR", seed=20261030, frames=160800,
+                         text_sha=first_episode.digest(text.encode()),
+                         reference=self.put("synthetic.wav", raw))
+        doc = self.rebuild()
+        doc["canonical_id"] = self.data["role"]
+        voice = doc["selected_voice"]
+        voice["reference"].update(text=text, sha256=self.data["reference"]["sha256"])
+        voice["clone_prompt_creation"]["ref_text"] = text
+        self.data["recipe"] = self.put("recipe.json", doc)
+        result = self.check()
+        self.assertEqual(result["role"], "NARRATOR")
+        self.assertFalse(result["active"] or result["historical_original_verified"])
+        voice["clone_prompt_creation"]["ref_text"] += " "
+        self.data["recipe"] = self.put("recipe.json", doc)
+        with self.assertRaisesRegex(ValueError, "text or audio"):
+            self.check()
+
+    def test_no_implicit_rebuild_or_legacy_library(self):
+        candidate = deepcopy(self.original)
+        del candidate["replay_evidence"]
+        candidate["seed"] = self.data["seed"]
+        self.data["original"] = self.put("incomplete.json", candidate)
+        with self.assertRaisesRegex(ValueError, "replay evidence"):
+            self.check()
+        self.rebuild()
+        with self.assertRaisesRegex(ValueError, "candidate only"):
+            self.check(self.export)
+
+    def test_rebuilt_inputs_reject_conflicts_and_omissions(self):
+        recipe = self.rebuild()
+        for change in (lambda d: d.update(seed=True),
+                       lambda d: d.update(replay_evidence={}),
+                       lambda d: d.update(schema="unknown"),
+                       lambda d: d["reconstruction"].update(revision="v2"),
+                       lambda d: d["reconstruction"].update(basis_sha256="f"*64),
+                       lambda d: d["selected_voice"]["generation_call"].pop("top_p"),
+                       lambda d: d["selected_voice"]["generation_call"].update(do_sample=False),
+                       lambda d: d["selected_voice"]["reference"].update(text=self.text+" ")):
+            bad = deepcopy(recipe)
+            change(bad)
+            self.data["recipe"] = self.put("recipe.json", bad)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.check()
 
     def test_no_legacy_numbers_or_implicit_absence(self):
         result = self.check()
