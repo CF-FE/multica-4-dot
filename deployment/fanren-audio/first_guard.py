@@ -51,6 +51,37 @@ WHERE o.config->>'workspace'='{ws}' AND o.config->>'project'='{pid}' AND o.issue
  AND e.action='{action}' AND e.execution='{op}';
 ROLLBACK;
 """
+    return _query(sql)
+
+
+def recording_inventory(spec):
+    """Observed records only. Does not resolve an actor, issue a ticket or promise capacity."""
+    require(os.name == "posix" and not any(os.getenv(k) for k in
+            ("MULTICA_TASK_ID","MULTICA_TOKEN","MULTICA_TASK_ENV_FILE")), "operator only")
+    ws, project, issue, agent = (uuid(spec[k]) for k in ("workspace_id","project_id","issue_id","writer"))
+    return _query(f"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='4s';
+WITH binding AS (
+ SELECT o.scope,o.config->>'action' AS action FROM release_guard.origin o
+ WHERE o.issue_id='{issue}' AND o.config->>'workspace'='{ws}' AND o.config->>'project'='{project}'
+   AND o.config->>'agent'='{agent}'
+   AND o.config->>'action' IN ('recording.claim','recording.produce','recording.rework')
+)
+SELECT json_build_object(
+ 'claim',(SELECT count(*) FROM binding WHERE action='recording.claim'),
+ 'produce',(SELECT count(*) FROM binding WHERE action='recording.produce'),
+ 'rework',(SELECT count(*) FROM binding WHERE action='recording.rework'),
+ 'issue_tickets',(SELECT count(*) FROM release_guard.ticket JOIN release_guard.origin USING(scope)
+                  WHERE origin.issue_id='{issue}'),
+ 'issue_used',(SELECT count(*) FROM release_guard.execution JOIN release_guard.origin USING(scope)
+               WHERE origin.issue_id='{issue}'),
+ 'faults',(SELECT count(*) FROM release_guard.fault WHERE issue_id='{issue}'));
+ROLLBACK;
+""")
+
+
+def _query(sql):
     raw = subprocess.check_output(["ssh","-oBatchMode=yes","-oStrictHostKeyChecking=yes",
         "-oConnectTimeout=6","tencent","sudo -n docker exec -i multica-postgres-1 "
         "psql -XqAt -U multica -v ON_ERROR_STOP=1 multica"],input=sql.encode(),timeout=18)

@@ -390,6 +390,20 @@ class EpisodeCast(role_cast.Cast):
         return {"recording.claim":[self.claim_subject()],self.recording_action:[subject],
                 "projected":totals,"execution_permitted":False}
 
+    def preflight(self):
+        """Inspect the assigned slot in its real Run. Does not claim, reserve or generate."""
+        import guard_writer
+        self.ensure_ready()
+        self.live()
+        plan = self.plan()
+        claim, = plan["recording.claim"]
+        generation, = plan[self.recording_action]
+        check_pair(guard_writer, self.spec, self.execution["run_id"], self.clock(),
+                   claim, self.recording_action, generation)
+        self.ensure_ready()
+        return dict(slot=self.slot, action=self.recording_action, projected=plan["projected"],
+                    routes="observed_eligible", reserved=False, execution_permitted=False)
+
     def submit(self):
         previous = self.observed()
         if previous["status"]!="unclaimed":
@@ -404,6 +418,56 @@ class EpisodeCast(role_cast.Cast):
             require(load(pending.read_bytes())==intent,"claim reconciliation required")
             pending.unlink()
         return result
+
+
+def pilot_plan(issue, first_slot, task):
+    """Build the two fixed native subject lists once. No new attempts, grants or tickets."""
+    import guard_writer
+    from datetime import datetime, timezone
+    spec = installed(issue)
+    actions = ("recording.claim", first_quota.PRODUCE)
+    for action in actions:
+        actor, _, _ = guard_writer.resolve(action)
+        first_identity.verify(spec, actor, uuid(task), datetime.now(timezone.utc), managed_voice.WALL_SECONDS+5)
+    lead_slot = EpisodeCast(issue, first_slot)
+    require(lead_slot.spec == spec, "release changed")
+    slots = lead_slot.profile["pilot_slots"]
+    require(0 < len(slots) <= 64 and slots[0] == first_slot and len(set(slots)) == len(slots)
+            and spec["enabled"] is True, "expected complete pilot roster")
+    card = current_project(spec,lead_slot.read)
+    require(card["assignee_type"]=="agent" and card["assignee_id"]==spec["writer"]
+            and card["status"]=="in_progress" and card["blocked_count"]==0, "not assigned")
+    lists = {action:[] for action in actions}
+    projected = None
+    for slot in slots:
+        item = lead_slot if slot == first_slot else EpisodeCast(issue,slot)
+        require(item.spec == spec and item.profile == lead_slot.profile, "pilot release changed")
+        plan = item.plan()
+        if projected is None:
+            projected = plan["projected"]
+        require(plan["projected"] == projected, "quota changed during pilot preparation")
+        claim, = plan["recording.claim"]
+        generation, = plan[first_quota.PRODUCE]
+        require(claim == item.claim_subject() and claim["resource"] == slot and
+                all(claim[key] == generation[key] for key in
+                    ("resource","operation_id","issue_id","project_id","workspace_id","grant_id")),
+                "pilot subject mismatch")
+        for action in actions:
+            lists[action].extend(plan[action])
+    # Each plan independently projected one more attempt from the same snapshot.
+    unit = dict(first=1, rework=0, claims=1, calls=1, gpu_seconds=managed_voice.WALL_SECONDS)
+    demand = {key: cost * len(slots) for key, cost in unit.items()}
+    for key, cost in unit.items():
+        require(projected[key] + cost * (len(slots)-1) <= spec["limits"][key],
+                "pilot group exceeds local estimate")
+    candidates = {}
+    for action, subjects in lists.items():
+        ids = sorted(guard_writer.operation(action,s,spec["project_id"]) for s in subjects)
+        require(len(set(ids))==len(slots), "duplicate operation")
+        candidates[action] = digest(canonical(ids))
+    lead_slot.ensure_ready()
+    return dict(subjects=lists, candidates=candidates, projected_demand=demand,
+                reserved=False, execution_permitted=False)
 
 
 def worker(issue,slot,grant,retry):
@@ -423,12 +487,15 @@ if __name__=="__main__":
     if mode=="_worker":
         grant,attempt=rest
         worker(issue,slot,grant,int(attempt))
+    elif mode=="pilot-plan":
+        task, = rest
+        print(canonical(pilot_plan(issue,slot,task)).decode())
     elif mode in ("plan","observe"):
         attempt,=rest
         obj=EpisodeCast(issue,slot,int(attempt))
         print(json.dumps(obj.plan() if mode=="plan" else obj.observed()))
     else:
-        require(mode=="record","invalid mode")
+        require(mode in ("record","preflight"),"invalid mode")
         attempt,run,window,dispatch=rest
         obj=EpisodeCast(issue,slot,int(attempt),dict(run_id=run,window_id=window,dispatch_id=dispatch))
-        print(json.dumps(obj.submit(),ensure_ascii=True))
+        print(json.dumps(obj.preflight() if mode=="preflight" else obj.submit(),ensure_ascii=True))

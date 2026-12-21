@@ -88,9 +88,16 @@ def ancestry(row, index):
 
 
 def read_windows(read, binding):
-    for key in ("project_id", "workspace_id", "owner_id", "issue_id", "run_id", "registration_id"):
+    for key in ("issue_id", "run_id", "registration_id"):
         uuid(binding[key])
     slot(binding["slot_id"])
+    return owner_history(read, binding)
+
+
+def owner_history(read, binding):
+    """Inspect the ledger without inventing a prospective dispatch, slot or Run."""
+    for key in ("project_id", "workspace_id", "owner_id"):
+        uuid(binding[key])
     schedule = read("issue", "get", SCHEDULE)
     require(schedule["id"] == SCHEDULE and schedule["project_id"] == binding["project_id"]
             and schedule["workspace_id"] == binding["workspace_id"] and not schedule.get("archived_at"),
