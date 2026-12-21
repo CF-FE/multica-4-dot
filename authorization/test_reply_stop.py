@@ -90,6 +90,65 @@ class Stop(unittest.TestCase):
     def notice_review(self, ref, note, **kw):
         return self.signed(f"/note\n\nAUTHZ-NOTICE-REVIEW/1 {ref} {note}", **kw)
 
+    def freeze_case(self, text="期限不变，撤销即停。", pin=True):
+        op,cid=uid(),uid()
+        self.payload.update(action="artifact.freeze",purpose="internal_script_freeze",max_uses=1,
+                            subjects=[{"operation_id":op}],executions=[op],candidate=digest('["'+op+'"]'))
+        self.request.update({k:self.payload[k] for k in ("action","purpose","candidate")})
+        sql(f"""UPDATE comment SET content=$q${fixture.question(self.payload)}$q$ WHERE id='{self.qid}';
+            INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,created_at,updated_at)
+            VALUES('{cid}','{self.ws}','{self.card}','member','{self.owner}',$q${text}$q$,
+            now()-interval '180 seconds',now()-interval '180 seconds')""")
+        self.assertEqual(self.bind()["reason"],"revoked_or_disputed")
+        seq=sql(f"SELECT seq FROM release_guard.journal WHERE scope='{self.key}' AND comment_id='{cid}'")
+        label="condition" if "撤销即停" in text else "other"
+        body=f"/note\n\nAUTHZ-SCOPE-CHECK/1 {self.key} {op}\n{seq} {cid} {digest(text)} {label}"
+        if pin:
+            sql(f"INSERT INTO release_guard.scope_manifest VALUES('{self.key}','{digest(body)}')")
+        n=uid()
+        sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content)
+            VALUES('{n}','{self.ws}','{self.card}','member','{self.owner}',$q${body}$q$)""")
+        return n,f"/note\n\nAUTHZ-SCOPE-REVIEW/1 {self.key} {n} {digest(body)}"
+
+    def countersign(self,n,text,*,state="completed",author=None):
+        author=author or self.peer
+        r,t=uid(),uid()
+        sql(f"""BEGIN;
+            INSERT INTO agent_task_queue VALUES('{t}','{self.card}','{author}','{state}',now(),now());
+            INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,source_task_id,content,parent_id)
+             VALUES('{r}','{self.ws}','{self.card}','agent','{author}','{t}',$q${text}$q$,'{n}'); COMMIT;""")
+        return r
+
+    def test_scope_double_review_and_new_event(self):
+        n,ref=self.freeze_case()
+        self.assertEqual(self.bind()["status"],"blocked")
+        self.countersign(n,ref,state="running")
+        self.countersign(n,ref,author=self.agent)
+        self.countersign(n,ref+"x")
+        self.assertEqual(self.bind()["status"],"blocked")
+        self.countersign(n,ref)
+        self.assertEqual(self.bind()["status"],"unchanged")
+        self.answer("暂停本次冻结",self.aid)
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_scope_changed_review_restores_hold(self):
+        r=self.countersign(*self.freeze_case("取消等待旧回件。"))
+        self.assertEqual(self.bind()["status"],"unchanged")
+        sql(f"UPDATE comment SET revision=2 WHERE id='{r}'")
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_scope_unpinned(self):
+        self.countersign(*self.freeze_case(pin=False))
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_scope_actual_stop(self):
+        self.countersign(*self.freeze_case("撤销即停。暂停本次执行。"))
+        self.assertEqual(self.bind()["status"],"blocked")
+
+    def test_scope_marker(self):
+        self.countersign(*self.freeze_case("撤销即停。\nAUTHZ-STOP/1"))
+        self.assertEqual(self.bind()["status"],"blocked")
+
     def test_notice_needs_both_original_author_and_separate_completed_review(self):
         cid,ref = self.notice_case()
         n = self.notice_member(cid, ref)

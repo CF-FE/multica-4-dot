@@ -199,11 +199,88 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION release_guard.notice_clarified(release_guard.journal) FROM PUBLIC;
 
+-- Administrative pins are inert without both native attestations. A pin binds
+-- a reviewed list of event IDs and content hashes, never a time interval.
+CREATE TABLE IF NOT EXISTS release_guard.scope_manifest(
+ scope text PRIMARY KEY REFERENCES release_guard.origin(scope),
+ manifest_sha text NOT NULL CHECK(manifest_sha ~ '^[0-9a-f]{64}$')
+);
+REVOKE ALL ON release_guard.scope_manifest FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION release_guard.scope_clarified(j release_guard.journal)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE pin text; cfg jsonb; src record; topic uuid; board uuid; header text; label text;
+BEGIN
+ IF j.event NOT IN ('baseline','INSERT') OR j.after_image ? 'stop_kind'
+    OR j.after_image->'signals' IS DISTINCT FROM '["all"]'::jsonb THEN RETURN false; END IF;
+ SELECT m.manifest_sha,o.config,o.issue_id INTO pin,cfg,board
+ FROM release_guard.scope_manifest m JOIN release_guard.origin o USING(scope)
+ WHERE m.scope=j.scope AND o.intact AND NOT o.suspended
+   AND o.config @> '{"auto_bound":true,"level":2,"adapter":"external_effect","action":"artifact.freeze",
+                     "purpose":"internal_script_freeze","max_uses":1}'::jsonb
+   AND jsonb_array_length(o.config->'executions')=1;
+ IF NOT FOUND THEN RETURN false; END IF;
+ topic:=(cfg->>'question')::uuid;
+ SELECT c.id,c.workspace_id,c.issue_id,c.parent_id,c.author_type,c.author_id,c.source_task_id,
+        c.type,c.created_at,c.updated_at,c.revision,c.deleted_at,c.content INTO src
+ FROM public.comment c WHERE c.id=j.comment_id AND c.issue_id=board AND c.workspace_id=(cfg->>'workspace')::uuid
+   AND c.revision=1 AND c.updated_at=c.created_at AND c.deleted_at IS NULL AND c.type='comment'
+   AND c.id NOT IN (topic,(cfg->>'authorization_source')::uuid)
+   AND c.content !~* 'AUTHZ-|QUALIFICATION-REVIEW|VOICE-STOP|全卡暂停|整卡暂停|停止执行|停止冻结|暂停冻结|撤销授权|取消授权|撤销本次'
+   AND encode(sha256(convert_to(c.content,'UTF8')),'hex')=j.after_image->>'sha'
+   AND ( (c.author_type='member' AND c.author_id=(cfg->>'approver')::uuid AND c.source_task_id IS NULL
+          AND c.parent_id IS DISTINCT FROM topic AND c.parent_id IS DISTINCT FROM (cfg->>'authorization_source')::uuid)
+      OR (c.author_type='agent' AND c.author_id=(cfg->>'agent')::uuid AND EXISTS (
+           SELECT FROM public.agent_task_queue t WHERE t.id=c.source_task_id AND t.agent_id=c.author_id
+            AND t.issue_id=board AND t.status='completed' AND c.created_at BETWEEN t.started_at AND t.completed_at)));
+ IF NOT FOUND THEN RETURN false; END IF;
+ -- Only a conditional expiry clause may postdate the question. Never let an
+ -- unrelated historical hold or a conditional phrase mask another withdrawal.
+ IF src.content ~ '撤销即停([。！；，,;[:space:]]|$)'
+    AND replace(src.content,'撤销即停','') !~* (cfg->>'withdrawal') THEN
+   label:='condition';
+ ELSIF j.event='baseline' AND EXISTS(SELECT FROM public.comment q WHERE q.id=topic
+        AND q.issue_id=board AND src.created_at<q.created_at)
+    AND src.content !~ '(暂停|取消|暂缓|终止|作废|不同意|撤回|收回|撤销)(本次|本卡|该授权|此授权|台本|原题|全部|执行|脚本|制作|录音|冻结|授权|许可|签票|一切)'
+    AND src.content ~ '撤销、[^。；]{1,55}即停|不同意则|取消[^。；]{1,35}(等待|查漏|只等)|取消(等待|只等)|暂停(此支|查源|[[:space:]]+[A-Za-z]+[[:space:]]+直调)' THEN
+   label:='other';
+ ELSE RETURN false;
+ END IF;
+ header:=concat('/note',chr(10),chr(10),'AUTHZ-SCOPE-CHECK/1 ',j.scope,' ',cfg#>>'{executions,0}',chr(10));
+ RETURN EXISTS(
+   SELECT FROM public.comment n
+   JOIN public.comment r ON r.parent_id=n.id AND r.issue_id=board AND r.workspace_id=n.workspace_id
+   JOIN public.agent_task_queue t ON t.id=r.source_task_id AND t.agent_id=r.author_id AND t.issue_id=board
+   JOIN public.agent g ON g.id=t.agent_id AND g.workspace_id=n.workspace_id AND g.archived_at IS NULL
+   WHERE n.issue_id=board AND n.workspace_id=src.workspace_id AND n.parent_id IS NULL
+     AND n.author_type='member' AND n.author_id=(cfg->>'approver')::uuid AND n.source_task_id IS NULL
+     AND n.type='comment' AND n.revision=1 AND n.updated_at=n.created_at AND n.deleted_at IS NULL
+     AND n.created_at>src.created_at AND starts_with(n.content,header)
+     AND encode(sha256(convert_to(n.content,'UTF8')),'hex')=pin
+     AND concat(j.seq,' ',src.id,' ',j.after_image->>'sha',' ',label)=ANY(string_to_array(n.content,chr(10)))
+     AND r.author_type='agent' AND r.author_id=(cfg->>'reviewer')::uuid AND r.author_id<>(cfg->>'agent')::uuid
+     AND r.author_id<>n.author_id AND r.type='comment' AND r.revision=1 AND r.deleted_at IS NULL
+     AND r.updated_at=r.created_at AND t.status='completed' AND t.started_at>n.created_at
+     AND r.created_at BETWEEN t.started_at AND t.completed_at
+     AND r.content=concat('/note',chr(10),chr(10),'AUTHZ-SCOPE-REVIEW/1 ',j.scope,' ',n.id,' ',pin)
+     AND EXISTS(SELECT FROM release_guard.journal h WHERE h.scope=j.scope AND h.comment_id=n.id
+                AND h.event='INSERT' AND h.seq>j.seq)
+     AND EXISTS(SELECT FROM release_guard.journal h WHERE h.scope=j.scope AND h.comment_id=r.id
+                AND h.event='INSERT' AND h.seq>j.seq)
+     AND NOT EXISTS(SELECT FROM release_guard.journal h WHERE h.scope=j.scope
+                    AND h.comment_id IN (src.id,n.id,r.id) AND h.event NOT IN ('baseline','INSERT'))
+ );
+END $$;
+REVOKE ALL ON FUNCTION release_guard.scope_clarified(release_guard.journal) FROM PUBLIC;
+
 -- Keep every raw signal. The existing reviewer-only exception is limited to
 -- a descriptive coverage disclaimer, never an instruction, edit or owner stop.
 CREATE OR REPLACE FUNCTION release_guard.signal_pending(j release_guard.journal)
-RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
- SELECT NOT EXISTS (
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog SET jit=off AS $$
+BEGIN
+ -- Check a pinned event before scanning the historical reviewer-only chain.
+ IF release_guard.scope_clarified(j) THEN RETURN false; END IF;
+ RETURN NOT EXISTS (
    SELECT FROM release_guard.origin o
    JOIN public.comment event_note ON event_note.id=j.comment_id AND event_note.issue_id=o.issue_id
    JOIN release_guard.journal orig ON orig.scope=o.scope AND orig.event IN ('INSERT','baseline')
@@ -283,7 +360,8 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
         '(^|[。；，,！[:space:]]|及)Guard[[:space:]]+撤销(状态|历史|记录)(不在(本|该)(次)?(核查|结论|查询|验证)?(范围)?内|未核实|未验证|未知)([。；，,！[:space:]]|$)', '', 'g'),
         '未见(针对)?(本次|该)(请求|授权)的撤销[。；，,！[:space:]]|实时撤销(状态)?(均)?未(独立)?核实', '', 'g') !~ '撤销'
  ) AND CASE WHEN j.event='baseline' AND j.after_image->>'kind'='member'
-            THEN NOT release_guard.notice_clarified(j) ELSE true END
+            THEN NOT release_guard.notice_clarified(j) ELSE true END;
+END
 $$;
 REVOKE ALL ON FUNCTION release_guard.signal_pending(release_guard.journal) FROM PUBLIC;
 CREATE FUNCTION release_guard.trigger_identity() RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
