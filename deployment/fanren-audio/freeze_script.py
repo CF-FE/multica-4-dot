@@ -11,7 +11,10 @@ import sys
 from tempfile import mkdtemp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import guard_writer as guard
+import guard_writer as native_guard
+
+# The decision loop substitutes a scope-bound writer here. Never unwrap it.
+guard = native_guard
 
 ACTION = "artifact.freeze"
 PURPOSE = "internal_script_freeze"
@@ -108,9 +111,44 @@ def inspect(actor, read, subject, attachment_comment):
     return notes
 
 
+def route(actor, read, subject, execution):
+    """Bind a write to the real Run, never change an operation to suit a reply route."""
+    issue = actor["issue"]
+    run, = [r for r in read("issue","runs",issue,"--active") if r["id"] == actor["task"]]
+    kind, trigger = run["kind"], run.get("trigger_comment_id")
+    require(run["agent_id"] == actor["agent"] and run["workspace_id"] == actor["workspace"]
+            and run["issue_id"] == issue and run["status"] == "running" and not run.get("restricted")
+            and ((kind == "direct" and not trigger)
+                 or (kind == "comment" and trigger == subject["parent_id"])))
+    rows = read("issue","comment","list",issue,"--full")
+    require(isinstance(rows,list) and rows)
+    questions = []
+    for row in rows:
+        require(row["issue_id"] == issue and not any(row.get(k) for k in
+                ("restricted","content_truncated","thread_folded","folded_count")))
+        body = row.get("content") or ""
+        if body.startswith("SCRIPT-FREEZE/1 "):
+            require("负责人冻结台本 "+subject["script_version"]+"，" not in body
+                    and execution not in body)
+        prefix = "是否同意以下限定授权？\nAUTHZ-REQUEST/1 "
+        if body.startswith(prefix):
+            doc = json.loads(body[len(prefix):])
+            if doc["action"] == ACTION and any(x["operation_id"] == subject["operation_id"]
+                                                for x in doc["subjects"]):
+                require(not row.get("parent_id") and not row.get("deleted_at")
+                        and doc["subjects"] == [subject] and doc["executions"] == [execution]
+                        and doc["agent"] == actor["agent"] and doc["purpose"] == PURPOSE
+                        and doc["issue"] == issue and doc["workspace"] == actor["workspace"]
+                        and doc["project"] == actor["project"] and doc["max_uses"] == 1
+                        and doc["candidate"] == sha256(native_guard.canonical([execution])).hexdigest())
+                questions.append(row["id"])
+    require(len(questions) <= 1)
+    return questions, rows
+
+
 def run(mode, parent, attachment, sha, version, attachment_comment=None):
     require(attachment_comment is None or guard.valid_uuid(attachment_comment))
-    require(mode in ("plan","freeze","receipt") and guard.valid_uuid(parent) and guard.valid_uuid(attachment)
+    require(mode in ("plan","check","freeze","receipt") and guard.valid_uuid(parent) and guard.valid_uuid(attachment)
             and guard.valid_hash(sha) and re.fullmatch("[A-Za-z0-9_.-]{1,64}",version))
     context = guard.resolve(ACTION)
     actor, token, rules = context
@@ -123,12 +161,30 @@ def run(mode, parent, attachment, sha, version, attachment_comment=None):
     def read(*args):
         return native(actor,token,*args)
 
-    notes = inspect(actor,read,subject,attachment_comment)
     if mode == "plan":
+        inspect(actor,read,subject,attachment_comment)
         return [subject]
+    if mode == "check":
+        inspect(actor,read,subject,attachment_comment)
+        questions, _ = route(actor,read,subject,execution)
+        matches = [r for r in rules if r["action"]==ACTION and execution in r["executions"]]
+        return dict(execution=execution, candidate=sha256(native_guard.canonical([execution])).hexdigest(),
+                    question=questions[0] if questions else None, bindings=len(matches),
+                    review_present=len(matches)==1 and bool(matches[0].get("review_ref")),
+                    reply_route=True, execution_permitted=False)
     rule, = [r for r in rules if r["action"] == ACTION and execution in r["executions"]]
     require(rule["purpose"] == PURPOSE and rule["adapter"] == "external_effect")
-    source, review = rule["authorization_source"], rule["review_ref"]["id"]
+    if mode == "freeze":
+        inspect(actor,read,subject,attachment_comment)
+    receipt = guard.request(token, dict(mode="receipt", task=actor["task"], scope=rule["id"], execution=execution))
+    require(receipt["execution"] == execution and receipt["scope"] == rule["id"]
+            and receipt["decision"] == rule["decision_id"] and receipt["action"] == ACTION)
+    source = rule["authorization_source"]
+    refs = receipt.get("refs") or []
+    review = refs[0] if len(refs)==1 else (rule.get("review_ref") or {}).get("id")
+    if not review:
+        return dict(execution=execution,comment=None,guard_status=receipt["status"],
+                    review_missing=True,execution_permitted=False)
     require(guard.valid_uuid(source) and guard.valid_uuid(review))
     marker = "SCRIPT-FREEZE/1 " + execution
     body = (f"{marker}\n负责人冻结台本 {version}，仅限内部制作输入。附件 {attachment}，SHA-256 {sha}。"
@@ -144,27 +200,40 @@ def run(mode, parent, attachment, sha, version, attachment_comment=None):
                 and n["source_task_id"] == task and n["revision"] == 1 and not n.get("deleted_at"))
         return n["id"]
 
-    receipt = guard.request(token, dict(mode="receipt", task=actor["task"], scope=rule["id"], execution=execution))
-    require(receipt["execution"] == execution and receipt["scope"] == rule["id"]
-            and receipt["decision"] == rule["decision_id"] and receipt["action"] == ACTION)
+    notes = read("issue","comment","list",issue,"--thread",parent,"--full")
     existing = lookup(notes,receipt.get("task"))
     if mode == "receipt" or existing or receipt["status"] not in ("not_registered","expired"):
         return dict(execution=execution, comment=existing, guard_status=receipt["status"])
 
+    require(not receipt.get("used") and (rule.get("review_ref") or {}).get("id")==review)
+
+    def recheck(cfg, operation):
+        require(cfg == rule and operation == execution)
+        questions, rows = route(actor,read,subject,execution)
+        require(len(questions)==1)
+        answer, = [row for row in rows if row["id"] == source]
+        require(answer.get("parent_id")==questions[0] and answer.get("author_type")=="member"
+                and not answer.get("deleted_at"))
+        require(not lookup(inspect(actor,read,subject,attachment_comment),actor["task"]))
+
     def post(operation, approval, independent):
         require((operation,approval,independent) == (execution,source,review))
-        require(not lookup(inspect(actor,read,subject,attachment_comment),actor["task"]))
+        recheck(rule, operation)
         read("issue","comment","add",issue,"--parent",parent,"--content",body,"--idempotency-key",execution)
         comment = lookup(read("issue","comment","list",issue,"--thread",subject["parent_id"],"--full"),actor["task"])
         require(comment)
         return dict(execution=execution,comment=comment)
 
-    return guard.run_attested(ACTION, subject, post, context=context)
+    if guard is native_guard:
+        # Keep the shared client byte-identical to the deployed role package.
+        require(ACTION == "artifact.freeze")
+        return guard._execute(ACTION,subject,None,post,context=context,attested=True,recheck=recheck)
+    return guard.run_attested(ACTION, subject, post, context=context, recheck=recheck)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode",choices=("plan","receipt","freeze"))
+    parser.add_argument("mode",choices=("plan","check","receipt","freeze"))
     parser.add_argument("--attachment-comment", help="original attachment comment if on another branch")
     for name in ("parent","attachment","sha","version"):
         parser.add_argument("--"+name, required=True)

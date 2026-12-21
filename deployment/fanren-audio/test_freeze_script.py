@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -49,12 +50,24 @@ class Freeze(unittest.TestCase):
             self.addCleanup(m.stop)
         subject, = f.run("plan",*self.args)
         self.execution = f.guard.operation(f.ACTION,subject,a["project"])
+        self.live = dict(id=a["task"],kind="direct",agent_id=a["agent"],issue_id=a["issue"],
+                         workspace_id=a["workspace"],status="running")
+        self.question = dict(action=f.ACTION,agent=a["agent"],issue=a["issue"],workspace=a["workspace"],
+                             project=a["project"],subjects=[subject],executions=[self.execution],max_uses=1,
+                             candidate=sha256(f.guard.canonical([self.execution])).hexdigest(),purpose=f.PURPOSE)
+        self.root = uid()
         source = uid()
         self.rules.append(dict(id="native_"+source.replace("-",""),executions=[self.execution],action=f.ACTION,
                                authorization_source=source,review_ref=dict(id=uid()),adapter="external_effect",
                                purpose=f.PURPOSE,decision_id=uid()))
 
     def native(self, actor, token, *args):
+        if args[:2] == ("issue","runs"):
+            return [self.live]
+        if args[:3] == ("issue","comment","list") and args[4:]==("--full",):
+            return self.rows + [dict(id=self.rules[0]["authorization_source"],issue_id=actor["issue"],
+                                    author_type="member",parent_id=self.root),dict(id=self.root,issue_id=actor["issue"],
+                                    content="是否同意以下限定授权？\nAUTHZ-REQUEST/1 "+json.dumps(self.question))]
         if args[:2] == ("attachment","download"):
             folder = Path(args[-1])
             self.assertEqual(folder.parent,self.workspace)
@@ -73,7 +86,9 @@ class Freeze(unittest.TestCase):
             return self.rows
         return {"issue":self.card,"project":self.team}[args[0]]
 
-    def authorize(self, action, execution, nonce, context):
+    def authorize(self, action, execution, nonce, context, *, recheck):
+        recheck(self.rules[0],execution)
+        recheck(self.rules[0],execution)
         self.status = "unknown"
         return "fixture",None,dict(mode="report",execution=execution)
 
@@ -93,6 +108,76 @@ class Freeze(unittest.TestCase):
         self.rows[-1]["revision"] = 2
         with self.assertRaises(PermissionError):
             f.run("receipt",*self.args)
+
+    def test_wrong_trigger_or_duplicate_candidate_stops_before_spend(self):
+        for trigger in (uid(),None):
+            with patch.dict(self.live,kind="comment",trigger_comment_id=trigger),self.assertRaises(PermissionError):
+                f.run("freeze",*self.args)
+        with patch.dict(self.question["subjects"][0],parent_id=uid()),self.assertRaises(PermissionError):
+            f.run("freeze",*self.args)
+        self.assertEqual(self.status,"not_registered")
+        self.assertFalse(self.writes)
+
+    def test_comment_route_check_is_read_only(self):
+        with patch.dict(self.live,kind="comment",trigger_comment_id=self.args[0]), patch.object(f.guard,"request") as req:
+            result=f.run("check",*self.args)
+            self.assertTrue(result["reply_route"])
+            self.assertEqual(result["question"],self.root)
+            self.assertFalse(result["execution_permitted"])
+            req.assert_not_called()
+
+    def test_lost_post_ack_reconciles_by_original_id(self):
+        def lost(actor,token,*args):
+            value = self.native(actor,token,*args)
+            if args[:3]==("issue","comment","add"):
+                raise TimeoutError()
+            return value
+        with patch.object(f,"native",side_effect=lost), self.assertRaises(TimeoutError):
+            f.run("freeze",*self.args)
+        self.assertEqual(f.run("receipt",*self.args)["comment"],self.rows[-1]["id"])
+        self.assertEqual(f.run("freeze",*self.args)["guard_status"],"unknown")
+        self.assertEqual(len(self.writes),1)
+
+    def test_bound_continuation_checks_both_plan_and_route(self):
+        with patch.object(sys,"path",[str(root.parents[1]),*sys.path]):
+            from decision_loop.resume import BoundWriter
+        a = self.actor
+        rt = SimpleNamespace(context=SimpleNamespace(agent_id=a["agent"],run_id=a["task"]),
+                             checkpoint=SimpleNamespace(workspace_id=a["workspace"],
+                             project_id=a["project"],issue_id=a["issue"]))
+        r = self.rules[0]
+        r["review_ref"].update(sha="a"*64,revision=1)
+        r["candidate"]=self.question["candidate"]
+        plan = dict(intent=self.execution,scope=r["id"],action=f.ACTION,purpose=f.PURPOSE,
+                    candidate=r["candidate"],review=r["review_ref"]["id"],review_sha="a"*64)
+        checks = []
+        writer = BoundWriter(rt,f.native_guard,plan,lambda *args:checks.append(args))
+        with patch.object(f,"guard",writer):
+            result=f.run("freeze",*self.args)
+            self.assertEqual(f.run("receipt",*self.args)["comment"],result["comment"])
+        self.assertEqual(checks,[(r["id"],self.execution)]*2)
+        self.assertEqual(len(self.writes),1)
+
+    def test_route_change_after_prepare_prevents_consumption(self):
+        def changed(action,execution,nonce,context,*,recheck):
+            recheck(self.rules[0],execution)
+            self.live.update(kind="comment",trigger_comment_id=uid())
+            recheck(self.rules[0],execution)
+            self.fail("consumption reached")
+        with patch.object(f.guard,"authorize",side_effect=changed), self.assertRaises(PermissionError):
+            f.run("freeze",*self.args)
+        self.assertFalse(self.writes)
+
+    def test_consumed_receipt_survives_review_and_attachment_loss(self):
+        existing=f.run("freeze",*self.args)
+        self.rules[0]["review_ref"]=None
+        self.rows[0]["attachments"]=[]
+        self.live.update(kind="comment",trigger_comment_id=uid())
+        with patch.object(f.guard,"request",return_value=dict(execution=self.execution,scope=self.rules[0]["id"],
+                decision=self.rules[0]["decision_id"],action=f.ACTION,status="writer_returned",task=self.actor["task"],
+                refs=[self.rows[-1]["content"].split("独审 ")[1].split("。")[0]])):
+            self.assertEqual(f.run("receipt",*self.args)["comment"],existing["comment"])
+        self.assertEqual(len(self.writes),1)
 
     def test_reader_rejects_replaced_source_or_manifest(self):
         import role_reader

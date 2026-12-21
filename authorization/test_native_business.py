@@ -206,12 +206,16 @@ class Business(unittest.TestCase):
         meta=dict(id=asset,issue_id=self.card,workspace_id=self.ws,comment_id=parent,
                   uploader_id=self.owner,uploader_type="member",size_bytes=len(data),filename="test.txt")
         def native(actor,token,*args):
+            if args[:2]==("issue","runs"):
+                return [dict(id=self.task,kind="direct",agent_id=self.agent,issue_id=self.card,
+                             workspace_id=self.ws,status="running")]
             if args[:2]==("attachment","download"):
                 path=Path(args[-1])/"test.txt"
                 path.write_bytes(data)
                 return dict(id=asset,filename=path.name,path=str(path),size=str(len(data)))
             if args[:3]==("issue","comment","list"):
-                rows=json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE id='{parent}' OR parent_id='{parent}'"))
+                where = f"issue_id='{self.card}'" if "--thread" not in args else f"id='{parent}' OR parent_id='{parent}'"
+                rows=json.loads(sql(f"SELECT json_agg(c) FROM comment c WHERE {where}"))
                 next(r for r in rows if r["id"]==parent)["attachments"]=[meta]
                 return rows
             if args[:3]==("issue","comment","add"):

@@ -190,6 +190,11 @@ def check_inputs(spec, folder, doc):
     require(spec["library_origin"] == dict(record_id=pin["comment"], sha256=pin["sha256"], revision="1")
             and digest(canonical(doc)) == pin["sha256"], "unrelated Library source")
     require(spec["contracts"].keys() == doc["entries"].keys(), "wrong catalog cast")
+    if "reference_index" in spec and "tsv" in spec:
+        from first_episode import compile_turns
+        asset(folder, spec["reference_index"])
+        _, speakers = compile_turns(spec,folder)
+        check_turns(doc,speakers)
     for name, entry in doc["entries"].items():
         contract = load(asset(folder, spec["contracts"][name]))
         require(contract["speaker"] == name and contract["registry_id"] == entry["registry_id"]
@@ -201,6 +206,13 @@ def check_inputs(spec, folder, doc):
         else:
             proof = contract
         require(all(proof[k] == v for k,v in material.items()), "registered voice changed")
+
+
+def check_turns(doc, speakers):
+    require(speakers.keys() == doc["entries"].keys(), "different recording cast")
+    for name, turns in speakers.items():
+        require(["P"+p["turn"] for p,_ in turns] == doc["entries"][name]["turns"],
+                "speaker turn order or membership differs")
 
 
 def inspect_register(*, audit=False):

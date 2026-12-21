@@ -35,6 +35,25 @@ class Boundaries(TestCase):
                     self.assertNotEqual(outcome,"completed")
                 write.assert_not_called()
 
+    def test_freeze_recheck_preserves_bound_writer_checks(self):
+        self.plan["action"]=self.rule["action"]="artifact.freeze"
+        self.client.operation.return_value=self.execution
+        guard=resume.BoundWriter(self.rt,self.client,self.plan,self.recheck)
+        route=Mock()
+        guard.run_attested("artifact.freeze",{},Mock(),recheck=route)
+        call=self.client._execute.call_args.kwargs
+        self.assertTrue(call["attested"])
+        for phase in ("prepare","consume"):
+            call["recheck"](self.rule,self.execution)
+        self.assertEqual(self.recheck.call_count,2)
+        self.assertEqual(route.call_count,2)
+        with self.assertRaises(PermissionError):
+            call["recheck"](self.rule|dict(id="other"),self.execution)
+        self.assertEqual(route.call_count,2)
+        route.side_effect=PermissionError("wrong parent")
+        with self.assertRaisesRegex(PermissionError,"wrong parent"):
+            call["recheck"](self.rule,self.execution)
+
     def test_wrong_review_scope_and_changed_condition(self):
         for name in reply.ACTIONS:
             self.plan["action"]=self.rule["action"]=name

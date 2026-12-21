@@ -121,8 +121,9 @@ def attest(spec, read):
             "，仅限内部制作输入。附件 "+uuid(spec["freeze_attachment"])+"，SHA-256 "+spec["source"]["sha256"]+
             "。批准 "+uuid(spec["freeze_approval"])+"，独审 "+uuid(spec["freeze_review"])+
             "。不含领用、录音或发布许可。")
-    require(native_note(origin,frozen,spec["lead"],body,read)["parent_id"]==spec["freeze_parent"],
-            "wrong freeze parent")
+    posted = native_note(origin,frozen,spec["lead"],body,read)
+    require(posted["parent_id"]==spec["freeze_parent"], "wrong freeze parent")
+    return posted
 
 
 def review(evidence, issue, prior, decision, author, read):
@@ -167,6 +168,30 @@ def shared_window(read, coords):
         grants, endings = role_window.read_windows(cached,dict(coords,owner_id=owner))
         require(not grants.keys()-endings.keys(),"another owner holds a GPU window")
     return role_window.verify_window(cached,coords)
+
+
+def check_pair(guard, spec, task, now, claim, action, generation):
+    """Preflight the exact pair on the assigned Run without acquiring either ticket."""
+    require(action in ("recording.produce","recording.rework") and all(
+        claim[k] == generation[k] for k in ("workspace_id","project_id","issue_id","resource","grant_id","operation_id")),
+        "different generation target")
+    for op, subject in (("recording.claim",claim),(action,generation)):
+        actor, token, rules = guard.resolve(op)
+        first_identity.verify(spec,actor,task,now,managed_voice.WALL_SECONDS+5)
+        require(all(subject[k+"_id"]==actor[k] for k in ("workspace","project","issue")), "foreign slot")
+        execution = guard.operation(op,subject,actor["project"])
+        matches = [r for r in rules if r["action"] == op and execution in r["executions"]
+                   and r["adapter"] == "external_effect"
+                   and all(r[k] == actor[k] for k in ("issue","workspace","project","agent"))]
+        require(len(matches)==1 and matches[0].get("review_ref"), "missing binding or review for "+op)
+        rule, = matches
+        route = guard.request(token,dict(mode="route_check",task=task,scope=rule["id"],execution=execution))
+        require(route["status"]=="eligible" and route["execution"]==execution and route["scope"]==rule["id"]
+                and all(route[k]==rule[k] for k in ("action","candidate","purpose"))
+                and route["review"]==uuid(rule["review_ref"]["id"]) and route["review_sha"]==rule["review_ref"]["sha"]
+                and all(route["actor"][k]==actor[k] for k in ("agent","issue","workspace","project","task"))
+                and route["actor"]["specialist"]==actor["agent"] and route["actor"]["lead"]==spec["lead"],
+                "reconcile Guard route for "+op)
 
 
 class EpisodeCast(role_cast.Cast):
@@ -223,6 +248,14 @@ class EpisodeCast(role_cast.Cast):
             options["base"] = runtime_input(self.folder/"inputs", role["base"])
         return episode, managed_voice.load_context(self.scope["rows"],
                     digest(Path(managed_voice.__file__).read_bytes()),held,**options)
+
+    def native_job(self, profile, claim, *, plan_new=False, plan_only=False):
+        result = super().native_job(profile,claim,plan_new=plan_new,plan_only=plan_only)
+        if plan_new and not plan_only and "voice_register" in self.spec:
+            import guard_writer
+            check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
+                       self.claim_subject(),self.recording_action,result[1].subject(self.slot))
+        return result
 
     def read(self,*args):
         raw = subprocess.check_output([os.environ["MULTICA_CLI_PATH"],"--workspace-id",

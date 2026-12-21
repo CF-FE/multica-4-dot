@@ -43,17 +43,21 @@ class BoundWriter:
             raise PermissionError("different grant")
         return actor, token, [rule]
 
-    def _write(self, action, subject, effect, *, nonce=None, attested=False):
+    def _write(self, action, subject, effect, *, nonce=None, attested=False, recheck=None):
         actor,token,rules = self.resolve(action)
         if self.operation(action,subject,actor["project"]) != self.execution:
             raise PermissionError("writer operation mismatch")
+        def check(rule, execution):
+            self.check(rule, execution)
+            if recheck is not None:
+                recheck(rule, execution)
         return self.client._execute(action,subject,nonce,effect,context=(actor,token,rules),
-                                    attested=attested,recheck=self.check)
+                                    attested=attested,recheck=check)
 
-    def run_attested(self, action, subject, effect, *, context=None):
+    def run_attested(self, action, subject, effect, *, context=None, recheck=None):
         if action not in ("artifact.freeze","cover.adopt"):
             raise PermissionError("unexpected attestation")
-        return self._write(action,subject,effect,attested=True)
+        return self._write(action,subject,effect,attested=True,recheck=recheck)
 
     def run_protected(self, action, subject, effect):
         if action not in ("episode.accept","cover.claim","recording.claim"):

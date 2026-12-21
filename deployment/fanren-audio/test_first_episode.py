@@ -241,6 +241,16 @@ class FirstEpisodeTests(TestCase):
             with self.assertRaisesRegex(ValueError,"charged"):
                 obj.protected("recording.claim",lambda:None)
 
+    def test_revoked_after_claim_retains_pending_without_local_debit(self):
+        obj=self.materialize(1)
+        with patch.object(role_cast.Cast,"protected",side_effect=lambda _,effect:effect()), \
+             patch.object(obj,"live",side_effect=PermissionError("revoked")), self.assertRaises(PermissionError):
+            obj.protected("recording.claim",lambda:self.fail("attempted write"))
+        self.assertTrue(obj.pending_path().exists())
+        self.assertFalse((self.folder/"first-quota.sqlite3").exists())
+        with self.assertRaisesRegex(ValueError,"reconcile previous Guard"):
+            obj.ensure_ready()
+
     def test_plan_and_supervised_subjects_match_without_execution(self):
         obj=self.materialize(1)
         controls=SimpleNamespace(plain=lambda _:None)
@@ -354,7 +364,6 @@ class FirstEpisodeTests(TestCase):
 
     def test_publisher_and_writer_check_real_evidence_protocol(self):
         import first_release
-        self.enterContext(patch.object(first_release,"baseline",return_value=fe.load(fe.canonical(self.spec))))
         spec=self.spec
         spec.update(freeze_attachment=spec["text_attachment"],freeze_issue=uid(45),freeze_parent=uid(46),
                     freeze_approval=uid(47),freeze_review=uid(48),evidence=dict(lead=uid(49),reviewer=uid(50),freeze=uid(51)))
@@ -363,6 +372,7 @@ class FirstEpisodeTests(TestCase):
                      purpose="internal_script_freeze",script_version="v1")
         key=fe.digest(fe.canonical([uid(2),"artifact.freeze",subject]))
         spec["freeze_execution"]=str(fc.uuid5(fc.NAMESPACE_URL,"guard.operation/v1/"+key))
+        self.enterContext(patch.object(first_release,"baseline",return_value=fe.load(fe.canonical(spec))))
         freeze=fe.load((self.inputs/"freeze.json").read_bytes())
         freeze["execution_id"]=spec["freeze_execution"]
         spec["freeze"]=self.put("freeze.json",freeze)

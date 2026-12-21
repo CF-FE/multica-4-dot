@@ -20,7 +20,7 @@ EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py",
 def baseline():
     # The administrative build target is fixed independently of the candidate.
     raw = (HERE/"first-179.json").read_bytes()
-    require(digest(raw)=="fa4aa8c15715026627ef9a56ce13717718dc432e619b399b924497fda72ed7a8",
+    require(digest(raw)=="c35414bc88839d73cc1ef5a5ebbfd24d1c054273dd251d9995bb8fdee3eea9a9",
             "project input baseline changed")
     return load(raw)
 
@@ -29,7 +29,8 @@ def check_baseline(spec):
     base = baseline()
     if "resource_mandate" in base:
         require(spec.get("resource_mandate")==base["resource_mandate"], "resource mandate changed")
-    for key in ("catalog_writer", "catalog_mandate", "voice_register", "required_base"):
+    for key in ("catalog_writer", "catalog_mandate", "voice_register", "required_base",
+                "freeze_issue", "freeze_parent", "freeze_execution"):
         if key in base:
             require(spec.get(key) == base[key], "registered source changed: "+key)
     for key in ("schema","workspace_id","project_id","issue_id","episode","version","directory",
@@ -61,10 +62,13 @@ def assemble(path, expected, inputs, sources, read):
     uid=uuid(spec["issue_id"])
     require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"missing reviewer")
     from first_cast import attest, current_project
-    attest(spec,read)
+    posted = attest(spec,read)
     current_project(spec, read)
     from voice_catalog import check_release
     check_release(spec, inputs, read)
+    if "voice_register" in baseline():
+        import first_guard
+        first_guard.confirm(spec, posted)
     files={key:sources[key] for key in SHARED}
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})
     key = b"ENROLLED = {}"

@@ -42,18 +42,19 @@ Get-FileHash -Algorithm SHA256 -LiteralPath 'D:\fanren-workspace\clou117-1102\in
 
 [freeze_script.py](../../deployment/fanren-audio/freeze_script.py) 与 guard_writer.py 同目录安装。仅限可将同版正式输入固定为一件已上传原卡附件的场景。多件输入须先按原流程核实整份清单和逐件摘要。客户端只验证指定附件，不会自动核验清单所列其他文件。业务独审仍需核同版及用途。
 
-使用原生 Run 注入的绝对路径 MULTICA_CLI_PATH，不搜索 PATH。默认只读父帖所在完整线程。附件在另一分支时指定 --attachment-comment 原交件评论 UUID，单独查该线程中的对应评论，不扫描全卡。实际发帖前重读原件。
+使用原生 Run 注入的绝对路径 MULTICA_CLI_PATH，不搜索 PATH。取件沿原父帖所在完整线程。附件在另一分支时指定 `--attachment-comment` 原交件评论 UUID。检查写入路径时另读同卡可见的完整评论列表，核冲突、原题与直接答复，不输出无关正文。可见范围不完整时停止。
 
-在现任项目负责人接手的原生在办 Run，使用早已核实的原父帖 UUID、附件 UUID、附件原始 SHA-256 和短版本号。评论触发的 Run 须用实际触发评论。各次参数保持一致。
+现任项目负责人在原生在办 Run 使用固定业务父帖 UUID、附件 UUID、附件原始 SHA-256 和短版本号。业务父帖参与执行号计算。独立授权根题、答复及新触发帖各有原号。评论触发时只有触发帖即业务父帖才可写，否则回到获准的无评论触发 direct Run。不得换父帖、换副本或重发原题来适配路由。
 
 ```bash
 python3 -IB freeze_script.py plan --parent "$PARENT" --attachment "$FILE_ID" --sha "$SHA256" --version "$VERSION"
+python3 -IB freeze_script.py check --parent "$PARENT" --attachment "$FILE_ID" --sha "$SHA256" --version "$VERSION"
 python3 -IB freeze_script.py receipt --parent "$PARENT" --attachment "$FILE_ID" --sha "$SHA256" --version "$VERSION"
 ```
 
-plan 只输出受管动作的 subjects 数组，按 artifact.freeze 与 internal_script_freeze 走明确许可和业务独审。receipt 仅供已有绑定对账。两者需原生可读身份。正式执行时，获权负责人将 plan 换为 freeze，**会实际消费并发布冻结评论**。不得用于试运行。
+plan 输出动作清单。check 核回帖路径、同对象唯一原题、执行号、绑定数和独审引用是否存在，只作诊断。receipt 对已绑定的原号查账，先读已耗与原审核引用，取件失效或当前审核撤回不重做冻结。三者均不新建绑定、不签票。实际 bind 会写入授权绑定，prepare 会占票。只有原题已获直接明确答复、同版独审和实际资格均已核实，获权负责人才能用 freeze **实际消费并发布冻结评论**。
 
-写入前重核项目负责人、在办卡、原父帖、附件上传归属和下载摘要。Guard 签票及消费后再查上述条件，按原执行号作为幂等键，在原父帖下发布固定正文，回读执行号、批准和独审引用、原任务、作者、修订及内容。并发变更仍可能在重验与原生发帖之间发生。未消费、已消费但无确定回执、丢响应时先查原号及原帖，不换号重发。writer_returned 仅证明写者返回，冻结不代表同意录音或发布。当前 Run 不再可读时由具权主体沿原卡与 Guard 账核收。
+签票前、消费前及写帖前重核实际 Run、原题和直接答复关系、项目负责人、在办卡、原父帖、附件归属和下载摘要。受管接续同时保留原计划和独审校验。按原执行号作为幂等键，在原父帖下发布固定正文，回读执行号、批准和独审引用、原任务、作者、修订及内容。最后复查和发帖之间仍可能发生变更。丢响应、已耗无帖或有帖无回报都按原号对账，绝不靠换号重发。writer_returned 只证写者返回。当前 Run 不再可读时由具权主体沿原卡与 Guard 账核收。
 
 隔离测试 `python3 -IB deployment/fanren-audio/test_freeze_script.py` 覆盖受管回调与同号复查、作者和对象错绑、附件改变、未知结果、撤权及改帖。原卡 CLOU-117 只读核过原生返回字段。未在真实负责人 Run 发帖，直接评论旁路与下游正式输入校验仍待验。
 
