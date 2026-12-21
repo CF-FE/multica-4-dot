@@ -57,6 +57,33 @@ def prerequisites(group,slot,pilots=()):
     return local if slot in pilots else tuple(dict.fromkeys((*pilots,*local)))
 
 
+def current_project(spec, read):
+    # Compare live authority with the reviewed release, never adopt a new lead implicitly.
+    if "resource_mandate" in spec:
+        grant = spec["resource_mandate"]
+        origin = read("issue","get",uuid(grant["issue"]))
+        require(origin["id"] == grant["issue"] and origin["project_id"] == spec["project_id"]
+                and origin["workspace_id"] == spec["workspace_id"] and not origin.get("archived_at"),
+                "foreign resource mandate")
+        rows = read("issue","comment","list",origin["id"],"--thread",uuid(grant["comment"]),"--full")
+        source, = [r for r in rows if r["id"] == grant["comment"]]
+        require(source["issue_id"] == origin["id"] and source["revision"] == 1
+                and source["author_type"] == "member" and source["author_id"] == uuid(grant["member"])
+                and not source.get("deleted_at") and not source.get("content_truncated")
+                and digest(source["content"].encode()) == grant["sha256"], "invalid resource mandate")
+    card = read("issue","get",spec["issue_id"])
+    project = read("project","get",spec["project_id"])
+    require(card["id"] == spec["issue_id"]
+            and card["project_id"] == project["id"] == spec["project_id"]
+            and card["workspace_id"] == project["workspace_id"] == spec["workspace_id"]
+            and not card.get("archived_at") and not project.get("archived_at")
+            and project["lead_type"] == "agent" and project["lead_id"] == spec["lead"],
+            "project or lead changed")
+    if spec.get("base_approvals"):
+        require(spec["library_reader"] == spec["lead"], "unappointed Library reader")
+    return card
+
+
 def attest(spec, read):
     # The publisher and the native writer independently check the same frozen
     # episode, registry and all referenced contracts, never a loose voice label.
@@ -71,6 +98,8 @@ def attest(spec, read):
     for role in ("reviewer","lead"):
         note = uuid(spec["evidence"][role])
         expected = "/note\n\nFIRST-INPUTS/1 "+digest(canonical(pins))
+        if role == "reviewer" and spec.get("base_approvals") and spec["library_reader"] == spec["lead"]:
+            expected += "\nLIBRARY-SOURCE/1 "+digest(canonical(spec["library_origin"]))
         native_note(issue,note,spec[role],expected,read)
     frozen = uuid(spec["evidence"]["freeze"])
     origin = uuid(spec["freeze_issue"])
@@ -222,15 +251,10 @@ class EpisodeCast(role_cast.Cast):
                     and writer["permission_mode"] == "private" and not writer.get("invocation_targets")
                     and writer["max_concurrent_tasks"] == 1, "writer scope drift")
             first_registry.binding(self.spec, self.folder/"inputs")
-        card = self.read("issue","get",issue)
-        project = self.read("project","get",self.spec["project_id"])
-        require(card["id"]==issue and card["identifier"]=="CLOU-"+str(self.spec["issue_number"])
-                and card["project_id"]==project["id"]==self.spec["project_id"]
-                and card["workspace_id"]==project["workspace_id"]==self.spec["workspace_id"]
+        card = current_project(self.spec, self.read)
+        require(card["identifier"]=="CLOU-"+str(self.spec["issue_number"])
                 and card["assignee_type"]=="agent" and card["assignee_id"]==self.spec["writer"]
-                and project["lead_type"]=="agent" and project["lead_id"]==self.spec["lead"]
-                and card["status"]=="in_progress" and not card.get("archived_at")
-                and not project.get("archived_at") and card["blocked_count"]==0,
+                and card["status"]=="in_progress" and card["blocked_count"]==0,
                 "not the active assigned writer")
         # Local to this check only. Never carry a pre-claim snapshot across a
         # Guard call or use a partial thread for a different card or schedule.

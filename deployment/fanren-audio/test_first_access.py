@@ -71,6 +71,67 @@ class Access(unittest.TestCase):
         with patch.dict(run,status="running"), self.assertRaises(ValueError):
             fc.attest(self.spec,read)
 
+    def test_current_project_reader(self):
+        base=release.baseline()
+        roles=base["roles_binding"]
+        self.assertEqual(roles["lead"],roles["library_reader"])
+        spec=dict(base,**roles,enabled=True,base_approvals={"C001":{}})
+        release.check_baseline(spec)
+        card=dict(id=spec["issue_id"],project_id=spec["project_id"],workspace_id=spec["workspace_id"])
+        project=dict(id=card["project_id"],workspace_id=card["workspace_id"],
+                     lead_id=roles["lead"],lead_type="agent")
+        grant=dict(spec["resource_mandate"],sha256=fe.digest(b"fixture"))
+        source=dict(id=grant["comment"],issue_id=grant["issue"],author_type="member",
+                    author_id=grant["member"],revision=1,content="fixture")
+        with self.assertRaisesRegex(ValueError,"resource mandate changed"):
+            release.check_baseline(dict(spec,resource_mandate=None))
+        spec["resource_mandate"]=grant
+        def read(kind,op,key,*args):
+            if op=="comment":
+                return [source]
+            if key==grant["issue"]:
+                return dict(card,id=key)
+            return card if kind=="issue" else project
+        self.assertIs(fc.current_project(spec,read),card)
+        for target,change in ((project,dict(lead_id=uid(12))), (project,dict(archived_at="now")),
+                              (card,dict(project_id=uid(12))), (card,dict(workspace_id=uid(12))),
+                              (source,dict(revision=2)),(source,dict(author_id=uid(42))),
+                              (source,dict(content="altered")),(source,dict(deleted_at="now")),
+                              (spec,dict(library_reader=uid(66)))):
+            with patch.dict(target,change),self.assertRaises(ValueError):
+                fc.current_project(spec,read)
+        with self.assertRaisesRegex(ValueError,"unappointed"):
+            release.check_baseline(dict(spec,resource_mandate=base["resource_mandate"],
+                                        lead=uid(12),library_reader=uid(12)))
+
+    def test_lead_readback_needs_independent_source_in_existing_review(self):
+        spec = self.spec
+        spec["library_reader"] = spec["lead"]
+        self.export.update(reader=spec["lead"],source_sha256="4"*64)
+        spec["library"]=self.put("library.json",self.export)
+        with self.assertRaisesRegex(ValueError,"independent Library"):
+            registry.binding(spec,self.inputs)
+        origin = dict(record_id="fixture",revision="r1",sha256="4"*64)
+        spec["library_origin"]=origin
+        self.assertEqual(registry.binding(spec,self.inputs),spec["library"]["sha256"])
+        for change in (dict(record_id=""),dict(revision="other"),dict(sha256="5"*64)):
+            with patch.dict(origin,change),self.assertRaises(ValueError):
+                registry.binding(spec,self.inputs)
+        with patch.dict(spec["registry"],sha256=origin["sha256"]),self.assertRaises(ValueError):
+            registry.binding(spec,self.inputs)
+        spec["evidence"]=dict(library=uid(71),lead=uid(72),reviewer=uid(73))
+        # Observe the actual expected note before unrelated freeze checks.
+        captured=[]
+        def capture(issue,note,author,body,read):
+            captured.append((author,body))
+            if author==spec["lead"] and note==uid(72):
+                raise StopIteration
+        with patch.object(fc,"native_note",side_effect=capture),self.assertRaises(StopIteration):
+            fc.attest(spec,None)
+        self.assertEqual(captured[1][0],spec["reviewer"])
+        self.assertTrue(captured[1][1].endswith("\nLIBRARY-SOURCE/1 "+fe.digest(fe.canonical(origin))))
+        self.assertNotIn("LIBRARY-SOURCE",captured[2][1])
+
     def test_native_identity_reservation_and_scope(self):
         actor=dict(task=uid(12),workspace=uid(1),project=uid(2),issue=uid(3),agent=uid(6))
         now=datetime(2026,12,1,tzinfo=timezone.utc)

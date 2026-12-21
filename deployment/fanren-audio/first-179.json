@@ -23,8 +23,14 @@
     "lead":"24b84d8a-54b6-4a42-8bf1-221ee61930cd",
     "writer":"5e95d31e-f625-4197-be12-71920608e4ed",
     "writer_runtime":"43bd3542-b1bb-4ddf-811d-d685585d7c38",
-    "library_reader":"3aa364b1-d5a8-4213-bb5f-282131e4def7"
+    "library_reader":"24b84d8a-54b6-4a42-8bf1-221ee61930cd"
   },
   "required_base":["韩立","旁白"],
+  "resource_mandate":{
+    "issue":"01a290b1-99ac-7d23-8792-e895d62f0053",
+    "comment":"01a296b7-f250-7d77-86a8-37759ae8c60f",
+    "member":"e4bbeb4b-52ec-44bd-94c1-0795c376ed05",
+    "sha256":"e7baac93db9d672d6345d547a9eed38fb5154883eb9dac9bb218246bb3534a6f"
+  },
   "contracts":{}
 }

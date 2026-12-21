@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.34"
+  version: "0.16.35"
 ---
 
 # Multica 后端接入
@@ -45,6 +45,8 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 ## 任务项目归属
 
 从本侧发起的 Multica 任务，创建时必须归入目标 workspace 内的一个项目。子任务、返工和验收沿用原项目。独立工作优先复用交付目标相符的现有项目，确认没有合适项目时先建一个，再以 `--project <project-id>` 建单。项目归属有歧义时先澄清。创建响应不明时先对账。创建后读回 Issue 的 `project_id`，与预期一致才确认归属。
+
+新建或移交项目时沿工作区协作规范核现任、资源范围、委托及实际入口。用 `project resource list <project-id>` 查原生关联，挂载不授底层读写权。项目管理权限限本项目条目。
 
 创建新项目或调整 Agent 的决策 MCP 分配后，按 `workspace-coordination` 核原生项目 UUID、负责人任命、实际服务身份和项目授权。腾讯 `cloud-work` 纳入策略的项目由服务核原生 Agent 任命及已绑定的独立身份，派生 v2 `register`；缺项交有权管理员处理。决策请求用真实项目 UUID，是否走 v2 按本项目场景发布及宿主绑定核实。普通项目建单、执行和复审沿原工作流办理。
 

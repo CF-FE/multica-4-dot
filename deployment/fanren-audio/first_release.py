@@ -19,13 +19,15 @@ EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py",
 def baseline():
     # The administrative build target is fixed independently of the candidate.
     raw = (HERE/"first-179.json").read_bytes()
-    require(digest(raw)=="36914cd40986989d1760d1b0c327b8fd499e164341ba9b2ea706a3691abaa660",
+    require(digest(raw)=="dadfc938ad38d83155c692b31239532b2bf9247ef3dae4e7dc4b994762a5fe74",
             "project input baseline changed")
     return load(raw)
 
 
 def check_baseline(spec):
     base = baseline()
+    if "resource_mandate" in base:
+        require(spec.get("resource_mandate")==base["resource_mandate"], "resource mandate changed")
     for key in ("schema","workspace_id","project_id","issue_id","episode","version","directory",
                 "source","spoken","tsv","mapping","text_grant","text_attachment","reference_index",
                 "pilot_turns","roles","count"):
@@ -52,8 +54,9 @@ def assemble(path, expected, inputs, sources, read):
         binding(spec, inputs)
     uid=uuid(spec["issue_id"])
     require(len({uuid(spec[k]) for k in ("lead","reviewer","writer")})==3,"missing reviewer")
-    from first_cast import attest
+    from first_cast import attest, current_project
     attest(spec,read)
+    current_project(spec, read)
     files={key:sources[key] for key in SHARED}
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})
     key = b"ENROLLED = {}"

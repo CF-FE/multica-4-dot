@@ -28,6 +28,16 @@ def binding(spec, folder):
             and re.fullmatch("[0-9a-f]{64}",doc["source_sha256"])
             and datetime.fromisoformat(doc["valid_until"]) >= datetime.fromisoformat(spec["valid_until"]),
             "unverified Library origin or validity")
+    if spec["library_reader"] == spec["lead"]:
+        # The reviewer supplies this pin from the source, independently of the
+        # episode table. Equality alone does not authenticate the external store.
+        origin = spec.get("library_origin")
+        require(isinstance(origin, dict) and isinstance(origin.get("record_id"), str)
+                and origin["record_id"].strip()
+                and origin.get("revision") == doc["revision"]
+                and origin.get("sha256") == doc["source_sha256"]
+                and origin["sha256"] not in (source["sha256"],spec["registry"]["sha256"]),
+                "missing or inconsistent independent Library origin")
     roles = spec["base_approvals"]
     require(roles and set(roles) == set(doc["references"]), "incomplete Library extract")
     seen = set()
@@ -49,6 +59,8 @@ def binding(spec, folder):
 def note(spec):
     links = {k:spec[k] for k in ("workspace_id","project_id","issue_id","episode","version",
                                   "library_reader","valid_until","library","base_approvals","registry")}
+    if spec["library_reader"] == spec["lead"]:
+        links["library_origin"] = spec["library_origin"]
     return "/note\n\nFIRST-LIBRARY/1 " + digest(canonical(links))
 
 

@@ -288,6 +288,7 @@ class FirstEpisodeTests(TestCase):
         with self.assertRaises(KeyError):
             first_release.assemble(spec,src["sha256"],self.inputs,shared,None)
         self.enterContext(patch.object(fc,"attest"))
+        self.enterContext(patch.object(fc,"current_project"))
         files=first_release.assemble(spec,src["sha256"],self.inputs,shared,None)
         self.assertIn(src["sha256"].encode(),files["first_cast.py"])
         self.assertEqual(fc.ENROLLED,{})
@@ -299,6 +300,7 @@ class FirstEpisodeTests(TestCase):
         import first_release
         self.enterContext(patch.object(first_release,"baseline",return_value=self.spec))
         self.enterContext(patch.object(fc,"attest"))
+        self.enterContext(patch.object(fc,"current_project"))
         src=self.put("fixture.json",self.spec)
         dst=self.root/"candidate"
         args=(self.inputs/src["file"],src["sha256"],self.inputs,dst,
@@ -318,6 +320,7 @@ class FirstEpisodeTests(TestCase):
         import first_release
         self.enterContext(patch.object(first_release,"baseline",return_value=self.spec))
         self.enterContext(patch.object(fc,"attest"))
+        self.enterContext(patch.object(fc,"current_project"))
         src=self.put("fixture.json",self.spec)
         files=first_release.assemble(self.inputs/src["file"],src["sha256"],self.inputs,
                                      {key:b"isolated" for key in first_release.SHARED},None)
@@ -382,9 +385,12 @@ class FirstEpisodeTests(TestCase):
             notes.append(dict(issue_id=uid(45) if n==51 else self.issue,id=uid(n),revision=1,created_at=born,
                 author_type="agent",author_id=uid(8) if n==50 else uid(7),source_task_id=uid(n+10),
                 parent_id=uid(46),content=msg))
+        project=dict(id=uid(2),workspace_id=uid(1),lead_type="agent",lead_id=uid(7))
         def read(*cmd):
+            if cmd[0]=="project":
+                return project
             if cmd[1]=="get":
-                return dict(id=uid(45),project_id=uid(2),workspace_id=uid(1))
+                return dict(id=cmd[2],project_id=uid(2),workspace_id=uid(1))
             if cmd[1]=="runs":
                 return [dict(id=c["source_task_id"],issue_id=c["issue_id"],status="completed",agent_id=c["author_id"],
                              started_at=born,completed_at=born) for c in notes]
@@ -393,6 +399,9 @@ class FirstEpisodeTests(TestCase):
         shared={key:b"fixture" for key in first_release.SHARED}
         for change in [dict(author_id=uid(9)), dict(parent_id=uid(8)), dict(revision=2)]:
             with patch.dict(notes[-1],change),self.assertRaises(ValueError):
+                first_release.assemble(self.inputs/ref["file"],ref["sha256"],self.inputs,shared,read)
+        for change in (dict(lead_id=uid(12)),dict(id=uid(12)),dict(lead_type="member")):
+            with patch.dict(project,change),self.assertRaisesRegex(ValueError,"project or lead changed"):
                 first_release.assemble(self.inputs/ref["file"],ref["sha256"],self.inputs,shared,read)
         dst=self.receive_fixture(first_release.assemble(self.inputs/ref["file"],ref["sha256"],self.inputs,shared,read))
         with patch.object(fc,"ENTRY",dst/"first_cast.py"),patch.dict(fc.ENROLLED,{self.issue:ref["sha256"]}):
