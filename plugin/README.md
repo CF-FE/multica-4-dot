@@ -14,6 +14,8 @@
 
 ### v3 交接与责任复查
 
+2026-12-21，原 USER / PRIVATE 插件 [1.0.40](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b28bc7da3c88191ae3065dee83b9b26`。取不到有效登记时由项目负责人自主建立隔离候选，切换另核真实来源与消费范围。原 App 和绑定保留，六个文件逐件读回一致。
+
 2026-12-21，原 USER / PRIVATE 插件 [1.0.39](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b28a2347d0c8191a73767e5f6f7d1cf`。按项目资源归属核现任、权限与实际回读。原 App 绑定和核证参考保留，6 文件逐个读回一致。
 
 2026-12-21，原 USER / PRIVATE 插件 [1.0.38](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b289c91cdd88191b9e345dce449b84b`。同一 App 和核证参考。首用预置、缺登记核真及无供给解阻写入 Skill 和对账参考，6 个文件读回一致。目标会话是否已加载另核。

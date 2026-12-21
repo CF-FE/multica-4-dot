@@ -27,12 +27,36 @@ class Recovery(unittest.TestCase):
 
     def test_no_legacy_numbers_or_implicit_absence(self):
         result = self.check()
-        self.assertEqual(result["next_step"], "lookup_required")
+        self.assertEqual(result["next_step"], "independent_source_review")
+        self.assertEqual(result["prior_registration"], "unknown")
+        self.assertFalse(result["active"])
+        self.assertEqual(result["scope"], self.common)
+        self.assertNotIn("registry_id", result)
         self.assertNotIn("approval_id", result)
         self.assertNotIn(self.text, str(result))
         self.assertFalse(result["write_permitted"] or result["execution_permitted"])
         with self.assertRaises(ValueError):
             first_recovery.compare(self.inputs, "request.json", "0"*64)
+
+    def test_candidate_is_project_scoped_and_never_a_readback(self):
+        candidate = self.check()
+        self.assertEqual(candidate, self.check())
+        self.data["scope"] = dict(self.common, episode="09-02",issue_id=fixture.uid(75))
+        other = self.check()
+        self.assertEqual(other["material_sha256"],candidate["material_sha256"])
+        self.assertNotEqual(other["reviewed_sha256"],candidate["reviewed_sha256"])
+        self.assertFalse(other["execution_permitted"])
+        self.data["scope"] = dict(self.common, project_id=fixture.uid(76))
+        self.assertNotEqual(self.check()["material_sha256"],candidate["material_sha256"])
+        self.data["scope"] = dict(self.common, private_path="not for disclosure")
+        with self.assertRaises(ValueError):
+            self.check()
+        self.data["scope"] = self.common
+        with self.assertRaises(ValueError):
+            self.check(dict(candidate,active=True))
+        self.spec["library"]=self.put("candidate.json",dict(candidate,active=True))
+        with self.assertRaises(ValueError):
+            fixture.registry.binding(self.spec,self.inputs)
 
     def test_reuse_and_conflicts(self):
         self.assertEqual(self.check(self.export)["next_step"], "reuse_review")

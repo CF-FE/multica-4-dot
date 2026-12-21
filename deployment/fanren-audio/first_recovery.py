@@ -1,4 +1,4 @@
-"""Compare pinned Base originals before Library lookup. No registry writes or grants."""
+"""Stage a disabled Base candidate from pinned originals or compare a Library export."""
 import argparse
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from first_episode import asset, canonical, load, require, uuid
+from first_episode import asset, canonical, digest, load, require, uuid
 from first_reference import verify_material
 
 
@@ -16,7 +16,10 @@ def compare(folder, request, reviewed_sha256):
     from managed_voice import BASE_ID, BASE_REVISION, MANIFEST_SHA
     data = load(asset(folder, dict(file=request, sha256=reviewed_sha256)))
     scope = data["scope"]
-    for field in ("workspace_id", "project_id", "issue_id"):
+    ids = ("workspace_id", "project_id", "issue_id")
+    require(isinstance(scope, dict) and set(scope) == {*ids, "episode", "version"},
+            "invalid material scope")
+    for field in ids:
         uuid(scope[field])
     role = data["role"]
     require(data["purpose"] == "internal_episode" and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", role)
@@ -35,7 +38,13 @@ def compare(folder, request, reviewed_sha256):
     result = dict(reviewed_sha256=reviewed_sha256, role=role, execution_permitted=False,
                   write_permitted=False, **fields)
     if "library" not in data:
-        return dict(result, next_step="lookup_required")
+        # A content reference, never a registry ID or a substitute for readback.
+        material = dict(workspace_id=scope["workspace_id"], project_id=scope["project_id"],
+                        role=role, purpose=data["purpose"], **fields)
+        return dict(result, schema="fanren.base-candidate/v1", scope=scope,
+                    purpose=data["purpose"], valid_until=data["valid_until"],
+                    material_sha256=digest(canonical(material)), active=False,
+                    prior_registration="unknown", next_step="independent_source_review")
 
     doc = load(asset(folder, data["library"]))
     require(doc["schema"] == "fanren.library-readback/v1" and doc["active"] is True
