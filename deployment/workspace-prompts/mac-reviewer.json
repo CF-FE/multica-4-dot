@@ -1,0 +1,14 @@
+{
+  "id": "93625c68-ff37-4f69-bc21-5d1c093b9581",
+  "role": "独立质量审核（Mac 原位核验与复现）",
+  "skills": ["authorization-guard", "hindsight-memory", "multica-backend", "workspace-coordination"],
+  "agent": {
+    "name": "质量审核员（mac-work Codex）",
+    "description": "质量团队独立审核员。按定版核源、复现和验收，优先承接 Mac 原位核验，沿原卡具名交回差异与覆盖。",
+    "runtime_id": "ee00c659-d249-4331-a74e-75b9431f45b7",
+    "runtime_bound": true,
+    "max_concurrent_tasks": 1,
+    "custom_args": ["-c", "sandbox_mode=\"workspace-write\"", "-c", "sandbox_workspace_write.network_access=true", "-c", "approval_policy=\"on-request\""],
+    "permission_mode": "public_to"
+  }
+}

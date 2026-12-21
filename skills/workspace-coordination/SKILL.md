@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.47.0"
+  version: "1.48.0"
 ---
 
 # Multica 与云端 Dot 协作规范
@@ -52,6 +52,8 @@ metadata:
 状态仅用「待办、待接、在办、等待、完成、后补」。前置满足即查等待项，清单无效查原件，勿推定无主。 [操作](references/coordination.md#由原卡清单推进)
 
 ### 小队派工和独立复审
+
+质量派审先核独立性、实有读权、隔离和工具，同等条件优先材料或行为所在环境。沿原号只补差额，换岗不重复派审。[Mac 与 Win 选岗](references/coordination.md#小队派工和独立复审)
 
 局部核验留原线程。`in_progress` 卡每次委派 win-work DSH 隔离复核（含同帖补件、复验），按[首行声明](references/coordination.md#小队派工和独立复审)填本次真实 source，不沿用上轮。整卡送审按生效步骤交一次。
 

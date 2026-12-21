@@ -18,6 +18,42 @@ class ReviewRoutingTest(unittest.TestCase):
         }
         self.workflow = {"id": "review", "steps": [self.step, {"status_key": "done"}]}
 
+    def test_team_requires_leader_and_member_delivery(self):
+        check = SOURCE["check_team"]
+        config = {"id": "mac", "role": "review"}
+        team = dict(id=SOURCE["QUALITY_TEAM"], workspace_id=SOURCE["WORKSPACE"],
+                    leader_id="win", handoff_mode="leader", instructions="dispatch")
+        members = [dict(member_type="agent", member_id="win", role="leader"),
+                   dict(member_type="agent", member_id="mac", role="review")]
+        rows = [dict(member_id=m["member_id"], is_leader=m["role"] == "leader",
+                     brief="dispatch") for m in members]
+        briefs = dict(handoff_mode="leader", briefs=rows)
+        check(team, members, briefs, config, "dispatch")
+        for changed in (rows[:1], [rows[0], dict(rows[1], brief="stale")],
+                        [rows[0], dict(rows[1], is_leader=True)]):
+            with self.assertRaises(SystemExit):
+                check(team, members, dict(briefs, briefs=changed), config, "dispatch")
+        for change in (dict(handoff_mode="direct"), dict(instructions="dispatch dispatch")):
+            with self.assertRaises(SystemExit):
+                check(dict(team, **change), members, briefs, config, "dispatch")
+
+    def test_mac_rejects_wrong_runtime_permissions_or_missing_skill(self):
+        config = json.loads((PROMPTS / "mac-reviewer.json").read_text())
+        check = SOURCE["check_mac"]
+        ws = SOURCE["WORKSPACE"]
+        agent = dict(config["agent"], workspace_id=ws, id=config["id"], instructions="expected",
+                     invocation_targets=[dict(target_type="workspace", target_id=ws)])
+        skills = [dict(name=name, enabled=True) for name in config["skills"]]
+        check(config, agent, skills, "expected")
+        check(config, dict(agent, model="gpt-6.1-terra", thinking_level=""), skills, "expected")
+        check(config, dict(agent, model="other", thinking_level="medium"), skills, "expected")
+        for change in (dict(runtime_id="other"), dict(custom_args=[]), dict(invocation_targets=[]),
+                       dict(permission_mode="private"), dict(instructions="old")):
+            with self.assertRaises(SystemExit):
+                check(config, dict(agent, **change), skills, "expected")
+        with self.assertRaises(SystemExit):
+            check(config, agent, skills[:-1], "expected")
+
     def test_fixed_or_missing_routing_rejected_even_when_instructions_match(self):
         check = SOURCE["check_review"]
         check(self.workflow, "review", self.step["instructions"])
