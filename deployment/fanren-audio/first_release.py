@@ -14,7 +14,8 @@ HERE=Path(__file__).resolve().parent
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
 EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
-       "voice_catalog.py","voice_sources.py","voice_inputs.py","first_direction.py","first-179.sources.json")
+       "voice_catalog.py","voice_sources.py","voice_inputs.py","first_direction.py","first_division.py",
+       "first_join.py","first_reconcile.py","first-179.sources.json")
 
 
 def baseline():
@@ -56,9 +57,16 @@ def assemble(path, expected, inputs, sources, read):
     require(digest(raw)==expected,"different release input")
     spec = load(raw)
     check_baseline(spec)
-    _,_,roles=compile_profile(spec,inputs)
-    for speaker in baseline().get("required_base", []):
-        require("base" in roles[speaker], "fixed-reference roles required")
+    if "segments" in spec or "custody" in spec:
+        import first_supply
+        require(os.name=="posix" and not any(os.environ.get(k) for k in
+                ("MULTICA_AGENT_ID","MULTICA_TASK_ID","MULTICA_TASK_ENV_FILE","MULTICA_TOKEN"))
+                and read("user","profile","get")["id"]==spec["catalog_writer"],"private publisher only")
+        first_supply.verify_publisher(spec,inputs,read)
+    else:
+        _,_,roles=compile_profile(spec,inputs)
+        for speaker in baseline().get("required_base", []):
+            require("base" in roles[speaker], "fixed-reference roles required")
     if spec.get("base_approvals"):
         from first_registry import binding
         binding(spec, inputs)
@@ -73,6 +81,9 @@ def assemble(path, expected, inputs, sources, read):
         import first_guard
         first_guard.confirm(spec, posted)
     files={key:sources[key] for key in SHARED}
+    if spec.get("segments"):
+        for key in ("role_cast.py","role_window.py","managed_voice.py"):
+            require(files[key]==(HERE/key).read_bytes(),"different segment runtime")
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})
     if "voice_register" in spec:
         files["project-policy.json"]=(HERE/"project-policy.json").read_bytes()

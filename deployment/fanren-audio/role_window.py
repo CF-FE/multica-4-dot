@@ -17,6 +17,7 @@ WINDOW = timedelta(minutes=20)
 JOB_TIME = timedelta(seconds=185)
 COORDS = ("issue_id", "slot_id", "run_id", "registration_id")
 STOP = ("returned", "revoked", "cancelled")
+FIRST_ISSUE = "01a29102-9ef6-7976-830f-79c2f0d475af"
 
 
 def require(condition, reason):
@@ -238,6 +239,21 @@ def return_window(read, post, binding, result):
     status = result["status"]
     document = dict(resource=RESOURCE, status="returned", window_id=uuid(binding["window_id"]),
                     result=status, **{key: binding[key] for key in COORDS})
+    if binding["issue_id"] == FIRST_ISSUE:
+        # A historical Job still belongs to its own recording window, even if
+        # this Run holds a later join-only window for the same registration.
+        require(status in ("complete","unclaimed") and all(
+            result.get(k)==binding[k] for k in ("run_id","window_id","slot_id","registration_id")),
+            "unconfirmed first-take window coordinates")
+        if status == "unclaimed":
+            # Only a verified supervisor observation may describe no work.
+            # A local absence, an old WAV or a join receipt is insufficient.
+            require(type(result.get("generation_calls")) is int and result["generation_calls"]==0
+                    and result.get("job_started") is False and result.get("pending") is False
+                    and result.get("claim_consumed") is False
+                    and not {"job","job_id","pid","wav_sha256","terminal_sha256"}.intersection(result),
+                    "unverified no-generation window")
+            document.update(generation_calls=0,job_started=False,pending=False,claim_consumed=False)
     if status == "complete":
         job = result["job"]
         require(all(type(job[key]) is int for key in ("pid", "actual_exit_code", "own_job_active_processes_after"))

@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import first_release
 import first_guard
+import first_division
 import first_cast
 import voice_catalog
 import voice_inputs
@@ -135,6 +136,7 @@ class SourceTest(unittest.TestCase):
         with ExitStack() as stack:
             for module, name, value in (
                 (first_guard,"confirm",None),
+                (first_division,"authorized",None),
                 (voice_inputs,"check_release",None),
                 (first_cast,"attest",None),(first_cast,"current_project",card),
                 (first_cast,"shared_window","checked"),(first_cast,"prerequisites",[]),

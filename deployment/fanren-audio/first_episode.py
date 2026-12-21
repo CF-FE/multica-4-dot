@@ -122,9 +122,26 @@ def compile_turns(spec, folder):
 
 
 def compile_profile(spec, folder):
+    require(spec["enabled"] is True, "missing approved contracts")
+    profile, scope, roles = _compile_inputs(spec, folder)
+    profile["grant"] = {"id":uuid(spec["grant_id"])}
+    return profile, scope, roles
+
+
+def check_supply(spec, folder):
+    """Check the actual local handoff without a grant or an executable profile."""
+    require(spec["enabled"] is False and "grant_id" not in spec and spec.get("execution_permitted") is False
+            and "segments" in spec, "not a disabled supply")
+    asset(folder, spec["reference_index"])
+    profile, scope, roles = _compile_inputs(spec, folder)
+    return dict(roles=len(roles), turns=len(scope["rows"]), pilots=len(profile["pilot_slots"]),
+                projection=profile["segments"]["projection"], execution_permitted=False)
+
+
+def _compile_inputs(spec, folder):
     require("reference_index" in spec, "missing project input index")
     rows, speakers = compile_turns(spec, folder)
-    require(spec["enabled"] is True and set(speakers) == set(spec["contracts"]), "missing approved contracts")
+    require(set(speakers) == set(spec["contracts"]), "missing approved contracts")
     import first_direction
     first_direction.check_cast(spec,speakers)
     import first_quota
@@ -195,7 +212,8 @@ def compile_profile(spec, folder):
             approval = spec.get("base_approvals", {}).get(role)
             require(bool(approval), "unverified role, model or anchor")
             roles[speaker]["base"] = first_reference.compile_base(
-                contract, folder, approval, reference, ["P"+piece["turn"] for piece,_ in turns])
+                contract, folder, approval, reference, ["P"+piece["turn"] for piece,_ in turns],
+                spec.get("custody",{}).get(role))
             entry["base_approval_sha256"] = approval["sha256"]
         require(registry["references"][contract["registry_id"]] == entry, "unbound registry entry")
         targets, units = {}, {}
@@ -223,10 +241,14 @@ def compile_profile(spec, folder):
         included=set(pilots).intersection(group["targets"])
         require(not included or (group["first"] in included and
                 (len(included)==1 or group["representative"] in included)), "cyclic pilot dependencies")
-    first_direction.check_contracts(spec,folder,rows,speakers)
+    import first_division
+    division = first_direction.check_contracts(spec,folder,rows,speakers)
+    first_division.check(spec,division,pilots,groups)
     profile = dict(pilot_slots=pilots,episode=spec["episode"],directory=spec["directory"], version=spec["version"],
         source_sha256=spec["tsv"]["sha256"],freeze_sha256=spec["freeze"]["sha256"],
-        detector=spec["detector"],groups=groups,grant={"id":uuid(spec["grant_id"])})
+        detector=spec["detector"],groups=groups)
+    if division:
+        profile["segments"] = division
     scope = dict(issue_id=spec["issue_id"], episode=spec["episode"],text_version=spec["version"],
                  source_sha256=profile["source_sha256"],freeze_sha256=profile["freeze_sha256"],rows=rows,cast=cast)
     return profile,scope,roles

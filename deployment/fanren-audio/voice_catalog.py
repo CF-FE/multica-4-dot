@@ -181,6 +181,8 @@ def check_release(spec, folder, read):
     doc = resolve(spec, records(spec, read), datetime.now(timezone.utc))
     check_inputs(spec, folder, doc)
     if rule:
+        import first_division
+        first_division.authorized(spec, read)
         voice_sources.audit(spec, rule, doc, read)
         import voice_inputs
         voice_inputs.check_release(spec,folder,doc,read)

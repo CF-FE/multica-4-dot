@@ -80,7 +80,7 @@ def check_window(ticket, now, remaining=0):
 
 def check_ticket(ticket, binding, owner, now, wall_seconds):
     managed_voice.require_execution(ticket)
-    require(all(ticket[field] == binding[field] for field in FROZEN + EXECUTION), "live ticket changed the frozen claim")
+    require(ticket.get("segment") == binding.get("segment") and all(ticket[field] == binding[field] for field in FROZEN + EXECUTION), "live ticket changed the frozen claim")
     window = ticket["window"]
     require(uuid(owner) and ticket["owner_id"] == owner and window["resource"] == "win-work/GPU0"
             and window["id"] == binding["window_id"] and all(window[field] == binding[field]
@@ -92,6 +92,11 @@ def check_ticket(ticket, binding, owner, now, wall_seconds):
 
 class Cast:
     job_purpose = "owner_approved_role_continuation"
+
+    def segment_binding(self, issue, slot):
+        from role_first import binding as freeze_slot
+        require(self.binding == freeze_slot(self.profiles, issue, slot), "invalid segment binding")
+        return self.part, self.profile["segments"]["grant"]["id"]
 
     def __init__(self, binding, *, root=ROOT, entry=ENTRY, profiles=None, clock=None):
         self.root, self.entry = root, entry
@@ -112,10 +117,8 @@ class Cast:
         self.recording_action = "recording.produce"
         grant = self.profile["grant"]["id"]
         if self.part:
-            from role_first import binding as freeze_slot
-            require(self.binding == freeze_slot(self.profiles, issue, slot), "invalid segment binding")
+            self.part, grant = self.segment_binding(issue, slot)
             ledger = ledger / "segments-1"
-            grant = self.profile["segments"]["grant"]["id"]
         elif self.binding["grant_id"] != grant:
             from role_first import binding as freeze_slot
             require(slot in self.profile.get("retake", {}).get("sources", {})
@@ -345,7 +348,7 @@ class Cast:
                                 character_id=self.binding["character_id"], purpose=self.job_purpose))
         return job_ctx, job
 
-    def command(self, ctx, worker_entry, *, historical=False):
+    def command(self, ctx, worker_entry, *, historical=False, ticket=None):
         return [str(ctx.runtime.PYTHON), "-I", "-B", "-X", f"pycache_prefix={ctx.core.RUNTIME / 'python-cache'}",
                 worker_entry, "_worker", self.binding["issue_id"], self.slot,
                 *([] if historical else [self.binding["grant_id"]])]
@@ -361,7 +364,8 @@ class Cast:
                     return dict(result, status="reconcile", reason="original slot is occupied", original_claim=occupied)
                 return dict(result, status="unclaimed")
             claim = json.loads(local(self.claim / "attempt.json", self.root).read_bytes())
-            require(all(claim["ticket"][field] == self.binding[field] for field in FROZEN)
+            require(claim["ticket"].get("segment") == self.binding.get("segment")
+                    and all(claim["ticket"][field] == self.binding[field] for field in FROZEN)
                     and claim["job_id"] == self.action_key(), "slot was already spent under a different frozen binding")
             result.update(run_id=claim["ticket"]["run_id"], job_id=claim["job_id"], claim_path=str(self.claim))
             if not (self.output / "run.json").is_file():
@@ -372,7 +376,7 @@ class Cast:
             terminal, digest = core.read_object(controls, self.output / "run.json")
             job, mutex = terminal["job"], terminal["mutex"]
             require(claim.get("worker_grant_id", self.binding["grant_id"]) == self.binding["grant_id"]
-                    and job["command"] == self.command(ctx, claim["worker_entry"], historical="worker_grant_id" not in claim)
+                    and job["command"] == self.command(ctx, claim["worker_entry"], historical="worker_grant_id" not in claim, ticket=claim["ticket"])
                     and job["label"] == "qwen"
                     and job["finished_utc"] and (terminal["run_id"], terminal["api_action"], terminal["request_sha256"])
                     == (request["run_id"], result["job_id"], req_sha) and request["run_id"] == result["run_id"],
@@ -381,6 +385,9 @@ class Cast:
             result.update(request_sha256=req_sha, terminal_sha256=digest, job=summary, pid=job["pid"])
             item, hold = serial.read_slot(ctx, self.slot, self.output)
             if not hold:
+                if "segments" in getattr(self,"spec",{}):
+                    # Replay reports the historical ticket, never the current caller's window.
+                    result["window_id"] = claim["ticket"]["window_id"]
                 wav = Path(item["path"])
                 return dict(result, status="complete", wav_path=str(wav), wav_sha256=item["sha256"],
                             output=str(wav), sha256=item["sha256"],

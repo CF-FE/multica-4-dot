@@ -35,22 +35,48 @@ def installed(issue):
     return spec
 
 
+def registration_id(issue, freeze, slot, retry):
+    require(type(retry) is int and retry in (0,1,2), "invalid attempt")
+    key = str(uuid5(NAMESPACE_URL, issue+"/role-first/"+freeze+"/"+slot))
+    return str(uuid5(NAMESPACE_URL, key+"/retake/"+str(retry))) if retry else key
+
+
+def input_window(spec,slot,retry,execution):
+    import first_join
+    require(execution is not None,"current dispatch and window required for input access")
+    run,window,dispatch = (uuid(execution[key]) for key in role_cast.EXECUTION)
+    first_join._actor(spec,run)
+    coords = first_join._window(spec,run,window,dispatch)
+    freeze = spec["freeze"]["sha256"]
+    require(coords["slot_id"]==slot and coords["freeze_sha256"]==freeze
+            and coords["grant_id"]==spec["grant_id"]
+            and coords["registration_id"]==registration_id(spec["issue_id"],freeze,slot,retry),
+            "input window for different slot or attempt")
+    return coords
+
+
 def binding(config, slot, retry=0):
     require(type(retry) is int and retry in (0,1,2), "invalid attempt")
     issue, = config["episodes"]
     profile = config["episodes"][issue]
-    role, = [r for r,g in profile["groups"].items() if slot in g["targets"]]
+    part = profile.get("segments",{}).get("parts",{}).get(slot)
+    target = part["parent"]["id"] if part else slot
+    role, = [r for r,g in profile["groups"].items() if target in g["targets"]]
     group = profile["groups"][role]
     preset, seed = group["voice"].split("/")
-    registration = str(uuid5(NAMESPACE_URL, issue+"/role-first/"+profile["freeze_sha256"]+"/"+slot))
-    if retry:
-        registration = str(uuid5(NAMESPACE_URL, registration+"/retake/"+str(retry)))
-    return dict(issue_id=issue,workspace_id=config["workspace_id"],project_id=config["project_id"],
+    registration = registration_id(issue,profile["freeze_sha256"],slot,retry)
+    ticket = dict(issue_id=issue,workspace_id=config["workspace_id"],project_id=config["project_id"],
         episode=profile["episode"],directory=profile["directory"],text_version=profile["version"],
         source_sha256=profile["source_sha256"],freeze_sha256=profile["freeze_sha256"],slot_id=slot,
-        text_sha256=group["targets"][slot],character_id=role,preset=preset,seed=int(seed),
-        units=group["units"][slot],scope_id=group["scope_id"],grant_id=profile["grant"]["id"],
+        text_sha256=group["targets"][target],character_id=role,preset=preset,seed=int(seed),
+        units=group["units"][target],scope_id=group["scope_id"],grant_id=profile["grant"]["id"],
         maximum_attempts=1,registration_id=registration)
+    if part:
+        require(part["slot"]["id"] == slot and part["parent"]["sha256"] == ticket["text_sha256"]
+                and part["projection"] == profile["segments"]["projection"]
+                and preset == "base_fixed_reference", "different segment parent or projection")
+        ticket.update(segment=part, units=part["units"], text_sha256=part["slot"]["sha256"])
+    return ticket
 
 
 def prerequisites(group,slot,pilots=()):
@@ -201,11 +227,17 @@ def check_pair(guard, spec, task, now, claim, action, generation):
 class EpisodeCast(role_cast.Cast):
     job_purpose = "episode_first_take"
 
-    def __init__(self, issue, slot, retry=0, execution=None):
+    def __init__(self, issue, slot, retry=0, execution=None, prerequisite_for=None):
         self.spec = spec = installed(issue)
         root = role_cast.ROOT
         require(spec["directory"] == "clou"+str(int(spec["issue_number"]))+"-"+spec["episode"].replace("-","")
                 and type(spec["issue_number"]) is int and spec["issue_number"]>0, "invalid issue directory")
+        dispatch = None
+        self.prerequisite_for = prerequisite_for
+        if "segments" in spec:
+            # Only internal predecessor checks inherit their consumer's original window.
+            target, attempt = prerequisite_for or (slot,retry)
+            dispatch = input_window(spec,target,attempt,execution)
         inputs = role_cast.local(root/spec["directory"]/"inputs",root)
         if spec.get("base_approvals"):
             first_registry.binding(spec, inputs)
@@ -214,18 +246,44 @@ class EpisodeCast(role_cast.Cast):
                       owner=uuid(spec["writer"]),episodes={issue:profile})
         require(len({uuid(spec["reviewer"]),config["owner"],uuid(spec["lead"])})==3,
                 "independent reviewer required")
+        if dispatch is not None:
+            expected = dict(binding(config,target,attempt),run_id=execution["run_id"],
+                            window_id=execution["window_id"],owner_id=spec["writer"])
+            require(canonical(dispatch)==canonical(expected),"input dispatch differs from frozen slot")
+            if prerequisite_for:
+                group = profile["groups"][expected["character_id"]]
+                allowed = prerequisites(group,target,profile["pilot_slots"])
+                if "segment" in expected and expected["segment"]["slot"]["start"]:
+                    allowed += (expected["segment"]["sibling"]["id"],)
+                require((slot==target and attempt==retry+1) or
+                        (slot in allowed and spec["selected"][slot]==retry),
+                        "not a selected predecessor")
         frozen = binding(config,slot,retry)
         if execution is not None:
             frozen.update({k:uuid(execution[k]) for k in role_cast.EXECUTION})
+        self.retry = retry
         super().__init__(frozen,root=root,entry=ENTRY,profiles=config)
         require(not hasattr(self,"original_claim"), "legacy resume not allowed")
-        self.retry = retry
         if retry:
             self.job_purpose = "episode_defect_retake"
             self.recording_action = first_quota.REWORK
             ledger = self.folder/role_cast.LEDGER/("retake-"+str(retry))
             self.claim = role_cast.local(ledger/"claims"/slot,root)
             self.output = role_cast.local(ledger/"native"/slot,root)
+
+    def segment_binding(self, issue, slot):
+        expected = binding(self.profiles,slot,self.retry)
+        require(self.binding == {k:expected[k] for k in role_cast.FROZEN}, "different segment identity")
+        part = self.binding["segment"] = expected["segment"]
+        return dict(parent=part["parent"]["id"], text_sha256=part["slot"]["sha256"],
+                    units=part["units"]), expected["grant_id"]
+
+    def check_slot(self):
+        require(self.prerequisite_for is None, "predecessor access is read-only")
+        # Keep original whole-turn history observable. Never start or replay it under a split release.
+        require(all(p["parent"]["id"] != self.slot
+                    for p in self.profile.get("segments",{}).get("parts",{}).values()),
+                "whole turn replaced by approved segments")
 
     def voice_anchor(self):
         ref = self.group["anchor"]
@@ -254,6 +312,11 @@ class EpisodeCast(role_cast.Cast):
                     digest(Path(managed_voice.__file__).read_bytes()),held,**options)
 
     def plan_generation(self, original, text, intent):
+        if self.part:
+            plan = super().plan_generation(original,text,intent)
+            require(digest(canonical(plan)) == self.binding["segment"]["plan_sha256"],
+                    "unreviewed segment plan")
+            return plan
         if "direction_schema" not in original:
             return super().plan_generation(original,text,intent)
         import first_direction
@@ -262,6 +325,15 @@ class EpisodeCast(role_cast.Cast):
         return plan
 
     def native_job(self, profile, claim, *, plan_new=False, plan_only=False):
+        if plan_new:
+            self.check_slot()
+        if self.part:
+            part = self.binding["segment"]
+            if not plan_only:
+                require(claim["ticket"]["segment"] == part, "segment ticket mismatch")
+            if not plan_new:
+                require(digest(canonical(claim["generation_plan"])) == part["plan_sha256"],
+                        "segment replay mismatch")
         result = super().native_job(profile,claim,plan_new=plan_new,plan_only=plan_only)
         if not plan_only:
             role = self.roles[self.scope["rows"][self.turn]["speaker"]]
@@ -272,6 +344,8 @@ class EpisodeCast(role_cast.Cast):
             import guard_writer
             check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
                        self.claim_subject(),self.recording_action,result[1].subject(self.slot))
+            if self.part:
+                claim["generation_subject"] = result[1].subject(self.slot)
         return result
 
     def read(self,*args):
@@ -287,7 +361,8 @@ class EpisodeCast(role_cast.Cast):
 
     def prior(self,slot,attempt,decision,read):
         issue = self.binding["issue_id"]
-        prior = EpisodeCast(issue,slot,attempt).observed()
+        args = (self.execution,(self.slot,self.retry)) if "segments" in self.spec else ()
+        prior = EpisodeCast(issue,slot,attempt,*args).observed()
         receipt = self.spec["decisions"][slot][str(attempt)]
         review(receipt["review"],issue,prior,decision,self.spec["reviewer"],read)
         if decision=="pass":
@@ -334,7 +409,10 @@ class EpisodeCast(role_cast.Cast):
         check_release(self.spec, self.folder/"inputs", evidence)
         if self.retry:
             self.prior(self.slot,self.retry-1,"defect",evidence)
-        for slot in prerequisites(self.group,self.slot,self.profile["pilot_slots"]):
+        needed = prerequisites(self.group,self.slot,self.profile["pilot_slots"])
+        if "segment" in self.binding and self.binding["segment"]["slot"]["start"]:
+            needed += (self.binding["segment"]["sibling"]["id"],)
+        for slot in needed:
             self.prior(slot,self.spec["selected"][slot],"pass",evidence)
         coords = dict(self.binding,**self.execution,owner_id=self.spec["writer"])
         note, = [c for c in evidence("issue","comment","list",issue,"--full")
@@ -368,6 +446,7 @@ class EpisodeCast(role_cast.Cast):
         return role_cast.local(self.folder/"first-claim.pending.json",self.root)
 
     def ensure_ready(self):
+        self.check_slot()
         require(not self.pending_path().exists(), "reconcile previous Guard claim")
 
     def check_worker(self,ticket):
@@ -376,9 +455,13 @@ class EpisodeCast(role_cast.Cast):
         require(self.live()["window"]==ticket["window"],"GPU window changed")
         super().check_worker(ticket)
 
-    def command(self,ctx,worker_entry,*,historical=False):
+    def command(self,ctx,worker_entry,*,historical=False,ticket=None):
         require(not historical,"legacy command not allowed")
-        return [*super().command(ctx,worker_entry),str(self.retry)]
+        cmd = [*super().command(ctx,worker_entry),str(self.retry)]
+        if "segments" in self.spec:
+            source = self.execution if ticket is None else ticket
+            cmd.extend(uuid(source[k]) for k in role_cast.EXECUTION)
+        return cmd
 
     def plan(self):
         # Identical subjects to the actual Guard checks. No Job or consumption.
@@ -420,7 +503,7 @@ class EpisodeCast(role_cast.Cast):
         return result
 
 
-def pilot_plan(issue, first_slot, task):
+def pilot_plan(issue, first_slot, task, *coordinates):
     """Build the two fixed native subject lists once. No new attempts, grants or tickets."""
     import guard_writer
     from datetime import datetime, timezone
@@ -429,9 +512,17 @@ def pilot_plan(issue, first_slot, task):
     for action in actions:
         actor, _, _ = guard_writer.resolve(action)
         first_identity.verify(spec, actor, uuid(task), datetime.now(timezone.utc), managed_voice.WALL_SECONDS+5)
-    lead_slot = EpisodeCast(issue, first_slot)
+    if "segments" in spec:
+        window, dispatch = coordinates
+        lead_slot = EpisodeCast(issue, first_slot, 0, dict(run_id=task,window_id=window,dispatch_id=dispatch))
+    else:
+        require(not coordinates,"unexpected pilot coordinates")
+        lead_slot = EpisodeCast(issue, first_slot)
     require(lead_slot.spec == spec, "release changed")
     slots = lead_slot.profile["pilot_slots"]
+    if "segments" in spec:
+        require(first_slot in slots,"expected pilot slot")
+        slots = (first_slot,)
     require(0 < len(slots) <= 64 and slots[0] == first_slot and len(set(slots)) == len(slots)
             and spec["enabled"] is True, "expected complete pilot roster")
     card = current_project(spec,lead_slot.read)
@@ -470,13 +561,16 @@ def pilot_plan(issue, first_slot, task):
                 reserved=False, execution_permitted=False)
 
 
-def worker(issue,slot,grant,retry):
+def worker(issue,slot,grant,retry,execution=None):
     require(os.environ.get(role_cast.NONCE),"supervised worker required")
-    obj=EpisodeCast(issue,slot,retry)
+    obj=EpisodeCast(issue,slot,retry,execution)
     attempt=load(role_cast.local(obj.claim/"attempt.json",obj.root).read_bytes())
     ticket=attempt["ticket"]
     require(ticket["grant_id"]==grant==obj.binding["grant_id"] and "continuation" not in ticket,
             "worker grant changed")
+    obj.check_slot()
+    if "segments" in obj.spec:
+        require(all(ticket[k]==execution[k] for k in role_cast.EXECUTION),"worker window changed")
     obj.bind_execution(ticket)
     obj.worker()
 
@@ -485,15 +579,22 @@ if __name__=="__main__":
     require(os.name=="nt" and sys.flags.isolated and sys.dont_write_bytecode,"managed Windows only")
     mode,issue,slot,*rest=sys.argv[1:]
     if mode=="_worker":
-        grant,attempt=rest
-        worker(issue,slot,grant,int(attempt))
+        grant,attempt,*coords=rest
+        worker(issue,slot,grant,int(attempt),dict(zip(role_cast.EXECUTION,coords,strict=True)) if coords else None)
     elif mode=="pilot-plan":
-        task, = rest
-        print(canonical(pilot_plan(issue,slot,task)).decode())
-    elif mode in ("plan","observe"):
-        attempt,=rest
-        obj=EpisodeCast(issue,slot,int(attempt))
-        print(json.dumps(obj.plan() if mode=="plan" else obj.observed()))
+        print(canonical(pilot_plan(issue,slot,*rest)).decode())
+    elif mode=="pending":
+        from first_reconcile import pending_history
+        retry, task = rest
+        print(canonical(pending_history(issue,slot,int(retry),task)).decode())
+    elif mode in ("plan","observe","reconcile"):
+        attempt,*coords=rest
+        obj=EpisodeCast(issue,slot,int(attempt),dict(zip(role_cast.EXECUTION,coords,strict=True)) if coords else None)
+        if mode=="reconcile":
+            from first_reconcile import native
+            print(canonical(native(obj)).decode())
+        else:
+            print(json.dumps(obj.plan() if mode=="plan" else obj.observed()))
     else:
         require(mode in ("record","preflight"),"invalid mode")
         attempt,run,window,dispatch=rest

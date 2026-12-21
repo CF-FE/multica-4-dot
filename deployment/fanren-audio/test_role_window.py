@@ -172,3 +172,40 @@ class RoleWindowTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             self.claim()
         self.assertFalse(self.posts)
+
+    def test_first_take_complete_requires_all_original_coordinates(self):
+        self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
+        _, bound = self.claim()
+        result = dict(bound,status="complete",wav_sha256="a"*64,
+                      job=dict(pid=20,actual_exit_code=0,own_job_active_processes_after=0))
+        for key, old in dict(window_id=uid(42),run_id=uid(44),registration_id=uid(38),
+                             slot_id="T019_000_083").items():
+            for value in (old, None):
+                wrong=dict(result)
+                if value is None:
+                    del wrong[key]
+                else:
+                    wrong[key]=value
+                with self.assertRaisesRegex(ValueError,"coordinates"):
+                    windows.return_window(self.read,self.post,bound,wrong)
+        self.assertEqual(len(self.posts),1)
+        self.assertTrue(windows.return_window(self.read,self.post,bound,result))
+
+    def test_first_take_join_only_requires_confirmed_idle_and_no_pending(self):
+        self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
+        _, bound=self.claim()
+        verified=dict(bound,status="unclaimed",generation_calls=0,claim_consumed=False,
+                      job_started=False,pending=False)
+        for record in (dict(status="unclaimed"),dict(bound,status="unclaimed"),
+                       dict(verified,pending=True),dict(verified,claim_consumed=True),
+                       dict(verified,generation_calls=False),dict(verified,job_started=True),
+                       dict(verified,run_id=uid(70)),dict(verified,wav_sha256="a"*64),
+                       dict(verified,status="review_candidate")):
+            with self.assertRaises(ValueError):
+                windows.return_window(self.read,self.post,bound,record)
+        self.assertEqual(len(self.posts),1)
+        self.lost=True
+        with self.assertRaises(TimeoutError):
+            windows.return_window(self.read,self.post,bound,verified)
+        self.assertEqual(windows.return_window(self.read,self.post,bound,verified),self.posts[-1][1])
+        self.assertEqual(len(self.posts),2)

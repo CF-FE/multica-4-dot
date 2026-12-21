@@ -100,6 +100,8 @@ def check_contracts(spec, folder, rows, speakers):
     policy=asset(Path(__file__).resolve().parent,dict(file="project-policy.json",sha256=POLICY_PIN))
     standard,settings,sha=context(policy)
     projection={}
+    division=None
+    import first_division
     for name,turns in speakers.items():
         ref=spec["contracts"][name]
         c=load(asset(folder,ref))
@@ -117,7 +119,11 @@ def check_contracts(spec, folder, rows, speakers):
             units=sum("\u4e00"<=ch<="\u9fff" for ch in text)
             if proof is None:
                 match(c["turn_plans"],piece["id"],project(c,text,row["performance"],units,(standard,settings,sha)))
+            elif spec["issue_id"]==first_division.ISSUE and piece["turn"]==first_division.RULE["turn"]:
+                division=first_division.build(first_division.RULE,row,c,(standard,settings,sha),piece,
+                                              spec["tsv"]["sha256"],spec["freeze"]["sha256"])
             else:
                 require(budget(c,row,units,(standard,settings,sha))["status"]=="ready",
                         "whole Base turn exceeds approved cap: "+piece["turn"])
     require(digest(canonical(projection))==pin,"different contract set or reviewed slots")
+    return division
