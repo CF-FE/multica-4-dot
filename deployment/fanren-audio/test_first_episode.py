@@ -105,6 +105,38 @@ class FirstEpisodeTests(TestCase):
         with patch.object(fc,"installed",return_value=self.spec):
             return fc.EpisodeCast(self.issue,self.slot(n),retry,self.execution)
 
+    def test_builtin_requires_matching_declaration_contract_and_registry(self):
+        ref = self.spec["contracts"]["乙"]
+        contract = fe.load((self.inputs/ref["file"]).read_bytes())
+        reg = fe.load((self.inputs/"registry.json").read_bytes())
+        entry = reg["references"][contract["registry_id"]]
+        self.spec["builtin_presets"] = {"乙":"uncle_fu"}
+        def compile_voice(**changes):
+            ref.update(self.put("voice2.json",dict(contract, **changes)))
+            entry["contract_sha256"] = ref["sha256"]
+            self.spec["registry"] = self.put("registry.json",reg)
+            return fe.compile_profile(self.spec,self.inputs)
+        contract["preset"]="uncle_fu"
+        with self.assertRaises(ValueError):
+            compile_voice()
+        del contract["reference"]
+        with self.assertRaises(ValueError):
+            compile_voice()
+        del entry["reference_sha256"]
+        entry["builtin_preset"]="uncle_fu"
+        self.assertEqual(compile_voice()[0]["groups"]["C2"]["voice"],"uncle_fu/2")
+        for changes in (dict(model=mv.BASE_ID),dict(spoken_text="错词"),dict(preset="aiden"),
+                        dict(model_revision="other"),dict(approval_id="")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                compile_voice(**changes)
+        for presets in ({}, {"乙":"uncle_fu","丙":"eric"}, {"乙":"unknown"}):
+            self.spec["builtin_presets"]=presets
+            with self.assertRaises(ValueError):
+                compile_voice(preset=presets.get("乙","uncle_fu"))
+        self.spec.update(builtin_presets={"乙":"uncle_fu"},required_base=["乙"])
+        with self.assertRaises(ValueError):
+            compile_voice()
+
     def test_empty_release_never_runs(self):
         with self.assertRaises(ValueError):
             fc.EpisodeCast(self.issue,self.slot(1))

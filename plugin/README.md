@@ -14,6 +14,8 @@
 
 ### v3 交接与责任复查
 
+2026-12-21，原 USER / PRIVATE 插件 [1.0.38](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b289c91cdd88191b9e345dce449b84b`。同一 App 和核证参考。首用预置、缺登记核真及无供给解阻写入 Skill 和对账参考，6 个文件读回一致。目标会话是否已加载另核。
+
 2026-12-21，原 USER / PRIVATE 插件 [1.0.37](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b2896a265d081918e194bf8c4c70adf`。新增只提醒公子、由公子选择是否手动更新知识页的约束。原绑定与核证参考不变，6 文件逐件读回一致。未触发契约发布。
 
 2026-12-21，原 USER / PRIVATE 插件 [1.0.36](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4)，发行 `splugrel_6b2891e4286c819186b8069f9690fc01`。补工作区和项目交付契约的查阅路径，保留原卡选版、在途约定和授权边界。两份清单只升版本，原 App 与核证参考不变，6 个文件逐一读回一致。个人设置、两班巡查及云端会话加载另核。

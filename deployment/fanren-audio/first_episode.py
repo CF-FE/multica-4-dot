@@ -14,6 +14,10 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import role_source
 
+# CustomVoice catalog for the pinned model revision. The runtime also checks
+# the installed model's supported speakers before every generation.
+BUILTINS = frozenset("vivian serena uncle_fu dylan eric ryan aiden ono_anna sohee".split())
+
 
 def require(ok, reason):
     if not ok:
@@ -131,6 +135,9 @@ def compile_profile(spec, folder):
         map_sha256=spec["mapping"]["sha256"], spoken_sha256=spec["spoken"]["sha256"],
         execution_id=uuid(spec["freeze_execution"])), "wrong production freeze")
     registry=load(asset(folder,spec["registry"]))
+    presets = spec.get("builtin_presets", {})
+    require(type(presets) is dict and presets.keys() <= speakers.keys()
+            and not presets.keys() & set(spec.get("required_base", [])), "invalid builtin scope")
     groups, roles, cast = {}, {}, {}
     for speaker, turns in speakers.items():
         ref = spec["contracts"][speaker]
@@ -146,9 +153,21 @@ def compile_profile(spec, folder):
                 and type(contract["seed"]) is int
                 and contract["revision"] and contract["registry_id"] and uuid(contract["approval_id"]),
                 "unverified role, model or anchor")
-        reference = asset(folder,contract["reference"])
         entry = dict(approval_id=contract["approval_id"], revision=contract["revision"],
-                     character_id=role, contract_sha256=ref["sha256"], reference_sha256=digest(reference))
+                     character_id=role, contract_sha256=ref["sha256"])
+        if speaker in presets:
+            require(contract["model"] == managed_voice.MODEL_ID
+                    and contract["preset"] in BUILTINS and presets[speaker] == contract["preset"]
+                    and "reference" not in contract and "original" not in contract
+                    and any(piece["id"] == ref["first"] and
+                            contract["spoken_text"] == rows[piece["turn"]]["spoken_text"]
+                            for piece, _ in turns),
+                    "unverified builtin preset or source")
+            entry["builtin_preset"] = contract["preset"]
+        else:
+            require("reference" in contract, "missing reference")
+            reference = asset(folder,contract["reference"])
+            entry["reference_sha256"] = digest(reference)
         roles[speaker] = dict(character_id=role, instruct=contract["instruct"])
         if contract["model"] == managed_voice.MODEL_ID:
             require((contract["model_revision"],contract["model_manifest_sha256"])
@@ -157,10 +176,11 @@ def compile_profile(spec, folder):
                     and contract["preset"] != "base_fixed_reference" and "original" not in contract
                     and contract["instruct"].strip() and contract["spoken_text"].strip(),
                     "unverified role, model or anchor")
-            with wave.open(io.BytesIO(reference),"rb") as wav:
-                frames = wav.getnframes()
-                require(frames > 0 and wav.getnchannels()==1 and wav.getsampwidth()==2
-                        and len(wav.readframes(frames))==frames*2, "invalid reference audio")
+            if speaker not in presets:
+                with wave.open(io.BytesIO(reference),"rb") as wav:
+                    frames = wav.getnframes()
+                    require(frames > 0 and wav.getnchannels()==1 and wav.getsampwidth()==2
+                            and len(wav.readframes(frames))==frames*2, "invalid reference audio")
         else:
             import first_reference
             approval = spec.get("base_approvals", {}).get(role)
