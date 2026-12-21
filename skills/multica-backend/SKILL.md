@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.16.36"
+  version: "0.16.37"
 ---
 
 # Multica 后端接入
@@ -24,6 +24,8 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 `in_progress` 卡每次定向委派 win-work DSH 隔离审核（含同帖补件、复验），按本次真实 source 核[首行 isolated_review 声明](references/governance.md#项目核收)。仅选目录，不加权限。沿 Run 默认工作根，pwsh 不指定 workdir。新会话先核[临时目录探针](references/access.md#win-work-dsh-临时目录)。
 
 云端 `read_issue_thread` 随连接的原生读取范围生效。核实例、工作区、项目、Issue 和原评论 UUID。读取失败先核连接身份、项目可见性、卡片归属与分页，必要时用获准的 CLI 账号分开补证。不要为排查读取把项目加到 `audit_thread_projects`，该项控制普通定向回复，实例已启用写动作时加项可能放开回复。
+
+Win DSH 只读脱敏结构化附件用[工作树附件隔离](references/access.md#工作树附件隔离)，先核精确清单、实际入口和本卡首次 Run。
 
 先核对目标实例、CLI、Daemon、服务端版本和执行身份。腾讯云部署基线为 [v0.16.0](references/cli-v0.16.0.md)，各宿主的 CLI、Daemon 和目标服务端分别读回。按实际版本和能力核对命令及回执。实例访问、管理变更、派发和终止执行分别沿本次授权办理。
 
