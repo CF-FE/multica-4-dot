@@ -1,5 +1,7 @@
 """Read-only status of both operations for an already authorized, windowed plan."""
 from hashlib import sha256
+import re
+from types import SimpleNamespace
 
 import first_cast
 import first_identity
@@ -36,7 +38,7 @@ def claim_only(ticket):
     return view.claim_subject()
 
 
-def _read(item, guard, action, subject):
+def _read(item, guard, action, subject, *, pinned=None):
     actor, token, rules = guard.resolve(action)
     task = item.execution["run_id"]
     first_identity.verify(item.spec, actor, task, item.clock(), managed_voice.WALL_SECONDS + 5)
@@ -65,7 +67,40 @@ def _read(item, guard, action, subject):
                     writer_returned=status=="writer_returned" and bool(value.get("used")))
     if not rule.get("review_ref"):
         return dict(row, status="check_original_review")
+    if pinned is not None:
+        _capacity(guard, token, task, rule, execution, value)
+        pinned[action] = (actor,token,[rule])
     return dict(row, status="route_unverified")
+
+
+def _capacity(guard, token, task, rule, execution, value):
+    # remaining is net of used tickets only. Count sibling reservations too.
+    ids = rule["executions"]
+    maximum = rule["max_uses"]
+    review = rule["review_ref"]
+    require(type(maximum) is int and 0 < maximum <= len(ids) <= 64
+            and ids == sorted({uuid(k) for k in ids})
+            and sha256(canonical(ids)).hexdigest() == rule["candidate"]
+            and review["revision"] == 1 and re.fullmatch("[a-f0-9]{64}",review["sha"])
+            and type(value["remaining"]) is int and 0 < value["remaining"] <= maximum,
+            "unconfirmed recording budget or review")
+    # When all operations have one use each, no sibling can occupy this use.
+    if maximum == len(ids):
+        return
+    free = 1
+    for other in ids:
+        if other == execution:
+            continue
+        r = guard.request(token,dict(mode="receipt",task=task,scope=rule["id"],execution=other))
+        require(r["scope"]==rule["id"] and r["decision"]==rule["decision_id"]
+                and r["action"]==rule["action"] and r["execution"]==other
+                and r.get("remaining")==value["remaining"],"inconsistent sibling receipt")
+        if r["status"]=="not_registered" and not r.get("used") and not r.get("issued"):
+            free += 1
+        if len(ids)-free < maximum:
+            return
+    raise ValueError("insufficient unreserved recording uses")
+
 
 
 def inspect(item, guard):
@@ -96,3 +131,51 @@ def inspect(item, guard):
     item.ensure_ready()
     return dict(slot=item.slot,registration=item.binding["registration_id"],records=records,
                 routes=routes,execution_permitted=False,retry_permitted=False,reserved=False)
+
+
+def _attempt(item):
+    b, spec = item.binding, item.spec
+    task = uuid(item.execution["run_id"])
+    require(spec["enabled"] is True and b["slot_id"]==item.slot
+            and b["grant_id"]==uuid(spec["grant_id"]) and b["freeze_sha256"]==spec["freeze"]["sha256"]
+            and b["registration_id"]==first_cast.registration_id(spec["issue_id"],b["freeze_sha256"],
+                                                                item.slot,item.retry)
+            and item.recording_action==("recording.rework" if item.retry else "recording.produce"),
+            "different recording attempt")
+    return task,dict(b, **item.execution)
+
+
+def require_pair(item, guard):
+    """Fail closed before native submission. Never accepts a saved observation or issues a ticket."""
+    _,expected = _attempt(item)
+    item.ensure_ready()
+    first_cast.role_cast.check_ticket(item.live(),expected,item.spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
+    plan = item.plan()
+    require(plan["execution_permitted"] is False, "unexpected recording plan")
+    claim, = plan["recording.claim"]
+    generate, = plan[item.recording_action]
+    require_subjects(item,guard,claim,generate)
+    item.ensure_ready()
+
+
+def require_subjects(item, guard, claim, generate, *, claim_prepared=False):
+    """Check the actual Job identities; an already prepared claim stays with its native consumer."""
+    task, expected = _attempt(item)
+    spec, b, action = item.spec, item.binding, item.recording_action
+    require(type(claim_prepared) is bool and claim == claim_only(b) and set(generate)==set(claim)
+            and re.fullmatch("[0-9a-f]{64}",generate["version"])
+            and all(generate[k]==claim[k] for k in claim if k!="version"),
+            "different planned operation")
+    ticket = item.live()
+    first_cast.role_cast.check_ticket(ticket,expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
+    pinned = {}
+    for op,subject in (("recording.claim",claim),(action,generate)):
+        if claim_prepared and op=="recording.claim":
+            continue
+        record = _read(item,guard,op,subject,pinned=pinned)
+        require(record["status"]=="route_unverified","unverified pair: "+record["status"])
+    # Reuse only these newly resolved rules; check their precise scopes against
+    # the service. The real writer still revalidates and consumes.
+    view = SimpleNamespace(resolve=pinned.__getitem__,request=guard.request,operation=guard.operation)
+    first_cast.check_pair(view,spec,task,item.clock(),claim,action,generate,claim_prepared=claim_prepared)
+    first_cast.role_cast.check_ticket(ticket,expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)

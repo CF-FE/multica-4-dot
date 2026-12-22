@@ -1,0 +1,177 @@
+"""No host, service, actual credentials or live windows."""
+import os
+from unittest import TestCase,skipUnless
+from unittest.mock import Mock,patch
+
+import first_window as engine
+import role_window as w
+import test_role_window as f
+from test_role_window import uid
+
+
+@skipUnless(os.name=="posix","designated POSIX scheduler")
+class Handoff(TestCase):
+    def setUp(self):
+        self.native=f.RoleWindowTest()
+        self.native.setUp()
+        self.addCleanup(self.native.doCleanups)
+        self.coords=dict(self.native.binding,issue_id=w.FIRST_ISSUE,grant_id=uid(72),
+                         freeze_sha256="a"*64,binding_sha256="b"*64)
+        self.native.binding=self.coords
+        self.current=dict(trigger_comment_id=None,kind="direct")
+        self.relay=Mock(side_effect=lambda req:self.native.post(req["schedule"],req["parent"],
+                                                               req["content"],req["operation"]))
+        self.valid=Mock(return_value=True)
+        self.allow=Mock(return_value=True)
+
+    def read(self,*a):
+        if "--roots-only" in a:
+            return [dict(self.native.rows[0],reply_count=len(self.native.rows)-1)]
+        rows=self.native.read(*a)
+        if "--active" in a:
+            rows[0].update(self.current)
+        return rows
+
+    def send(self,result=None):
+        coords=self.coords if result is None else dict(self.coords,window_id=result["window_id"])
+        return engine.exchange(self.read,self.relay,coords,runtime=uid(8),authorize=self.allow,
+                               supervisor=self.valid,result=result)
+
+    def finish(self,grant):
+        return dict(self.coords,status="complete",window_id=grant["window_id"],
+                    job=dict(pid=14,actual_exit_code=0,own_job_active_processes_after=0),
+                    wav_sha256="f"*64,terminal_sha256="b"*64)
+
+    def recover(self):
+        return engine.recover(self.read,self.coords,supervisor=self.valid)
+
+    def test_lost_ack_blocks_legacy_and_does_not_repeat(self):
+        self.native.lost=True
+        with self.assertRaises(TimeoutError):
+            self.send()
+        with self.assertRaises(ValueError):
+            self.send()
+        with self.assertRaises(ValueError):
+            w.open_window(self.read,self.native.post,dict(self.coords,owner_id=uid(87)))
+        result=self.finish(self.recover())
+        with self.assertRaises(TimeoutError):
+            self.send(result)
+        self.assertEqual(self.recover()["status"],"returned")
+        self.assertEqual(self.recover()["status"],"returned")
+        self.assertEqual(self.relay.call_count,2)
+        with self.assertRaises(ValueError):
+            self.send()
+
+    def test_untrusted_or_wrong_identity_blocks(self):
+        for change in (dict(kind="event"),dict(trigger_comment_id=uid(84)),dict(runtime_id=uid(32)),
+                       dict(status="completed"),dict(agent_id=uid(39))):
+            with patch.dict(self.current,change), self.assertRaises(ValueError):
+                self.send()
+        self.allow.return_value=False
+        with self.assertRaises(ValueError):
+            self.send()
+        self.assertFalse(self.relay.called)
+
+    def test_other_owner_not_ignored(self):
+        self.native.historical(managed=True)
+        self.native.rows[-1]["author_id"]=uid(30)
+        with self.assertRaises(ValueError):
+            self.send()
+        self.assertFalse(self.relay.called)
+
+    def test_no_supervisor_no_return(self):
+        result=self.finish(self.send())
+        self.valid.return_value=False
+        with self.assertRaises(ValueError):
+            self.send(result)
+        self.assertEqual(self.relay.call_count,1)
+        self.valid.return_value=True
+        self.assertEqual(self.send(result)["status"],"returned")
+
+    def test_unseen_or_forged_ack_never_resends(self):
+        self.relay.side_effect=lambda _:uid(66)
+        with self.assertRaises(ValueError):
+            self.send()
+        with self.assertRaises(ValueError):
+            self.recover()
+        with self.assertRaises(ValueError):
+            self.send()
+        self.assertEqual(self.relay.call_count,1)
+
+    def test_altered_or_ambiguous_return_does_not_clear_marker(self):
+        result=self.finish(self.send())
+        self.native.lost=True
+        with self.assertRaises(TimeoutError):
+            self.send(result)
+        with patch.dict(self.native.rows[-1],source_task_id=uid(60)),self.assertRaises(ValueError):
+            self.recover()
+        self.assertTrue(w.LOCK.with_suffix(".handoff").is_dir())
+        with patch.dict(self.coords,freeze_sha256="c"*64),self.assertRaises(ValueError):
+            self.recover()
+        self.assertEqual(self.recover()["status"],"returned")
+        self.assertFalse(w.LOCK.with_suffix(".handoff").exists())
+
+    def test_old_unseen_grant_blocks_new_and_old_until_original_return(self):
+        old=dict(self.coords,issue_id=uid(33),owner_id=uid(34),run_id=uid(35))
+        calls=[]
+        def lost(*args):
+            calls.append(args)
+            raise TimeoutError
+        with self.assertRaises(TimeoutError):
+            w.open_window(self.read,lost,old)
+        for binding in (old,dict(old,owner_id=uid(78))):
+            with self.assertRaises(ValueError):
+                w.open_window(self.read,lost,binding)
+        with self.assertRaises(ValueError):
+            self.send()
+        self.assertFalse(self.relay.called)
+        self.assertEqual(len(calls),1)
+        self.native.rows.append(self.native.comment(uid(91),w.ROOT,calls[0][2],
+            author_id=old["owner_id"],source_task_id=old["run_id"]))
+        self.assertEqual(w.open_window(self.read,lost,old)["id"],uid(91))
+        bound=dict(old,window_id=uid(91))
+        with self.assertRaises(TimeoutError):
+            w.return_window(self.read,lost,bound,dict(status="unclaimed"))
+        with self.assertRaises(ValueError):
+            self.send()
+        with self.assertRaises(ValueError):
+            w.return_window(self.read,lost,bound,dict(status="unclaimed"))
+        self.assertEqual(len(calls),2)
+        self.native.rows.append(self.native.comment(uid(92),uid(91),calls[1][2],
+            author_id=old["owner_id"],source_task_id=old["run_id"]))
+        self.assertEqual(w.return_window(self.read,lost,bound,dict(status="unclaimed")),uid(92))
+        self.assertEqual(self.send()["status"],"observed")
+
+    def test_legacy_and_native_race_while_post_unconfirmed(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        start=Barrier(2)
+        old=dict(self.coords,issue_id=uid(33),owner_id=uid(34),run_id=uid(35))
+        lost=Mock(side_effect=TimeoutError)
+        self.relay.side_effect=TimeoutError
+        def attempt(legacy):
+            start.wait(5)
+            try:
+                w.open_window(self.read,lost,old) if legacy else self.send()
+            except (TimeoutError,ValueError):
+                return
+            self.fail("unconfirmed handoff")
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(attempt,[True,False]))
+        self.assertEqual(lost.call_count+self.relay.call_count,1)
+        self.assertTrue(w.LOCK.with_suffix(".handoff").exists())
+
+    def test_legacy_scan_blocks_other_owner(self):
+        old=dict(self.coords,issue_id=uid(33),owner_id=uid(34),run_id=uid(35))
+        self.native.historical(managed=True)
+        with self.assertRaisesRegex(ValueError,"another owner"):
+            w.open_window(self.read,self.native.post,old)
+        self.assertFalse(self.native.posts)
+
+    def test_ended_run_cannot_return(self):
+        grant=self.send()
+        self.current["status"]="completed"
+        with self.assertRaises(ValueError):
+            self.send(self.finish(grant))
+        self.assertEqual(self.relay.call_count,1)
+        self.assertTrue(w.LOCK.with_suffix(".handoff").exists())

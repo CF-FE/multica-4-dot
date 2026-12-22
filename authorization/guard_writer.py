@@ -51,10 +51,15 @@ def request(token, payload):
         conn.request("POST", "/v2/authorization", canonical(payload),
                      {"Authorization": "Bearer "+token, "Content-Type": "application/json"})
         response = conn.getresponse()
-        data = response.read(8193)
+        # Recording discovery returns all bindings for this one actor, issue and
+        # action, including history. Never treat the first page as complete.
+        recording = (payload.get("mode") == "resolve" and payload.get("action") in
+                     ("recording.claim", "recording.produce", "recording.rework"))
+        limit = 256 * 1024 if recording else 8192
+        data = response.read(limit + 1)
         if response.status in (401,403,404):
             raise PermissionError("Guard identity or scope not readable")
-        if response.status != 200 or len(data)>8192:
+        if response.status != 200 or len(data)>limit:
             raise ConnectionError("Guard response unavailable")
         return json.loads(data)
     finally:

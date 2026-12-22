@@ -108,7 +108,7 @@ def _check_split(previous, binding, segment, action, limits):
         raise ValueError("missing matching first recording or parent retry limit")
 
 
-def _charge(folder, binding, action, wall_seconds, limits, write):
+def _charge(folder, binding, action, wall_seconds, limits, write, *, existing=False):
     validate_limits(limits, wall_seconds)
     if action not in (PRODUCE, REWORK):
         raise ValueError("unsupported recording action")
@@ -129,6 +129,8 @@ def _charge(folder, binding, action, wall_seconds, limits, write):
     try:
         _check_path(path)
     except FileNotFoundError:
+        if existing:
+            raise ValueError("required transferred quota ledger unavailable")
         if not folder.is_dir() or folder.resolve() != folder or path.is_symlink():
             raise ValueError("invalid quota directory")
         ledger = folder / "role-first-v1"
@@ -141,7 +143,8 @@ def _charge(folder, binding, action, wall_seconds, limits, write):
     _sidecars(path, missing)
 
     # A preview never creates an on-disk ledger or reserves a slot.
-    dbname = ":memory:" if missing and not write else path.as_uri() + ("?mode=rwc" if write else "?mode=ro")
+    mode = ("rw" if existing else "rwc") if write else "ro"
+    dbname = ":memory:" if missing and not write else path.as_uri() + "?mode="+mode
     with closing(sqlite3.connect(dbname, uri=True)) as db, db:
         if write:
             _check_path(path)
@@ -208,12 +211,12 @@ def _post(db, rows, owner, current, binding, action, wall_seconds, limits, write
     return counts
 
 
-def preview(folder, binding, action, wall_seconds, limits):
-    return _charge(folder, binding, action, wall_seconds, limits, False)
+def preview(folder, binding, action, wall_seconds, limits, *, existing=False):
+    return _charge(folder, binding, action, wall_seconds, limits, False,existing=existing)
 
 
-def reserve(folder, binding, action, wall_seconds, limits):
-    return _charge(folder, binding, action, wall_seconds, limits, True)
+def reserve(folder, binding, action, wall_seconds, limits, *, existing=False):
+    return _charge(folder, binding, action, wall_seconds, limits, True,existing=existing)
 
 
 def confirm(folder, binding, action, wall_seconds=180):

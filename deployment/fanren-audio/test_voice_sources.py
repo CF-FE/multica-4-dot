@@ -127,7 +127,7 @@ class SourceTest(unittest.TestCase):
         self.rows[issue][dispatch] = dict(id=dispatch,issue_id=issue,parent_id=None,revision=1,
             author_type="agent", author_id=spec["writer"],source_task_id=run,
             content="/note\nFANREN-ROLE-DISPATCH/1 "+json.dumps(coords,sort_keys=True))
-        obj = SimpleNamespace(spec=spec,folder=Path("."),read=self.read,check_actor=Mock(),retry=0,
+        obj = SimpleNamespace(spec=spec,root=Path("."),folder=Path("."),read=self.read,check_actor=Mock(),retry=0,
                               binding=dict(issue_id=issue),execution=dict(dispatch_id=dispatch,run_id=run),
                               profile=dict(pilot_slots=[]),group={},slot="test",clock=lambda:datetime.now(timezone.utc))
         card = dict(identifier="CLOU-179",assignee_type="agent",assignee_id=spec["writer"],
@@ -136,6 +136,7 @@ class SourceTest(unittest.TestCase):
         with ExitStack() as stack:
             for module, name, value in (
                 (first_guard,"confirm",None),
+                (first_cast,"work_root",obj.root),
                 (first_division,"authorized",None),
                 (voice_inputs,"check_release",None),
                 (first_cast,"attest",None),(first_cast,"current_project",card),

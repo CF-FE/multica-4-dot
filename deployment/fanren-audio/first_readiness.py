@@ -108,6 +108,8 @@ def assignment(spec,read):
 
 
 def schedule(spec,read):
+    import first_bridge
+    supervisor=first_bridge.sources().get("supervisor")
     rows = read("issue","comment","list",role_window.SCHEDULE,"--thread",role_window.ROOT,"--full")
     owners = {spec["writer"]}
     for row in rows:
@@ -118,7 +120,8 @@ def schedule(spec,read):
             owners.add(uuid(row["author_id"]))
     total = ours = 0
     for owner in owners:
-        grants, endings = role_window.owner_history(read,dict(spec,owner_id=owner))
+        kwargs={"supervisor":supervisor} if supervisor else {}
+        grants, endings = role_window.owner_history(read,dict(spec,owner_id=owner),**kwargs)
         for key in grants.keys()-endings.keys():
             total += 1
             ours += owner == spec["writer"] and grants[key]["issue_id"] == spec["issue_id"]
@@ -133,11 +136,7 @@ def checked_schedule(spec,read):
     header,=[r for r in roots if r["id"]==role_window.ROOT]
     voice_sources.available({k:v for k,v in header.items() if k!="content_truncated"})
     index=first_guard.schedule_index(spec)
-    visible=sorted(f'{uuid(c["id"])}:{c["parent_id"] or ""}:{c["revision"]}:{digest(c["content"].encode())}'
-                   for c in rows)
-    require(index and not index["unsafe"] and index["total"]==header["reply_count"]+1
-            and index["progress"]+len(rows)==index["total"]
-            and digest(",".join(visible).encode())==index["visible_sha256"],"unconfirmed scheduler coverage")
+    role_window.check_index(rows,header,index)
     return dict(result,visible=len(rows),progress=index["progress"],coverage="operator_readback")
 
 
@@ -226,11 +225,15 @@ def inspect(spec, root, reader):
 
 if __name__=="__main__":
     require(sys.platform=="darwin" and sys.flags.isolated and sys.flags.dont_write_bytecode and
-            len(sys.argv)==1 and not any(os.getenv(k) for k in ("MULTICA_AGENT_ID","MULTICA_TOKEN",
+            (len(sys.argv)==1 or (len(sys.argv)==3 and sys.argv[1]=="history")) and not any(os.getenv(k) for k in ("MULTICA_AGENT_ID","MULTICA_TOKEN",
             "MULTICA_TASK_ID","MULTICA_TASK_ENV_FILE")), "maintenance only")
     spec = first_release.baseline()
     def read(*args):
         return load(subprocess.check_output(["multica","--workspace-id",spec["workspace_id"],*args,
                                            "--output","json"],timeout=25,stderr=subprocess.DEVNULL))
     require(read("user","profile","get")["id"]==spec["catalog_writer"],"wrong operator")
+    if len(sys.argv)==3:
+        result=first_guard.recording_history(dict(spec,**spec["roles_binding"]),sys.argv[2])
+        print(canonical(result).decode())
+        sys.exit()
     print(canonical(inspect(spec,Path.home()/".multica/integrations",read)).decode())

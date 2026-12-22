@@ -146,7 +146,7 @@ def pending_history(issue, slot, retry, task):
     first_identity.verify(spec,actor,uuid(task),datetime.now(timezone.utc))
     require(spec["directory"]=="clou"+str(int(spec["issue_number"]))+"-"+spec["episode"].replace("-",""),
             "wrong ledger location")
-    root=fc.role_cast.ROOT
+    root=fc.work_root(spec,history=True)
     folder=local(root/spec["directory"],root)
     row=_metadata(SimpleNamespace(root=root),folder/"first-claim.pending.json")
     b=row["binding"]

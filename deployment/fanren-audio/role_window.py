@@ -101,6 +101,8 @@ def _terminal(document, original, run, owner, supervisor):
                 and document["job_pid"] > 0 and document["job_exit"] == document["job_active_after"] == 0
                 and all(isinstance(document[k],str) and re.fullmatch("[0-9a-f]{64}",document[k])
                         for k in ("wav_sha256","terminal_sha256")), "unverified GPU terminal")
+        require(callable(supervisor) and supervisor(owner,dict(document)) is True,
+                "unconfirmed supervisor terminal")
     else:
         require(document.get("result") == "unclaimed"
                 and document.keys() == fields | {"generation_calls","job_started","pending","claim_consumed","supervisor_sha256"}
@@ -223,35 +225,41 @@ def window(grants, endings, binding):
                 resource=RESOURCE, **{k: binding[k] for k in ("issue_id", "slot_id", "run_id")})
 
 
-def verify_window(read, binding):
-    return window(*read_windows(read, binding), binding)
+def verify_window(read, binding, *, supervisor=None):
+    return window(*read_windows(read, binding, supervisor=supervisor), binding)
 
 
-def inventory(read,spec,task):
+def inventory(read,spec,task,**sources):
     """Inspect a real assignment before there is a registration or slot request."""
     return probe(read,dict(issue_id=spec["issue_id"],workspace_id=spec["workspace_id"],
                  project_id=spec["project_id"],run_id=task,owner_id=spec["writer"]),
-                 writer_runtime=spec["writer_runtime"])
+                 writer_runtime=spec["writer_runtime"],**sources)
 
 
-def probe(read, binding, *, supervisor=None, writer_runtime=None):
-    """Observe all owners in the original schedule. Never synthesize or reserve a window."""
-    task, = [r for r in read("issue","runs",uuid(binding["issue_id"]),"--active")
-             if r["id"] == uuid(binding["run_id"])]
-    require(task["agent_id"] == uuid(binding["owner_id"]) and task["status"] == "running"
-            and task["issue_id"] == binding["issue_id"] and task["workspace_id"] == binding["workspace_id"]
-            and not task.get("restricted") and (writer_runtime is None or task.get("runtime_id")==uuid(writer_runtime)),
-            "unexpected execution Run")
-    trigger = task.get("trigger_comment_id")
-    if trigger:
-        uuid(trigger)
+def check_index(rows, header, index):
+    """Join a complete native projection to a trusted operator-only readback."""
+    from hashlib import sha256
+    visible=sorted(f'{uuid(c["id"])}:{c["parent_id"] or ""}:{c["revision"]}:{sha256(c["content"].encode()).hexdigest()}'
+                   for c in rows)
+    require(index and index["unsafe"] == 0 and type(header["reply_count"]) is int
+            and index["total"]==header["reply_count"]+1 and index["progress"]>=0
+            and index["progress"]+len(rows)==index["total"]
+            and sha256(",".join(visible).encode()).hexdigest()==index["visible_sha256"],
+            "unconfirmed scheduler coverage")
+
+
+def snapshot(read,binding,*,supervisor=None,progress=None):
     issue = read("issue", "get", SCHEDULE)
     rows = read("issue", "comment", "list", SCHEDULE, "--thread", ROOT, "--full")
     roots = read("issue", "comment", "list", SCHEDULE, "--roots-only", "--summary")
     root, = [r for r in roots if r["id"] == ROOT]
     require(root.get("issue_id") == SCHEDULE and not root.get("restricted")
-            and type(root.get("reply_count")) is int and root["reply_count"] + 1 == len(rows),
+            and type(root.get("reply_count")) is int and root["reply_count"] >= 0,
             "incomplete scheduler thread")
+    if progress is None:
+        require(root["reply_count"]+1 == len(rows),"incomplete scheduler thread")
+    else:
+        check_index(rows,root,progress(binding))
     index = {r["id"]:r for r in rows}
     owners = {uuid(binding["owner_id"])}
     for row in rows:
@@ -265,11 +273,26 @@ def probe(read, binding, *, supervisor=None, writer_runtime=None):
     def cached(*args):
         return issue if args[1] == "get" else rows
 
+    query = owner_history if not any(k in binding for k in ("slot_id","registration_id","window_id")) else read_windows
+    return rows,{owner:query(cached,dict(binding,owner_id=owner),supervisor=supervisor)
+                 for owner in sorted(owners)}
+
+
+def probe(read, binding, *, supervisor=None, writer_runtime=None, progress=None):
+    """Observe all owners in the original schedule. Never synthesize or reserve a window."""
+    task, = [r for r in read("issue","runs",uuid(binding["issue_id"]),"--active")
+             if r["id"] == uuid(binding["run_id"])]
+    require(task["agent_id"] == uuid(binding["owner_id"]) and task["status"] == "running"
+            and task["issue_id"] == binding["issue_id"] and task["workspace_id"] == binding["workspace_id"]
+            and not task.get("restricted") and (writer_runtime is None or task.get("runtime_id")==uuid(writer_runtime)),
+            "unexpected execution Run")
+    trigger = task.get("trigger_comment_id")
+    if trigger:
+        uuid(trigger)
+    _, by_owner = snapshot(read,binding,supervisor=supervisor,progress=progress)
     inspect_only = not any(k in binding for k in ("slot_id","registration_id","window_id"))
     held, originals = [], []
-    for owner in sorted(owners):
-        query = owner_history if inspect_only else read_windows
-        grants, endings = query(cached,dict(binding,owner_id=owner),supervisor=supervisor)
+    for owner, (grants,endings) in by_owner.items():
         for ident, grant in grants.items():
             if ident not in endings:
                 held.append(ident)
@@ -330,23 +353,83 @@ def operation(kind, binding, ident=""):
                                              *(binding[key] for key in COORDS), ident))))
 
 
-def open_window(read, post, binding):
+def _sync(folder):
+    fd = os.open(folder,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _legacy_paths(binding):
+    require(binding["issue_id"] != FIRST_ISSUE, "managed window requires trusted native relay")
+    pending = LOCK.with_suffix(".handoff")
+    closed = pending.with_name(pending.name+"-"+operation("grant",binding)+".closed")
+    return pending,closed
+
+
+def _legacy_intent(folder, binding, kind, content=None):
+    """Persist before posting. An uncertain write can only be reconciled by exact readback."""
+    if not os.path.lexists(folder):
+        require(content is not None, "missing handoff")
+        folder.mkdir(mode=0o700)
+        _sync(folder.parent)
+    require(folder.resolve(strict=True)==folder and folder.is_dir()
+            and folder.stat().st_uid==os.getuid() and not folder.stat().st_mode & 0o077, "unsafe handoff")
+    path = folder/("legacy-"+kind+".json")
+    ident = binding["window_id"] if kind=="return" else ""
+    expected = dict(owner=binding["owner_id"], workspace=binding["workspace_id"],
+                    operation=operation(kind,binding,ident))
+    if content is not None:
+        with path.open("x",encoding="utf-8") as stream:
+            json.dump(dict(expected,content=content),stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        _sync(folder)
+        return expected["operation"]
+    require(path.is_file() and not path.is_symlink() and path.stat().st_nlink==1,
+            "different or incomplete handoff")
+    raw=json.loads(path.read_text(encoding="utf-8"))
+    body=raw.pop("content")
+    require(raw==expected, "different pending operation")
+    return body
+
+
+def _legacy_grant(read,binding,supervisor,progress):
+    rows,histories=snapshot(read,binding,supervisor=supervisor,progress=progress)
+    grants,endings=histories[binding["owner_id"]]
+    require(all(not (g.keys()-e.keys()) for owner,(g,e) in histories.items() if owner!=binding["owner_id"]),
+            "another owner holds an unconfirmed window")
+    return {r["id"]:r for r in rows},grants,endings
+
+
+def open_window(read, post, binding, *, supervisor=None,progress=None):
     with claim_lock():
-        grants, endings = read_windows(read, binding)
-        originals = [ident for ident, record in grants.items() if matches(binding, record)]
-        require(len(originals) <= 1, "ambiguous original GPU window")
+        pending,closed=_legacy_paths(binding)
+        rows,grants,endings=_legacy_grant(read,binding,supervisor,progress)
+        originals=[ident for ident,g in grants.items() if matches(binding,g)]
+        require(len(originals)<=1, "ambiguous original GPU window")
+        require(not os.path.lexists(closed),"window already returned")
+        if os.path.lexists(pending):
+            content=_legacy_intent(pending,binding,"grant")
+            require(originals and rows[originals[0]]["content"]==content and
+                    not os.path.lexists(pending/"legacy-return.json"),"reconcile original window")
         if originals:
-            return window(grants, endings, dict(binding, window_id=originals[0]))
-        require(not (grants.keys() - endings.keys()), "the previous GPU window has no confirmed return")
-        start = now().replace(microsecond=0)
-        document = dict(resource=RESOURCE, status="granted", starts_at=iso(start), ends_at=iso(start+WINDOW),
-                        **{key: binding[key] for key in COORDS})
-        content = note("11-05 共享排程向当前负责人 Run 签发配音单槽窗。", document)
-        ident = uuid(post(SCHEDULE, ROOT, content, operation("grant", binding)))
-        return verify_window(read, dict(binding, window_id=ident))
+            return window(grants,endings,dict(binding,window_id=originals[0]))
+        require(not (grants.keys()-endings.keys()), "the previous GPU window has no confirmed return")
+        start=now().replace(microsecond=0)
+        document=dict(resource=RESOURCE,status="granted",starts_at=iso(start),ends_at=iso(start+WINDOW),
+                      **{key:binding[key] for key in COORDS})
+        content=note("11-05 共享排程向当前负责人 Run 签发配音单槽窗。",document)
+        key=_legacy_intent(pending,binding,"grant",content)
+        ident=uuid(post(SCHEDULE,ROOT,content,key))
+        rows,grants,endings=_legacy_grant(read,binding,supervisor,progress)
+        require(ident in rows and rows[ident]["content"]==content and rows[ident]["parent_id"]==ROOT,
+                "unknown original grant")
+        return window(grants,endings,dict(binding,window_id=ident))
 
 
-def return_window(read, post, binding, result, *, supervisor=None):
+def return_document(binding, result):
     status = result["status"]
     document = dict(resource=RESOURCE, status="returned", window_id=uuid(binding["window_id"]),
                     result=status, **{key: binding[key] for key in COORDS})
@@ -386,19 +469,42 @@ def return_window(read, post, binding, result, *, supervisor=None):
                         terminal_sha256=result["terminal_sha256"])
     else:
         require(status == "unclaimed", "cannot return a window while the original execution is uncertain")
-    content = note("11-05 共享排程归还本次配音单槽窗。", document)
+    return document
+
+
+def return_window(read, post, binding, result, *, supervisor=None,progress=None):
+    document=return_document(binding,result)
+    content=note("11-05 共享排程归还本次配音单槽窗。",document)
     with claim_lock():
-        grants, endings = read_windows(read, binding, supervisor=supervisor)
-        original = grants.get(binding["window_id"])
-        require(original is not None and matches(binding, original) and original["source_run"] == binding["run_id"],
+        pending,closed=_legacy_paths(binding)
+        old=os.path.lexists(closed)
+        folder=closed if old else pending
+        ident=binding["window_id"]
+        rows,grants,endings=_legacy_grant(read,binding,supervisor,progress)
+        original=grants.get(ident)
+        require(original and matches(binding,original) and original["source_run"]==binding["run_id"],
                 "wrong original window to return")
-        if binding["issue_id"] == FIRST_ISSUE:
-            _terminal(document,original,binding["run_id"],binding["owner_id"],supervisor)
-        if binding["window_id"] in endings:
-            ident, record = endings[binding["window_id"]]
-            require(record == document, "the original window already has a different return")
-            return ident
-        ident = uuid(post(SCHEDULE, binding["window_id"], content, operation("return", binding, binding["window_id"])))
-        _, endings = read_windows(read, binding, supervisor=supervisor)
-        require(endings.get(binding["window_id"]) == (ident, document), "GPU window return is unconfirmed")
-        return ident
+        if os.path.lexists(folder):
+            require(_legacy_intent(folder,binding,"grant")==rows[ident]["content"],"unconfirmed legacy grant")
+        elif ident in endings:
+            reply,record=endings[ident]
+            require(record==document,"different historical return")
+            return reply
+        else:
+            # Imported pre-upgrade grant, already observed and bound to this Run.
+            _legacy_intent(folder,binding,"grant",rows[ident]["content"])
+        if os.path.lexists(folder/"legacy-return.json"):
+            require(_legacy_intent(folder,binding,"return")==content,"conflicting window return")
+            require(ident in endings,"reconcile original return")
+            reply=endings[ident][0]
+        else:
+            require(not old and ident not in endings,"unexpected window return")
+            key=_legacy_intent(folder,binding,"return",content)
+            reply=uuid(post(SCHEDULE,ident,content,key))
+            rows,_,endings=_legacy_grant(read,binding,supervisor,progress)
+        require(endings.get(ident)==(reply,document) and rows[reply]["content"]==content
+                and rows[reply].get("source_task_id")==binding["run_id"], "GPU window return is unconfirmed")
+        if not old:
+            pending.rename(closed)
+            _sync(closed.parent)
+        return reply

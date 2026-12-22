@@ -45,7 +45,8 @@ def inspect(spec,task,read,guard):
                     ("workspace","issue","project","agent")) for row in rules),"foreign binding")
         result["bindings"][action]=len(rules)
     try:
-        result["schedule"]=role_window.inventory(read,spec,task)
+        import first_bridge
+        result["schedule"]=role_window.inventory(read,spec,task,**first_bridge.sources())
     except (ValueError,KeyError,TypeError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
         result["schedule"]=dict(status="unconfirmed",error=type(exc).__name__)
     require(assigned(spec,task,read)==stage, "assignment changed during check")
@@ -76,9 +77,11 @@ def main(pin):
             "different identity source")
     for key in ("guard_writer.py","cert.pem","endpoint.json"):
         asset(base,dict(file=key,sha256=cfg["files"][key]))
-    sys.path.insert(1,str(base))
+    first_release.recording_client()
     import guard_writer
-    require(Path(guard_writer.__file__)==base/"guard_writer.py","wrong guard module")
+    require(Path(guard_writer.__file__)==root/"guard_writer.py","wrong guard module")
+    # Only the original, verified endpoint and CA are used. No host credential is packaged.
+    guard_writer.ROOT=base
     ctx["temp"]=run_scope.scratch(ctx["cwd"])
     data=run_scope.capture(ctx["temp"],[sys.executable,"-IBS",str(root/"run_scope.py"),"_probe"])
     require(data==run_scope.PAYLOAD,"isolation check failed")

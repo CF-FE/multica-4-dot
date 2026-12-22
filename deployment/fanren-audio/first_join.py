@@ -176,7 +176,7 @@ def history(issue,parent_slot,run):
     require(issue==first_division.ISSUE and parent_slot==rule["parent"] and
             spec["directory"]=="clou"+str(spec["issue_number"])+"-"+spec["episode"].replace("-",""),
             "different episode")
-    root = fc.role_cast.ROOT
+    root = fc.work_root(spec,history=True)
     folder = local(root/spec["directory"]/"joined-v1"/("P"+rule["turn"]), root)
     if not folder.exists():
         return dict(status="not_observed", execution_permitted=False)

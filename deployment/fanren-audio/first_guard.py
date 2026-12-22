@@ -105,6 +105,39 @@ ROLLBACK;
     return result
 
 
+def recording_history(spec, execution):
+    """Former Run no longer active? Check its exact historical ID, without a token or a new Run."""
+    require(os.name=="posix" and not any(os.getenv(k) for k in
+            ("MULTICA_AGENT_ID","MULTICA_TASK_ID","MULTICA_TOKEN","MULTICA_TASK_ENV_FILE")), "operator only")
+    ws,project,issue,writer,op=map(uuid,(spec["workspace_id"],spec["project_id"],
+                                         spec["issue_id"],spec["writer"],execution))
+    rows=_query(f"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='5s';
+SELECT coalesce(json_agg(json_build_object('scope',o.scope,'action',o.config->>'action',
+    'execution','{op}','task',t.task_id,'issued',t.issued_at,'used',t.used_at,
+    'committed',e.execution IS NOT NULL,'reported',r.execution IS NOT NULL)), '[]'::json)
+FROM release_guard.origin o
+LEFT JOIN release_guard.ticket t ON t.scope=o.scope AND t.execution='{op}'
+LEFT JOIN release_guard.execution e ON e.scope=o.scope AND e.execution='{op}'
+LEFT JOIN release_guard.writer_report r ON r.execution=e.execution AND r.task_id=t.task_id
+WHERE o.issue_id='{issue}' AND o.config->>'workspace'='{ws}' AND o.config->>'project'='{project}'
+  AND o.config->>'agent'='{writer}' AND o.config->>'action' IN
+      ('recording.claim','recording.produce','recording.rework')
+  AND o.config->'executions' ? '{op}';
+ROLLBACK;
+""")
+    require(isinstance(rows,list),"unknown original operation")
+    result=dict(status="unconfirmed",execution=op,execution_permitted=False,retry_permitted=False)
+    if len(rows)==1:
+        row,=rows
+        require(row["execution"]==op,"wrong execution")
+        result["receipt"]=row
+        if row["committed"] and row["used"] and row["issued"] and row["task"]:
+            result["status"]="reported" if row["reported"] else "spent_pending_report"
+    return result
+
+
 def schedule_index(spec):
     """Operator-only aggregate for CLI projections omitting progress events. No comment bodies leave SQL."""
     import role_window

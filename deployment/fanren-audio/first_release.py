@@ -11,11 +11,24 @@ if __name__ == "__main__":
 from first_episode import canonical, compile_profile, digest, load, require, uuid
 
 HERE=Path(__file__).resolve().parent
+RECORDING_CLIENT="3be2f0e142284e3daab9c4fa37c7bebd545eecd4443713d9aba3f1dc6bdd6403"
+
+
+def recording_client():
+    """Use the audited bytes bundled with this maintenance release or its source checkout."""
+    from first_episode import asset
+    root=HERE
+    if HERE.name=="fanren-audio" and HERE.parent.name=="deployment":
+        root=HERE.parents[1]/"authorization"
+    return asset(root,dict(file="guard_writer.py",sha256=RECORDING_CLIENT))
+
+
 SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","audio_pace.py",
         "audio_pace_policy.py","audio_integrity.py","guard_writer.py","cert.pem","endpoint.json","dispatch.cer")
 EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
        "voice_catalog.py","voice_sources.py","voice_inputs.py","first_direction.py","first_division.py",
-       "first_join.py","first_reconcile.py","first_pair.py","first_handoff.py","first-179.sources.json")
+       "first_join.py","first_reconcile.py","first_pair.py","first_handoff.py","first_workspace.py",
+       "first_window.py","first_bridge.py","first-179.sources.json")
 
 
 def baseline():
@@ -82,6 +95,7 @@ def assemble(path, expected, inputs, sources, read):
         first_guard.confirm(spec, posted)
     files={key:sources[key] for key in SHARED}
     if spec.get("segments"):
+        files["guard_writer.py"]=recording_client()
         for key in ("role_cast.py","role_window.py","managed_voice.py"):
             require(files[key]==(HERE/key).read_bytes(),"different segment runtime")
     files.update({name:(HERE/name).read_bytes() for name in EXTRA})

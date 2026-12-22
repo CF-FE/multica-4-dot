@@ -37,6 +37,17 @@ def installed(issue):
     return spec
 
 
+def managed_workspace(spec):
+    return spec["issue_id"]==role_window.FIRST_ISSUE or "dispatch_pins" in spec
+
+
+def work_root(spec,*,history=False):
+    if managed_workspace(spec):
+        import first_workspace
+        return first_workspace.root(spec,history=history)
+    return role_cast.ROOT
+
+
 def registration_id(issue, freeze, slot, retry):
     require(type(retry) is int and retry in (0,1,2), "invalid attempt")
     key = str(uuid5(NAMESPACE_URL, issue+"/role-first/"+freeze+"/"+slot))
@@ -236,6 +247,9 @@ def native_note(issue,evidence,author,body,read):
 
 
 def shared_window(read, coords):
+    if coords["issue_id"]==role_window.FIRST_ISSUE:
+        from first_bridge import verify
+        return verify(read,coords)
     # Use a single snapshot of the original GPU queue. The legacy reader checks
     # one owner at a time; all other owners must have closed their reservations.
     issue = read("issue","get",role_window.SCHEDULE)
@@ -254,12 +268,14 @@ def shared_window(read, coords):
     return role_window.verify_window(cached,coords)
 
 
-def check_pair(guard, spec, task, now, claim, action, generation):
+def check_pair(guard, spec, task, now, claim, action, generation, *, claim_prepared=False):
     """Preflight the exact pair on the assigned Run without acquiring either ticket."""
     require(action in ("recording.produce","recording.rework") and all(
         claim[k] == generation[k] for k in ("workspace_id","project_id","issue_id","resource","grant_id","operation_id")),
         "different generation target")
     for op, subject in (("recording.claim",claim),(action,generation)):
+        if claim_prepared and op=="recording.claim":
+            continue  # The original writer owns the prepared claim; do not test it as a fresh one.
         actor, token, rules = guard.resolve(op)
         first_identity.verify(spec,actor,task,now,managed_voice.WALL_SECONDS+5)
         require(all(subject[k+"_id"]==actor[k] for k in ("workspace","project","issue")), "foreign slot")
@@ -283,7 +299,6 @@ class EpisodeCast(role_cast.Cast):
 
     def __init__(self, issue, slot, retry=0, execution=None, prerequisite_for=None):
         self.spec = spec = installed(issue)
-        root = role_cast.ROOT
         require(spec["directory"] == "clou"+str(int(spec["issue_number"]))+"-"+spec["episode"].replace("-","")
                 and type(spec["issue_number"]) is int and spec["issue_number"]>0, "invalid issue directory")
         dispatch = None
@@ -292,6 +307,8 @@ class EpisodeCast(role_cast.Cast):
             # Only internal predecessor checks inherit their consumer's original window.
             target, attempt = prerequisite_for or (slot,retry)
             dispatch = input_window(spec,target,attempt,execution)
+        require(not managed_workspace(spec) or dispatch is not None,"missing supervised input window")
+        root = work_root(spec)
         inputs = role_cast.local(root/spec["directory"]/"inputs",root)
         if spec.get("base_approvals"):
             first_registry.binding(spec, inputs)
@@ -347,6 +364,13 @@ class EpisodeCast(role_cast.Cast):
         ref = self.group["anchor"]
         return self.profile["directory"]+"/inputs/"+ref["file"], ref["sha256"]
 
+    def pace_context(self):
+        if not managed_workspace(self.spec):
+            return super().pace_context()
+        import first_direction
+        raw=asset(ENTRY.parent,dict(file="project-policy.json",sha256=first_direction.POLICY_PIN))
+        return first_direction.context(raw)
+
     def action_key(self):
         if self.binding["preset"] == "base_fixed_reference":
             # The slot registration, claim directory and quota ledger are shared.
@@ -355,6 +379,7 @@ class EpisodeCast(role_cast.Cast):
 
     def native_profile(self, held=None):
         spec = installed(self.binding["issue_id"])
+        require(self.root==work_root(spec), "recording workspace changed")
         if spec.get("base_approvals"):
             first_registry.binding(spec, self.folder/"inputs")
         require(spec == self.spec and compile_profile(spec,self.folder/"inputs") ==
@@ -400,8 +425,14 @@ class EpisodeCast(role_cast.Cast):
                 first_direction.match(role["turn_plans"], self.slot, claim["generation_plan"])
         if plan_new and not plan_only and "voice_register" in self.spec:
             import guard_writer
-            check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
-                       self.claim_subject(),self.recording_action,result[1].subject(self.slot))
+            generation=result[1].subject(self.slot)
+            if managed_workspace(self.spec):
+                import first_pair
+                first_pair.require_subjects(self,guard_writer,self.claim_subject(),generation)
+                self._generation=dict(generation)
+            else:
+                check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
+                           self.claim_subject(),self.recording_action,generation)
             if self.part:
                 claim["generation_subject"] = result[1].subject(self.slot)
         return result
@@ -428,6 +459,7 @@ class EpisodeCast(role_cast.Cast):
 
     def live(self):
         self.check_actor("recording.claim")
+        require(self.root==work_root(self.spec),"unverified active recording workspace")
         issue = self.binding["issue_id"]
         if self.spec.get("base_approvals"):
             writer = self.read("agent","get",self.spec["writer"])
@@ -484,7 +516,8 @@ class EpisodeCast(role_cast.Cast):
                 and note["revision"]==1 and not note.get("deleted_at")
                 and note["content"]=="/note\nFANREN-ROLE-DISPATCH/1 "+json.dumps(expected,sort_keys=True),
                 "missing exact Win dispatch")
-        return dict(coords,window=shared_window(self.read,coords),
+        projection=expected if "dispatch_pins" in self.spec else coords
+        return dict(coords,window=shared_window(self.read,projection),
                     verified_at=self.clock().isoformat())
 
     def protected(self,action,effect):
@@ -492,14 +525,27 @@ class EpisodeCast(role_cast.Cast):
         def debit():
             self.live()
             first_quota.reserve(self.folder,self.binding,self.recording_action,
-                                managed_voice.WALL_SECONDS,self.spec["limits"])
+                                managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
             return effect()
         # Guard consumes before entering debit. A crash or an unverified reply
         # must block ALL later claims, even if the SQLite debit never ran.
         pending = self.pending_path()
         intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
         managed_voice.write_new(pending,intent)
-        result = super().protected(action,debit)
+        if managed_workspace(self.spec):
+            import first_pair,guard_writer
+            generation=self._generation
+            prepared=False
+            def recheck(rule,op):
+                nonlocal prepared
+                require(rule["action"]==action and op==guard_writer.operation(action,intent["subject"],
+                        self.spec["project_id"]) and load(pending.read_bytes())==intent,
+                        "changed pending claim")
+                first_pair.require_subjects(self,guard_writer,intent["subject"],generation,claim_prepared=prepared)
+                prepared=True
+            result=guard_writer._execute(action,intent["subject"],None,debit,recheck=recheck)
+        else:
+            result = super().protected(action,debit)
         require(load(pending.read_bytes())==intent,"claim reconciliation required")
         return result
 
@@ -529,7 +575,7 @@ class EpisodeCast(role_cast.Cast):
         self.ensure_ready()
         require(self.observed()["status"]=="unclaimed","reconcile previous attempt")
         totals = first_quota.preview(self.folder,self.binding,self.recording_action,
-                                     managed_voice.WALL_SECONDS,self.spec["limits"])
+                                     managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
         subject = self.native_job(self.native_profile(),{},plan_new=True,plan_only=True)
         return {"recording.claim":[self.claim_subject()],self.recording_action:[subject],
                 "projected":totals,"execution_permitted":False}
@@ -553,8 +599,12 @@ class EpisodeCast(role_cast.Cast):
         if previous["status"]!="unclaimed":
             return previous
         self.ensure_ready()
-        first_quota.preview(self.folder,self.binding,self.recording_action,
-                            managed_voice.WALL_SECONDS,self.spec["limits"])
+        if managed_workspace(self.spec):
+            import first_pair,guard_writer
+            first_pair.require_pair(self,guard_writer)
+        else:
+            first_quota.preview(self.folder,self.binding,self.recording_action,
+                                managed_voice.WALL_SECONDS,self.spec["limits"])
         result=super().submit(self.live)
         if result["status"]=="complete" and result["run_id"]==self.execution["run_id"]:
             pending = self.pending_path()
@@ -655,7 +705,10 @@ if __name__=="__main__":
                 "not assigned")
         attest(spec,read)
         coords=dispatch_fields(spec,slot,int(attempt),task,*windows)
-        observation=role_window.probe(read,coords,writer_runtime=spec["writer_runtime"])
+        import first_bridge
+        observation=role_window.probe(read,coords,writer_runtime=spec["writer_runtime"],**first_bridge.sources())
+        if windows:
+            shared_window(read,coords)
         print(canonical(dict(coordinates=coords,window=observation,execution_permitted=False)).decode())
     elif mode=="pilot-plan":
         print(canonical(pilot_plan(issue,slot,*rest)).decode())

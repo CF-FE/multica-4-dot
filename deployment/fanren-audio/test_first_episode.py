@@ -356,7 +356,7 @@ class FirstEpisodeTests(TestCase):
         with patch.object(role_window,"payload",return_value=True),patch.object(
                 role_window,"read_windows",return_value=({uid(16):{}},{})):
             with self.assertRaisesRegex(ValueError,"another owner"):
-                fc.shared_window(lambda *args:[row],dict(owner_id=uid(6)))
+                fc.shared_window(lambda *args:[row],dict(owner_id=uid(6),issue_id=self.issue))
         with self.assertRaisesRegex(ValueError,"quality hold"):
             fc.review(uid(10),self.issue,dict(status="complete",slot_id=self.slot(1),registration_id=uid(9),
                 job=dict(actual_exit_code=0,own_job_active_processes_after=0),terminal_sha256="0"*64,

@@ -93,3 +93,114 @@ class ReadPair(TestCase):
         with self.assertRaisesRegex(ValueError,"expired"):
             self.check()
         self.g.request.assert_not_called()
+
+    def prepare_ticket(self,retry=0):
+        item=self.item
+        b=item.binding
+        b.update(episode="09-01",directory="test",text_version="v1",source_sha256="d"*64,
+                 freeze_sha256="a"*64,text_sha256="e"*64,character_id="C1",seed=1,units=2,scope_id="b"*64)
+        item.retry=retry
+        item.recording_action="recording.rework" if retry else "recording.produce"
+        b["registration_id"]=pair.first_cast.registration_id(b["issue_id"],b["freeze_sha256"],item.slot,retry)
+        item.spec.update(enabled=True,freeze={"sha256":b["freeze_sha256"]})
+        self.claim=pair.claim_only(b)
+        self.generate=dict(self.claim,version="d"*64)
+        item.execution.update(window_id=uid(),dispatch_id=uid())
+        item.live.return_value=dict(b,**item.execution,verified_at=item.clock().isoformat(),
+            owner_id=item.spec["writer"],window=dict(id=item.execution["window_id"],resource="win-work/GPU0",
+                issue_id=b["issue_id"],slot_id=item.slot,run_id=item.execution["run_id"],
+                starts_at=item.clock().isoformat(),ends_at="2026-02-01T00:05:00Z"))
+        for op,r in self.rules.items():
+            r["candidate"]=pair.sha256(pair.canonical(r["executions"])).hexdigest()
+            r["max_uses"]=1
+            r["review_ref"]["revision"]=1
+            self.receipt[op]=dict(status="not_registered",remaining=1)
+
+    def test_required_pair_success(self):
+        for retry in (0,1,2):
+            self.prepare_ticket(retry)
+            self.assertIsNone(pair.require_pair(self.item,self.g))
+        self.assertEqual(self.item.live.call_count,6)
+        self.assertEqual(self.g.request.call_count,12)
+
+    def test_required_pair_fails_closed(self):
+        from unittest.mock import patch
+        self.prepare_ticket()
+        for op in ("recording.claim","recording.produce"):
+            for change in (dict(status="pending"),dict(status="retired"),dict(status="unknown"),
+                           dict(remaining=0),dict(used="stamp"),dict(issued="stamp")):
+                with patch.dict(self.receipt[op],change),self.assertRaises(ValueError):
+                    pair.require_pair(self.item,self.g)
+            for change in (dict(review_ref=None),dict(candidate="a"*64)):
+                with patch.dict(self.rules[op],change),self.assertRaises(ValueError):
+                    pair.require_pair(self.item,self.g)
+        with patch.object(self.item,"retry",1),self.assertRaises(ValueError):
+            pair.require_pair(self.item,self.g)
+        with patch.dict(self.actor,task=uid()),self.assertRaises(ValueError):
+            pair.require_pair(self.item,self.g)
+        with patch.object(self.g.resolve,"side_effect",lambda op:(self.actor,"secret",[self.rules[op]]*2)),self.assertRaises(ValueError):
+            pair.require_pair(self.item,self.g)
+        ticket=self.item.live.return_value
+        self.item.live.side_effect=[ticket,dict(ticket,window=dict(ticket["window"],ends_at="2026-02-01T00:01:00Z"))]
+        with self.assertRaises(ValueError):
+            pair.require_pair(self.item,self.g)
+
+    def test_other_occupant_blocks_before_claim(self):
+        self.prepare_ticket()
+        r=self.rules["recording.produce"]
+        sibling=uid()
+        target=r["executions"][0]
+        r["executions"]=sorted([sibling,target])
+        r["candidate"]=pair.sha256(pair.canonical(r["executions"])).hexdigest()
+        self.g.operation.side_effect=lambda op,*args:target if op=="recording.produce" else self.rules[op]["executions"][0]
+        original=self.g.request.side_effect
+        def receipt(token,req):
+            result=original(token,req)
+            if req["execution"]==sibling:
+                result.update(status="pending",issued="stamp")
+            return result
+        self.g.request.side_effect=receipt
+        with self.assertRaisesRegex(ValueError,"unreserved"):
+            pair.require_pair(self.item,self.g)
+        self.g.request.side_effect=original
+        self.assertIsNone(pair.require_pair(self.item,self.g))
+
+    def test_recheck_uses_actual_generation_after_claim_prepared(self):
+        self.prepare_ticket()
+        rule=self.rules["recording.produce"]
+        target=rule["executions"][0]
+        sibling=uid()
+        rule["executions"]=sorted([target,sibling])
+        rule["candidate"]=pair.sha256(pair.canonical(rule["executions"])).hexdigest()
+        self.g.operation.side_effect=lambda op,*args:target if op=="recording.produce" else self.rules[op]["executions"][0]
+        pair.require_pair(self.item,self.g)
+        self.item.plan=Mock(side_effect=AssertionError("no replanning"))
+        self.item.ensure_ready.side_effect=AssertionError("claim pending is expected")
+        self.receipt["recording.claim"]=dict(status="pending",issued="now",remaining=1)
+        self.g.resolve.reset_mock()
+        pair.require_subjects(self.item,self.g,self.claim,self.generate,claim_prepared=True)
+        self.g.resolve.assert_called_once_with("recording.produce")
+        original=self.g.request.side_effect
+        def occupied(token,req):
+            result=original(token,req)
+            if req["execution"]==sibling:
+                result.update(status="pending",issued="now")
+            return result
+        self.g.request.side_effect=occupied
+        with self.assertRaisesRegex(ValueError,"unreserved"):
+            pair.require_subjects(self.item,self.g,self.claim,self.generate,claim_prepared=True)
+        with self.assertRaisesRegex(ValueError,"reconcile"):
+            pair.require_subjects(self.item,self.g,self.claim,self.generate)
+        self.item.plan.assert_not_called()
+
+    def test_prepared_phase_keeps_identity_and_exact_claim(self):
+        self.prepare_ticket(1)
+        def require(claim,generate):
+            pair.require_subjects(self.item,self.g,claim,generate,claim_prepared=True)
+        with self.assertRaises(ValueError):
+            require(dict(self.claim,version="a"*64),self.generate)
+        with self.assertRaises(ValueError):
+            require(self.claim,dict(self.generate,grant_id=uid()))
+        self.actor["task"]=uid()
+        with self.assertRaises(ValueError):
+            require(self.claim,self.generate)

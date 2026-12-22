@@ -42,6 +42,8 @@ class RoleWindowTest(unittest.TestCase):
         if args == ("issue", "get", windows.SCHEDULE):
             return dict(id=windows.SCHEDULE, project_id=self.binding["project_id"],
                         workspace_id=self.binding["workspace_id"])
+        if "--roots-only" in args:
+            return [dict(self.rows[0],reply_count=len(self.rows)-1)]
         self.assertEqual(args, ("issue", "comment", "list", windows.SCHEDULE, "--thread", windows.ROOT, "--full"))
         return list(self.rows)
 
@@ -76,6 +78,11 @@ class RoleWindowTest(unittest.TestCase):
                 resource=windows.RESOURCE, status="returned", window_id=uid(50))), age=-50, source_task_id=uid(43)))
 
     def claim(self):
+        if self.binding["issue_id"]==windows.FIRST_ISSUE:
+            self.historical(managed=False,**{k:self.binding[k] for k in windows.COORDS})
+            self.rows[-1]["source_task_id"]=self.binding["run_id"]
+            bound=dict(self.binding,window_id=self.rows[-1]["id"])
+            return windows.verify_window(self.read,bound),bound
         data = windows.open_window(self.read, self.post, self.binding)
         self.assertEqual(set(data), {"id", "starts_at", "ends_at", "resource", "issue_id", "slot_id", "run_id"})
         return data, dict(self.binding, window_id=data["id"])
@@ -177,54 +184,40 @@ class RoleWindowTest(unittest.TestCase):
             self.claim()
         self.assertFalse(self.posts)
 
-    def test_first_take_complete_requires_all_original_coordinates(self):
-        self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
-        _, bound = self.claim()
-        result = dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="e"*64,
-                      job=dict(pid=20,actual_exit_code=0,own_job_active_processes_after=0))
-        for key, old in dict(window_id=uid(42),run_id=uid(44),registration_id=uid(38),
-                             slot_id="T019_000_083").items():
-            for value in (old, None):
-                wrong=dict(result)
-                if value is None:
-                    del wrong[key]
-                else:
-                    wrong[key]=value
-                with self.assertRaisesRegex(ValueError,"coordinates"):
-                    windows.return_window(self.read,self.post,bound,wrong)
-        self.assertEqual(len(self.posts),1)
-        self.assertTrue(windows.return_window(self.read,self.post,bound,result))
+    def test_no_legacy_first_take_post(self):
+        self.binding["issue_id"]=windows.FIRST_ISSUE
+        with self.assertRaisesRegex(ValueError,"trusted native"):
+            windows.open_window(self.read,self.post,self.binding)
+        _, bound=self.claim()
+        result=dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="e"*64,
+                    job=dict(pid=20,actual_exit_code=0,own_job_active_processes_after=0))
+        with self.assertRaisesRegex(ValueError,"trusted native"):
+            windows.return_window(self.read,self.post,bound,result,supervisor=lambda *a:True)
+        self.assertEqual(self.posts,[])
 
     def test_first_take_join_only_requires_confirmed_idle_and_no_pending(self):
         self.binding.update(issue_id=windows.FIRST_ISSUE,slot_id="T019_083_175")
-        _, bound=self.claim()
-        verified=dict(bound,status="unclaimed",generation_calls=0,claim_consumed=False,supervisor_sha256="c"*64,
-                      job_started=False,pending=False)
-        for record in (dict(status="unclaimed"),dict(bound,status="unclaimed"),
-                       dict(verified,pending=True),dict(verified,claim_consumed=True),
-                       dict(verified,generation_calls=False),dict(verified,job_started=True),
-                       dict(verified,run_id=uid(70)),dict(verified,wav_sha256="a"*64),
-                       dict(verified,status="review_candidate")):
-            with self.assertRaises(ValueError):
-                windows.return_window(self.read,self.post,bound,record)
-        self.assertEqual(len(self.posts),1)
-        with self.assertRaises(ValueError):
-            windows.return_window(self.read,self.post,bound,verified)
-        self.lost=True
-        supervisor=lambda owner,d: owner==self.binding["owner_id"] and d["supervisor_sha256"]=="c"*64
-        with self.assertRaises(TimeoutError):
-            windows.return_window(self.read,self.post,bound,verified,supervisor=supervisor)
+        _,bound=self.claim()
+        result=dict(bound,status="unclaimed",generation_calls=0,claim_consumed=False,
+                    supervisor_sha256="c"*64,job_started=False,pending=False)
+        row=self.comment(uid(88),bound["window_id"],windows.note("return",windows.return_document(bound,result)))
+        self.rows.append(row)
         with self.assertRaises(ValueError):
             windows.read_windows(self.read,bound)
-        self.assertEqual(windows.return_window(self.read,self.post,bound,verified,supervisor=supervisor),self.posts[-1][1])
-        self.assertEqual(len(self.posts),2)
+        windows.read_windows(self.read,bound,supervisor=lambda *args:True)
+        for change in (dict(job_started=True),dict(pending=True),dict(generation_calls=False)):
+            with self.assertRaises(ValueError):
+                windows.return_document(bound,dict(result,**change))
 
     def test_unsafe_foreign_returns_never_reopen_first_take(self):
         self.binding["issue_id"]=windows.FIRST_ISSUE
         _, bound=self.claim()
         result=dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="b"*64,
                     job=dict(pid=27,actual_exit_code=0,own_job_active_processes_after=0))
-        windows.return_window(self.read,self.post,bound,result)
+        self.rows.append(self.comment(uid(90),bound["window_id"],windows.note("return",windows.return_document(bound,result))))
+        with self.assertRaisesRegex(ValueError,"supervisor"):
+            windows.owner_history(self.read,bound)
+        windows.read_windows(self.read,bound,supervisor=lambda *args:True)
         row=self.rows[-1]
         doc=windows.payload(row["content"])
         with patch.dict(row,source_task_id=uid(88)), self.assertRaises(ValueError):
@@ -293,9 +286,11 @@ class RoleWindowTest(unittest.TestCase):
             self.probe(bound)
         result=dict(bound,status="complete",wav_sha256="a"*64,terminal_sha256="b"*64,
                     job=dict(pid=27,actual_exit_code=0,own_job_active_processes_after=0))
-        closed=windows.return_window(self.read,self.post,bound,result)
-        self.assertEqual(self.probe()["return_id"],closed)
-        self.assertEqual(len(self.posts),2)
+        self.rows.append(self.comment(uid(90),bound["window_id"],windows.note("return",windows.return_document(bound,result))))
+        with self.assertRaisesRegex(ValueError,"supervisor"):
+            self.probe()
+        self.assertEqual(windows.probe(self.read,self.binding,supervisor=lambda *args:True)["return_id"],uid(90))
+        self.assertEqual(len(self.posts),0)
 
     def test_read_only_probe_cannot_assume_exclusivity(self):
         self.historical(managed=True)
