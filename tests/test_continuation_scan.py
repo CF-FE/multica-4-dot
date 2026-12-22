@@ -4,6 +4,8 @@ import json
 import runpy
 from tempfile import TemporaryDirectory
 import unittest
+import subprocess
+from unittest.mock import patch
 
 module = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                              "skills/workspace-coordination/scripts/continuation_scan.py"))
@@ -91,6 +93,56 @@ class ExternalWait(unittest.TestCase):
 
 
 class Scan(unittest.TestCase):
+    def test_old_cli_fallback_only_for_unsupported_fields(self):
+        uid = "00000000-0000-4000-8000-000000000001"
+        def probe(read, *args, **kwargs):
+            read("issue", "get", uid, "--fields", module["ISSUE_FIELDS"])
+            return {"unknown": []}
+        args = ["scan", "--project", uid, "--workspace-id", uid]
+        for error, code in [("unknown flag: --fields", 0), ("permission denied", 2)]:
+            fail = subprocess.CalledProcessError(1, "multica", stderr=error)
+            ok = subprocess.CompletedProcess([], 0, "{}", "")
+            with patch.dict(module["main"].__globals__, scan=probe), patch("sys.argv", args), \
+                    patch.dict("os.environ", {}, clear=True), patch("builtins.print"), \
+                    patch("subprocess.run", side_effect=[fail, ok]) as run:
+                self.assertEqual(module["main"](), code)
+                self.assertEqual(run.call_count, 1 if code else 2)
+                if not code:
+                    self.assertNotIn("--fields", run.call_args.args[0])
+
+    def test_question_discussion_is_not_an_answer(self):
+        q = dict(NOTE, id="q", author_type="agent", author_id="old", question={"title":"private"}, content="选版")
+        reply = dict(NOTE, parent_id="q", content="同意")
+        def state():
+            s = inspect(dict(CARD, assignee_id="new"), "lead", [], [], [q, reply])
+            self.assertEqual(s["assignee_id"], "new")
+            item, = s["verify_questions"]
+            self.assertEqual(item["asker"], "old")
+            self.assertNotIn("private", str(s))
+            return item["state"]
+        self.assertEqual(state(), "open")
+        q["question_answer_comment_id"] = "note"
+        self.assertEqual(state(), "unknown")
+        reply["question_answer"] = {"choice": "a"}
+        self.assertEqual(state(), "verify_answer")
+        old = dict(RUN, agent_id="old", trigger_comment_id="note")
+        result = inspect(dict(CARD, assignee_id="new"), "lead", [old], [], [q, reply])
+        item, = result["verify_questions"]
+        self.assertEqual(item["receipt"]["delivery"], [["r", "old", "running"]])
+        self.assertEqual(item["respondent"], "x")
+        self.assertNotIn("note", [r["id"] for r in result.get("check_returns", [])])
+        reply["deleted_at"] = AT
+        self.assertEqual(state(), "unknown")
+
+    def test_ready_does_not_override_issue_wait(self):
+        card = dict(CARD, description=TEXT.replace("在办", "待办"))
+        self.assertEqual(inspect(card, "lead", [], [], [])["ready"], ["a"])
+        for change in [dict(status="blocked"), dict(status="backlog"), dict(blocked_count=1)]:
+            s = inspect(dict(card, **change), "lead", [], [], [])
+            self.assertEqual(s["ready"], [])
+            self.assertIn("c", s["verify_progress"])
+            self.assertIn("hold", s)
+
     def test_task_id_from_active_session_only(self):
         task_id = module["native_task_id"]
         self.assertEqual(task_id({"MULTICA_TASK_ID": REVIEWER}), REVIEWER)
@@ -301,6 +353,7 @@ class Scan(unittest.TestCase):
                 return dict(issues=[dict(CARD, id="missing") if not offset else CARD],
                             offset=offset, total=2, has_more=offset == 0)
             if args[1] == "get":
+                self.assertEqual(args[3:], ("--fields", module["ISSUE_FIELDS"]))
                 if args[2] == "missing":
                     raise OSError()
                 return CARD

@@ -2,7 +2,7 @@
 name: workspace-coordination
 description: 在 Multica 沿原卡分工、交付、独审、核收和解阻。项目负责人推进交付，协调员补跨项目和无人接手的缺口，G8 按委托交办与回收。
 metadata:
-  version: "1.48.0"
+  version: "1.49.0"
 ---
 
 # Multica 与云端 Dot 协作规范
@@ -39,13 +39,15 @@ metadata:
 
 ## 从交办到交付
 
-已批范围内自行选合格岗、流转、核清单。先核执行环境，再派工。可能在回帖前失败的交接，由接回人[绑定原 Run 终态](references/continuation-triggers.md#交回件时触发下一步)。核实物再接续，不能凭 completed 放行。[操作](references/coordination.md#从交办到交付)
+已批范围内自行选合格岗、流转、核清单。先核执行环境，再派工。缺可靠回程且可能在回帖前失败时，由接回人[绑定原 Run 终态](references/continuation-triggers.md#交回件时触发下一步)。核实物再接续，不能凭 completed 放行。[操作](references/coordination.md#从交办到交付)
 
 **共享资料与任务目录分开。** 复验、测试核实际目录和当前 Run。强制新会话时，普通点名不能保证隔离，按[新会话与临时区](references/coordination.md#新会话与临时区)选入口并核实。Win DSH 的脱敏结构化附件按[工作树附件隔离](references/coordination.md#工作树附件隔离)定向交办。工作树交平台回收，手工只凭本次回执回收专用空目录。禁止按当前目录、拼接路径或变量递归清理。异常停清理并回报。[执行细则](references/coordination.md#工作目录与回收)
 
 ### 一条能执行的指令
 
-写清用途、输入、边界、验收与回程。契约仅在原卡明示时适用，简单事项沿原约定。先查共享知识库对应的「交付契约」，核原卡定版。推送仅提醒，公子决定是否更新知识库。版本不符回原件，不可读补获准同版附件。 [操作](references/coordination.md#一条能执行的指令)
+叶子只写交付、定版输入与边界、制作手册或执行模板及本次差异。已有字段直接引用。连续办到交件或真实停点，解阻核当前经办、版本、在途与实效，只续未完部分。
+
+注明用途、验收与回程。契约仅在原卡明示时适用，简单事项沿原约定。先查共享知识库对应的「交付契约」，核原卡定版。推送仅提醒，公子决定是否更新知识库。版本不符回原件，不可读补获准同版附件。 [操作](references/coordination.md#一条能执行的指令)
 
 ### 由原卡清单推进
 
@@ -63,7 +65,7 @@ metadata:
 
 ## 当前 Issue 的下一步由谁执行
 
-核原生工作流和明确指定。已有承接不重复派工。 [操作](references/coordination.md#当前-issue-的下一步由谁执行)
+沿原生 Workflow、child_done、blockers_done 交接，已有可靠回程不再点名或补闹钟。普通选项用原生提问，专项决定沿原入口。按[原生接续规则](references/continuation-triggers.md#原生接续优先)核接手。 [操作](references/coordination.md#当前-issue-的下一步由谁执行)
 
 ## 原卡解阻闭环
 

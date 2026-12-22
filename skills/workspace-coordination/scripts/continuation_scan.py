@@ -18,6 +18,7 @@ from issue_checklist import parse, evaluate, visible_lines, START, END
 IN_FLIGHT = {"queued", "deferred", "dispatched", "running", "waiting_local_directory"}
 TERMINAL_RUNS = {"completed", "cancelled", "failed", "canceled", "timed_out", "stopped"}
 INACTIVE_CARDS = {"done", "closed", "cancelled", "canceled", "paused"}
+ISSUE_FIELDS = "id,workspace_id,project_id,identifier,revision,status,status_category,assignee_type,assignee_id,blocked_count,description"
 DIRECT_MENTION = re.compile(r"^ {0,3}\[@[^\]\n]+\]\(mention://agent/([0-9a-f-]{36})\)(?=\s|$|[，。；：])")
 INCOMPLETE = re.compile(r"truncat|next (?:thread|reply) cursor|incomplete", re.I)
 WAIT_HOURS = {"production": 1, "downstream": 4, "ordinary": 12, "observation": 24}
@@ -202,6 +203,21 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
     summary = dict(issue=card["identifier"], id=issue, revision=card["revision"],
                    issue_state=card["status_category"],
                    **checklist(card.get("description")))
+    summary["status_key"] = card.get("status", card["status_category"])
+    summary["assignee_id"] = card.get("assignee_id")
+    # A member discussion under a question is not its structured answer.
+    questions = []
+    for q in comments:
+        if not q.get("question") or q.get("deleted_at") or q.get("resolved_at"):
+            continue
+        answer_id = q.get("question_answer_comment_id")
+        answer = by_comment.get(answer_id)
+        state = "open"
+        if answer_id or q.get("question_answered_at"):
+            state = "verify_answer" if (answer and not answer.get("deleted_at")
+                and answer.get("parent_id") == q["id"] and answer.get("question_answer")
+                and answer.get("author_type") == "member") else "unknown"
+        questions.append(dict(id=q["id"], asker=q["author_id"], answer=answer_id, state=state))
     active = []
     for run in runs:
         require(isinstance(run["agent_id"], str) and bool(run["agent_id"]))
@@ -232,6 +248,11 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         summary["ready"] = []
         summary.pop("verify_progress", None)
         summary["hold"] = "inactive_issue"
+    elif card.get("blocked_count") or summary["status_key"] in {"blocked", "backlog"}:
+        # Keep progress visible to the owner. An empty checklist dependency set
+        # does not clear an actual blocker or establish the status parking policy.
+        summary["ready"] = []
+        summary["hold"] = "verify_dependencies" if card.get("blocked_count") else "verify_status"
     now = now or datetime.now(timezone.utc)
     states = {r["id"]: wakeup_state(r, now) for r in wakeups}
     rules = [r["id"] for r in wakeups if states[r["id"]] not in ("spent", "disabled")]
@@ -280,7 +301,16 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
             ref["marked_return"] = True
         return ref
 
-    returns = [c for c in rows if c["id"] not in owner_ids]
+    # Keep the answer and its delivery evidence together, even when an
+    # unrelated comment pushes the answer outside the recent returns.
+    if questions:
+        for q in questions:
+            if q["state"] == "verify_answer":
+                q["receipt"] = reference(by_comment[q["answer"]])
+                q["respondent"] = by_comment[q["answer"]]["author_id"]
+        summary["verify_questions"] = questions
+    answered = {q["answer"] for q in questions if "receipt" in q}
+    returns = [c for c in rows if c["id"] not in owner_ids and c["id"] not in answered]
     if returns:
         summary["check_returns"] = [reference(c) for c in returns[-4:]]
         if len(returns) > 4:
@@ -377,7 +407,7 @@ def scan(read, ws, project, issue=None, current=None, *, actor=None, source=None
               "cards": [], "unknown": []}
     for cid in cards:
         try:
-            c = read("issue", "get", cid)
+            c = read("issue", "get", cid, "--fields", ISSUE_FIELDS)
             require(c["id"] == cid and c["workspace_id"] == ws and c["project_id"] == project)
             comments = read("issue", "comment", "list", cid, "--full")
             rules = read("issue", "wakeup", "list", cid)
@@ -434,8 +464,14 @@ def main():
 
     def read(*parts):
         cli = os.getenv("MULTICA_CLI_PATH") or "multica"
-        reply = subprocess.run([cli, "--workspace-id", ws, *parts, "--output", "json"],
-                               capture_output=True, encoding="utf-8", timeout=30, check=True)
+        try:
+            reply = subprocess.run([cli, "--workspace-id", ws, *parts, "--output", "json"],
+                                   capture_output=True, encoding="utf-8", timeout=30, check=True)
+        except subprocess.CalledProcessError as exc:
+            if (parts[:2] == ("issue", "get") and parts[-2:] == ("--fields", ISSUE_FIELDS)
+                    and "unknown flag: --fields" in (exc.stderr or "")):
+                return read(*parts[:-2])
+            raise
         require(not INCOMPLETE.search(reply.stderr))
         return json.loads(reply.stdout)
     try:
