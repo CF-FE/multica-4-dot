@@ -226,7 +226,7 @@ class Publication(unittest.TestCase):
         self.lost = True
         with patch("builtins.input", return_value="2,5"), patch.object(sync, "published", return_value="a"*40):
             self.assertEqual(sync.sync(self.sources, manual=True), 2)
-        self.assertIn("fanren-work/制作手册/凡人字幕制作手册", self.output.getvalue())
+        self.assertIn("fanren-work/作业手册/凡人字幕作业手册", self.output.getvalue())
         self.assertEqual(self.docs[self.changes[0][1]]["folder_id"], sync.FOLDERS["manuals"][2])
         self.assertIn(old.split(sync.ANCHOR)[0], self.front["content"])
         self.assertNotIn("执行模板速查", self.front["content"])

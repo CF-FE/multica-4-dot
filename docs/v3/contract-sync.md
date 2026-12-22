@@ -1,4 +1,4 @@
-# 交付契约、制作手册与执行模板的同步和查阅
+# 交付契约、作业手册与执行模板的同步和查阅
 
 三类资料共用 [sync_contracts.py](../../scripts/sync_contracts.py)。仓库维护原件，Multica 共享知识库提供可直接阅读的同版正文，承接交付的原卡决定该件适用范围。承办人和独审人先按原卡的路径、提交或源文件摘要核版。页面换版后，在途工作继续用原卡指定的提交或同版附件。查不到原版由委派方补齐，其他已就绪分支照办。
 
@@ -9,17 +9,17 @@
 | 资料 | multica-4-dot 原件 | fanren-work 原件 | 共享库通用目录 | 共享库项目目录 |
 |---|---|---|---|---|
 | 交付契约 | [docs/v3/contracts/](contracts/delivery.md) | `docs/contracts/` | `交付契约/` | `fanren-work/交付契约/` |
-| 制作手册 | [docs/v3/manuals/](manuals/leaf-task.md) | `docs/manuals/` | `制作手册/` | `fanren-work/制作手册/` |
+| 作业手册 | [docs/v3/manuals/](manuals/leaf-task.md) | `docs/manuals/` | `作业手册/` | `fanren-work/作业手册/` |
 | 执行模板 | [docs/v3/templates/](templates/leaf-task.md) | `docs/templates/` | `执行模板/` | `fanren-work/执行模板/` |
 
-### 手册和模板首发记录
+### 作业手册和执行模板首发记录
 
-2026-12-22，四页均以 v1 候选发布，首次读回修订均为 1。[凡人项目首页](http://10.207.56.3:3000/cloud-work/docs/b6c1968b-62be-460c-b044-6f6a4742eb8d)由修订 10 更新至 11，新增两组速查导航。已核对目录、来源提交、正文、摘要和首页链接，原五份契约未改。候选方法仍待自然交付验证。
+2026-12-22，表中按现名列示，提交和摘要保留首发值。四页均以 v1 候选发布，首次读回修订均为 1。[凡人项目首页](http://10.207.56.3:3000/cloud-work/docs/b6c1968b-62be-460c-b044-6f6a4742eb8d)由修订 10 更新至 11，新增两组速查导航。已核对目录、来源提交、正文、摘要和首页链接，原五份契约未改。候选方法仍待自然交付验证。
 
 | 共享目录 | 文档 | 源提交 | 源文件 SHA-256 前缀 |
 |---|---|---|---|
-| 制作手册 | [通用叶子任务制作手册](http://10.207.56.3:3000/cloud-work/docs/4aeb4ac7-6797-4545-bedb-9d73407c4e2a) | `12fdeea` | `b07d17677259` |
-| fanren-work/制作手册 | [凡人字幕制作手册](http://10.207.56.3:3000/cloud-work/docs/c48d605d-0093-42cc-9667-4e42d619258e) | `a28ab97` | `82f3736ce834` |
+| 作业手册 | [通用叶子任务作业手册](http://10.207.56.3:3000/cloud-work/docs/4aeb4ac7-6797-4545-bedb-9d73407c4e2a) | `12fdeea` | `b07d17677259` |
+| fanren-work/作业手册 | [凡人字幕作业手册](http://10.207.56.3:3000/cloud-work/docs/c48d605d-0093-42cc-9667-4e42d619258e) | `a28ab97` | `82f3736ce834` |
 | 执行模板 | [通用叶子任务执行模板](http://10.207.56.3:3000/cloud-work/docs/889a05a5-eb3f-4b3d-8eee-cb693650b3ec) | `12fdeea` | `32619abe03cc` |
 | fanren-work/执行模板 | [凡人字幕执行模板](http://10.207.56.3:3000/cloud-work/docs/15064690-21ef-4321-a67e-8d7bf7546cca) | `a28ab97` | `67a0a7c7b28d` |
 
