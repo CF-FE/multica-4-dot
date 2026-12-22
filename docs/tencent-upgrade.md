@@ -315,6 +315,21 @@ done < "$backup_dir/old-image-refs.approved"
 
 ## 升级回执
 
+### 2026-12-22 v0.17.1 腾讯云服务端
+
+从 v0.16.0 升至 [v0.17.1](https://multica.ai/zh/changelog#release-0-17-1)。腾讯云直连 GitHub 超时，本机从官方 origin 取 tag，以旧提交为基线制作增量 Git bundle。腾讯云验证 bundle 后按原属主检出 `bfdc2dcd86e9fbc7831f6d7e42c570aa1a876f5b`。原配置和旧版官方 Compose 保存在 `/var/backups/multica/source-v0.17.1-7YAZ0MGl`。切换前后有效配置仅镜像版本变化，新参数为空。
+
+| 已预拉镜像 | 已匹配的 GHCR linux/amd64 配置摘要 |
+|---|---|
+| multica-backend:v0.17.1 | `sha256:b779202246a01bf655368ef8e5ff392558cde5760149a900eaa3659262be08bd` |
+| multica-web:v0.17.1 | `sha256:41944a05dd924d71ca870de7cc0a7beaf7c5296ba83b91287253a100225db90d` |
+
+两份 OCI revision 与源码一致。任务队列与 Autopilot 在途均为 0。`/opt/upgrade-multica.sh v0.17.1` 于北京时间 09:50:59 开始停应用，备份期间暂停解阻与补报定时器。09:57:26 升级完成，恢复两项定时器后均执行成功。
+
+完整备份在 `/var/backups/multica/v0.16.0-before-v0.17.1-20261222T015057Z.AVjQUmBb`。其中自带 Compose 为已检出的新版，回退所需旧版见上方源码配置目录。五项校验通过，独立目录恢复附件 5,602 件、3,169,519,516 字节，逐文件路径及 SHA-256 一致。隔离恢复成功，演练及生产迁移记录均由 855 增至 965。前后端实际镜像 ID 与预检一致，原 PG17 容器健康，两卷沿用。Issue、Agent、Doc 数量保持 197、28、15。环回及 EasyTier 检查通过，Mac 私网 Web 200，readiness 的数据库和迁移均为 ok。清理上一轮升级备份、临时附件副本及传输文件后磁盘可用 26 GiB，保留 v0.16.0 镜像。
+
+Mac CLI 实读 0.17.1，认证只读检查九份知识页一致。本次部署范围仅腾讯云服务端，未升级或验收各宿主 Daemon、平台 Skill、自建 MCP 和云端插件，未做实际领单或业务写入验收。
+
 ### 2026-12-16 v0.16.0 升级回执
 
 腾讯云 `/opt/multica` 由 `v0.14.2` 直接从官方 origin 拉取 [v0.16.0](https://github.com/multica-ai/multica/releases/tag/v0.16.0)，按原属主检出 `122478446817690efd8a94fa4af77927ed048be3`。官方 selfhost Compose 无差异，保留 EasyTier override，启用 backend、frontend 和 postgres。源码切换前的配置存于 `/var/backups/multica/source-v0.16.0-NmRyf6D4`。
