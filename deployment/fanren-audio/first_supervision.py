@@ -17,6 +17,7 @@ from role_window import COORDS, FIRST_ISSUE, RESOURCE
 SCHEMA = """CREATE TABLE supervision (
     window_id TEXT PRIMARY KEY NOT NULL, identity BLOB NOT NULL,
     branch TEXT NOT NULL CHECK(branch IN ('start','sealed')),
+    dispatched INTEGER NOT NULL DEFAULT 0 CHECK(dispatched IN (0,1)),
     proof BLOB, pin TEXT, CHECK((proof IS NULL) = (pin IS NULL)))"""
 
 
@@ -58,7 +59,8 @@ def source():
     import first_bridge
     provider = getattr(first_bridge.SCHEDULER, "supervision", None)
     require(provider is not None and callable(getattr(provider, "reserve_start", None))
-            and callable(getattr(provider, "readback", None)), "no supervised launch provider")
+            and callable(getattr(provider, "readback", None))
+            and callable(getattr(provider, "launch", None)), "no supervised launch provider")
     return provider
 
 

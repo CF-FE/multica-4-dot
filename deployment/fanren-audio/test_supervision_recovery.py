@@ -1,4 +1,4 @@
-"""External acceptance tests for an unchanged disabled release. No actual process or spend."""
+"""Acceptance tests for the service boundary. No actual process or spend."""
 from functools import partial
 import sys
 from types import SimpleNamespace
@@ -21,11 +21,14 @@ class InterruptedStart(TestCase):
         self.enterContext(patch.object(first_bridge, "SCHEDULER", SimpleNamespace(supervision=provider)))
         self.spend = Mock(return_value="receipt")
         self.enterContext(patch.dict(sys.modules, guard_writer=SimpleNamespace(_execute=self.spend)))
-        self.start = Mock(side_effect=TimeoutError("lost launch response"))
+        from datetime import datetime, timezone
+        self.start = provider.launch = Mock(side_effect=TimeoutError("lost launch response"))
+        self.ticket = dict(f.key,window={"starts_at":"2026-12-20T00:00:00+00:00","ends_at":"2026-12-20T00:20:00+00:00"})
         item = self.item = object.__new__(fc.EpisodeCast)
         item.spec = dict(issue_id=s.FIRST_ISSUE, writer=f.key["owner_id"])
         item.binding = {k:f.key[k] for k in ("issue_id","slot_id","registration_id")}
         item.execution = {k:f.key[k] for k in ("window_id","run_id")}
+        item.clock=lambda:datetime(2026,12,20,tzinfo=timezone.utc)
         item.entry = "fixture"
         item.command = Mock(return_value=["synthetic"])
         item.pending_path = lambda: f.path.parent/"pending.json"
@@ -36,7 +39,7 @@ class InterruptedStart(TestCase):
     def check_unsettled(self):
         f = self.f
         with self.assertRaises(ValueError):
-            self.item.launch_supervised(self.start, None, [])
+            self.item.launch_job(None, None, self.ticket, None, None, None)
         with self.assertRaises(ValueError):
             self.item.protected("recording.claim", None)
         self.spend.assert_called_once()
@@ -57,6 +60,7 @@ class InterruptedStart(TestCase):
     def test_lost_launch_response(self):
         self.item.protected("recording.claim", None)
         with self.assertRaises(TimeoutError):
-            self.item.launch_supervised(self.start, None, [])
+            self.item.launch_job(None, None, self.ticket, None, None, None)
         self.check_unsettled()
-        self.start.assert_called_once_with(["synthetic"])
+        self.start.assert_called_once_with(self.f.key)
+        self.item.command.assert_not_called()

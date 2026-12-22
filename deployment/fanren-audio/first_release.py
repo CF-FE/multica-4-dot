@@ -28,7 +28,7 @@ SHARED=("role_cast.py","role_source.py","role_window.py","managed_voice.py","aud
 EXTRA=("first_episode.py","first_cast.py","first_quota.py","first_reference.py","first_identity.py","first_registry.py",
        "voice_catalog.py","voice_sources.py","voice_inputs.py","first_direction.py","first_division.py",
        "first_join.py","first_reconcile.py","first_pair.py","first_handoff.py","first_workspace.py",
-       "first_window.py","first_bridge.py","first_supervision.py","first-179.sources.json")
+       "first_window.py","first_bridge.py","first_supervision.py","first_provider.py","first-179.sources.json")
 
 
 def baseline():

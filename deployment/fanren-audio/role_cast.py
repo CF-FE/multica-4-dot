@@ -437,8 +437,18 @@ class Cast:
         except (*ERRORS, ImportError) as exc:
             return dict(quality, disposition="quality_hold", assessment_error=str(exc))
 
-    def launch_supervised(self, supervisor, ctx, args):
-        return supervisor(self.command(ctx, str(self.entry)), *args)
+    def launch_job(self, ctx, serial, ticket, session, nvml, resources):
+        original = ctx.controls.supervise
+
+        def supervise(_argv, *args):
+            check_window(ticket, self.clock(), ctx.core.WALL_SECONDS+5)
+            return original(self.command(ctx, str(self.entry)), *args)
+
+        ctx.controls.supervise = supervise
+        try:
+            return serial.launch(ctx, self.slot, ticket["run_id"], session, nvml, resources)
+        finally:
+            ctx.controls.supervise = original
 
     def submit(self, read_live_ticket, *, continuation=None):
         require(self.execution, "submit requires the original Run, window and dispatch")
@@ -483,15 +493,8 @@ class Cast:
                     else:
                         continuation.reserve(self, reserve)
                     self.output.parent.mkdir(parents=True, exist_ok=True)
-                    original = controls.supervise
-
-                    def supervise(_argv, *args):
-                        check_window(ticket, self.clock(), core.WALL_SECONDS+5)
-                        return self.launch_supervised(original, ctx, args)
-
-                    controls.supervise = supervise
-                    directory, terminal = serial.launch(ctx, self.slot, binding["run_id"],
-                                                            token["Windows_session_id"], nvml, resources)
+                    directory, terminal = self.launch_job(ctx, serial, ticket, token["Windows_session_id"],
+                                                          nvml, resources)
                 finally:
                     nvml.close()
             finally:

@@ -563,13 +563,22 @@ class EpisodeCast(role_cast.Cast):
         self.check_slot()
         require(not self.pending_path().exists(), "reconcile previous Guard claim")
 
-    def launch_supervised(self, supervisor, ctx, args):
-        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
-            import first_supervision
-            original = self.__dict__.pop("_launch_once", None)
-            require(original is not None and original == first_supervision.check_start(self),
-                    "missing single-use launch reservation")
-        return super().launch_supervised(supervisor, ctx, args)
+    def launch_job(self, ctx, serial, ticket, session, nvml, resources):
+        if self.spec["issue_id"] != role_window.FIRST_ISSUE:
+            return super().launch_job(ctx, serial, ticket, session, nvml, resources)
+        import first_supervision
+        original = self.__dict__.pop("_launch_once", None)
+        require(original is not None and original == first_supervision.check_start(self),
+                "missing single-use launch reservation")
+        # Never send command, environment, media, output path or a local process callback.
+        identity = first_supervision.start_identity(self)
+        require(all(ticket[k] == identity[k] for k in (*role_window.COORDS, "window_id", "owner_id")),
+                "changed job ticket")
+        role_cast.check_window(ticket, self.clock(), managed_voice.WALL_SECONDS+5)
+        terminal = first_supervision.source().launch(identity)
+        require(terminal["run_id"] == identity["run_id"] and terminal["api_action"] == self.action_key(),
+                "different service response")
+        return self.output, terminal
 
     def check_worker(self,ticket):
         if self.spec["issue_id"] == role_window.FIRST_ISSUE:

@@ -143,7 +143,13 @@ class Supervision(TestCase):
         item.claim_subject=lambda:dict(test=True)
         item.ensure_ready=Mock()
         item._generation={}
-        provider=SimpleNamespace(reserve_start=partial(s.reserve_start,self.db),
+        from datetime import datetime, timezone
+        item.clock=lambda:datetime(2026,12,20,tzinfo=timezone.utc)
+        item.output="fixed"
+        item.action_key=lambda:"fixture"
+        ticket=dict(self.key,window={"starts_at":"2026-12-20T00:00:00+00:00","ends_at":"2026-12-20T00:20:00+00:00"})
+        provider=SimpleNamespace(launch=Mock(return_value={"run_id":self.key["run_id"],"api_action":"fixture"}),
+                                 reserve_start=partial(s.reserve_start,self.db),
                                  readback=partial(s.readback,self.db))
         bridge=SimpleNamespace(supervision=provider)
         launch=Mock()
@@ -159,10 +165,12 @@ class Supervision(TestCase):
                 spend.assert_called_once()
                 with self.assertRaises(ValueError):
                     s.seal(self.db,self.key)
-                item.launch_supervised(launch,None,[])
+                item.launch_job(None,launch,ticket,None,None,None)
                 with self.assertRaises(ValueError):
-                    item.launch_supervised(launch,None,[])
-                launch.assert_called_once_with(["no-real-process"])
+                    item.launch_job(None,launch,ticket,None,None,None)
+                launch.launch.assert_not_called()
+                item.command.assert_not_called()
+                provider.launch.assert_called_once_with(self.key)
 
     def test_lost_supervisor_ack_stops_before_claim(self):
         from types import SimpleNamespace
@@ -172,7 +180,7 @@ class Supervision(TestCase):
         def lose(key):
             s.reserve_start(self.db,key)
             raise TimeoutError
-        provider=SimpleNamespace(reserve_start=lose,readback=s.readback)
+        provider=SimpleNamespace(reserve_start=lose,readback=s.readback,launch=self.fail)
         with patch.object(first_bridge,"SCHEDULER",SimpleNamespace(supervision=provider)):
             with self.assertRaises(TimeoutError):
                 s.claim_start(item)

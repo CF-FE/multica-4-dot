@@ -126,7 +126,7 @@ class Loop(TestCase):
         grant=self.f.send()
         self.coords=dict(self.coords,window_id=grant["window_id"])
         original=self.f.native.rows[-1]["content"]
-        provider=SimpleNamespace(terminal=lambda _:self.proof,
+        provider=SimpleNamespace(terminal=lambda _:self.proof,accounting=lambda _:None,
                                  current=lambda c,op:bridge.digest(original.encode()))
         def index(_):
             raw=sorted(f'{c["id"]}:{c["parent_id"] or ""}:{c["revision"]}:{bridge.digest(c["content"].encode())}'
@@ -153,6 +153,11 @@ class Loop(TestCase):
             result=self.f.finish(grant)
             self.proof=terminal(self.coords,result)
             self.assertEqual(self.f.send(result)["status"],"returned")
+            proof={k:v for k,v in self.proof.items() if k not in ("pending","guard","debit_confirmed")}
+            provider.terminal=lambda _:dict(proof=proof,pending=False,branch="start",
+                                             sha256=bridge.digest(bridge.canonical(proof)))
+            provider.accounting=lambda key:dict(identity=key,pending=False,tickets_pending=False,debited=True,
+                    operations=[dict(action=r["action"],execution=r["execution"],receipt=r) for r in self.proof["guard"]])
             with self.assertRaises(ValueError):
                 fc.shared_window(self.f.read,self.coords)
 

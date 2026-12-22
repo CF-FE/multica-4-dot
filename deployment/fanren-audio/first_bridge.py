@@ -12,7 +12,12 @@ SCHEDULER = None
 def sources():
     if SCHEDULER is None:
         return {}
-    return dict(supervisor=supervisor(SCHEDULER.terminal),progress=SCHEDULER.index)
+    from first_provider import scheduler_terminal
+    scheduler = SCHEDULER
+    def terminal(key):
+        return scheduler_terminal(key, read_terminal=scheduler.terminal,
+                                  read_accounting=scheduler.accounting)
+    return dict(supervisor=supervisor(terminal),progress=scheduler.index)
 
 
 def supervisor(lookup):
