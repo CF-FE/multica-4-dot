@@ -689,8 +689,12 @@ class EpisodeCast(role_cast.Cast):
         plan = self.plan()
         claim, = plan["recording.claim"]
         generation, = plan[self.recording_action]
-        check_pair(guard_writer, self.spec, self.execution["run_id"], self.clock(),
-                   claim, self.recording_action, generation)
+        if self.spec["issue_id"]==role_window.FIRST_ISSUE:
+            import first_pair
+            first_pair.require_subjects(self,guard_writer,claim,generation)
+        else:
+            check_pair(guard_writer, self.spec, self.execution["run_id"], self.clock(),
+                       claim, self.recording_action, generation)
         self.ensure_ready()
         return dict(slot=self.slot, action=self.recording_action, projected=plan["projected"],
                     routes="observed_eligible", reserved=False, execution_permitted=False)

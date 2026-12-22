@@ -185,6 +185,8 @@ class Loop(TestCase):
             def current():
                 return window.current(self.f.read,spec,bound,grant["grant"],supervisor=self.valid,authorize=self.f.allow)
             self.assertEqual(current(),bridge.digest(self.f.native.rows[-1]["content"].encode()))
+            with w.claim_lock(), self.assertRaises(BlockingIOError):
+                current()
             check.side_effect=ValueError("new freeze stop")
             with self.assertRaisesRegex(ValueError,"freeze stop"):
                 current()

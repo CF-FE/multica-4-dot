@@ -326,7 +326,7 @@ def probe(read, binding, *, supervisor=None, writer_runtime=None, progress=None)
 
 
 @contextmanager
-def claim_lock():
+def claim_lock(*, wait=True):
     # This file lock only serializes the existing POSIX scheduling host.
     require(os.name == "posix", "GPU scheduling requires the designated POSIX writer")
     import fcntl
@@ -339,7 +339,7 @@ def claim_lock():
         info = os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,
                 "unsafe GPU window lock")
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
 

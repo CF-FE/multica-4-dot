@@ -9,7 +9,7 @@ import managed_voice
 from first_episode import canonical, require, uuid
 
 
-def pilot_index(spec,slots):
+def pilot_index(spec,slots,*,guard=None):
     """Stable lookup references for original pilot claims. No generation identity is inferred."""
     require({k:first_cast.slot_pin(v) for k,v in slots.items()}==spec["dispatch_pins"],
             "different signed slots")
@@ -21,8 +21,11 @@ def pilot_index(spec,slots):
         require(ticket["slot_id"]==slot and ticket["freeze_sha256"]==spec["freeze"]["sha256"]
                 and all(ticket[k]==spec[k] for k in ("workspace_id","project_id","issue_id")),
                 "foreign pilot binding")
-        records.append(dict(slot=slot,registration_id=registration,
-                            claim_subject_sha256=sha256(canonical(claim_only(ticket))).hexdigest()))
+        claim=claim_only(ticket)
+        row=dict(slot=slot,registration_id=registration,claim_subject_sha256=sha256(canonical(claim)).hexdigest())
+        if guard is not None:
+            row["claim_execution"]=uuid(guard.operation("recording.claim",claim,spec["project_id"]))
+        records.append(row)
     require(len({r["registration_id"] for r in records})==len(records)>0,"repeated pilot")
     return dict(pilots=records,generation="requires_live_plan",execution_permitted=False)
 
@@ -38,7 +41,7 @@ def claim_only(ticket):
     return view.claim_subject()
 
 
-def _read(item, guard, action, subject, *, pinned=None):
+def _read(item, guard, action, subject, *, pinned):
     actor, token, rules = guard.resolve(action)
     task = item.execution["run_id"]
     first_identity.verify(item.spec, actor, task, item.clock(), managed_voice.WALL_SECONDS + 5)
@@ -67,9 +70,9 @@ def _read(item, guard, action, subject, *, pinned=None):
                     writer_returned=status=="writer_returned" and bool(value.get("used")))
     if not rule.get("review_ref"):
         return dict(row, status="check_original_review")
-    if pinned is not None:
-        _capacity(guard, token, task, rule, execution, value)
-        pinned[action] = (actor,token,[rule])
+    if not _capacity(guard, token, task, rule, execution, value):
+        return dict(row, status="insufficient_unreserved_uses")
+    pinned[action] = (actor,token,[rule])
     return dict(row, status="route_unverified")
 
 
@@ -82,11 +85,13 @@ def _capacity(guard, token, task, rule, execution, value):
             and ids == sorted({uuid(k) for k in ids})
             and sha256(canonical(ids)).hexdigest() == rule["candidate"]
             and review["revision"] == 1 and re.fullmatch("[a-f0-9]{64}",review["sha"])
-            and type(value["remaining"]) is int and 0 < value["remaining"] <= maximum,
+            and type(value["remaining"]) is int and 0 <= value["remaining"] <= maximum,
             "unconfirmed recording budget or review")
+    if value["remaining"] == 0:
+        return False
     # When all operations have one use each, no sibling can occupy this use.
     if maximum == len(ids):
-        return
+        return True
     free = 1
     for other in ids:
         if other == execution:
@@ -98,9 +103,8 @@ def _capacity(guard, token, task, rule, execution, value):
         if r["status"]=="not_registered" and not r.get("used") and not r.get("issued"):
             free += 1
         if len(ids)-free < maximum:
-            return
-    raise ValueError("insufficient unreserved recording uses")
-
+            return True
+    return False
 
 
 def inspect(item, guard):
@@ -116,18 +120,21 @@ def inspect(item, guard):
     require(claim==claim_only(item.binding) and all(claim[k]==generate[k] for k in
             ("workspace_id","project_id","issue_id","grant_id","resource","operation_id")),
             "different recording target")
-    records = {op:_read(item,guard,op,subject)
+    pinned = {}
+    records = {op:_read(item,guard,op,subject,pinned=pinned)
                for op,subject in (("recording.claim",claim),(action,generate))}
     routes = "unconfirmed"
     if all(r["status"]=="route_unverified" for r in records.values()):
         try:
-            first_cast.check_pair(guard,item.spec,item.execution["run_id"],item.clock(),claim,action,generate)
+            view = SimpleNamespace(resolve=pinned.__getitem__,request=guard.request,operation=guard.operation)
+            first_cast.check_pair(view,item.spec,item.execution["run_id"],item.clock(),claim,action,generate)
         except (ValueError, PermissionError):
             routes = "recheck_original_pair"
         else:
             routes = "observed_eligible"
             for row in records.values():
                 row["status"] = routes
+    item.live()  # Recheck stops after the two route reads.
     item.ensure_ready()
     return dict(slot=item.slot,registration=item.binding["registration_id"],records=records,
                 routes=routes,execution_permitted=False,retry_permitted=False,reserved=False)
@@ -166,8 +173,7 @@ def require_subjects(item, guard, claim, generate, *, claim_prepared=False):
             and re.fullmatch("[0-9a-f]{64}",generate["version"])
             and all(generate[k]==claim[k] for k in claim if k!="version"),
             "different planned operation")
-    ticket = item.live()
-    first_cast.role_cast.check_ticket(ticket,expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
+    first_cast.role_cast.check_ticket(item.live(),expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
     pinned = {}
     for op,subject in (("recording.claim",claim),(action,generate)):
         if claim_prepared and op=="recording.claim":
@@ -178,4 +184,4 @@ def require_subjects(item, guard, claim, generate, *, claim_prepared=False):
     # the service. The real writer still revalidates and consumes.
     view = SimpleNamespace(resolve=pinned.__getitem__,request=guard.request,operation=guard.operation)
     first_cast.check_pair(view,spec,task,item.clock(),claim,action,generate,claim_prepared=claim_prepared)
-    first_cast.role_cast.check_ticket(ticket,expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
+    first_cast.role_cast.check_ticket(item.live(),expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)

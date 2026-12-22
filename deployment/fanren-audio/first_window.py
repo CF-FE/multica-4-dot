@@ -140,7 +140,9 @@ def current(read,spec,coords,operation,*,supervisor,authorize):
     require(operation==w.operation("grant",values)
             and any(coords==fc.dispatch_fields(spec,values["slot_id"],attempt,values["run_id"],ident)
                     for attempt in range(3)), "unknown scheduler request")
-    with w.claim_lock():
+    # The granting relay may still hold this lock. Never wait on our own
+    # callback or treat a busy scheduler as a valid cached window.
+    with w.claim_lock(wait=False):
         pending,_=_paths(values)
         require(not os.path.lexists(pending/"return.json"),"return already initiated")
         request=_load(pending/"grant.json")

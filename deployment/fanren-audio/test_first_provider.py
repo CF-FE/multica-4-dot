@@ -9,6 +9,40 @@ import test_first_supervision as f
 
 
 class Access(TestCase):
+    def test_ledger_uses_original_supervisor_and_current_writer(self):
+        key=dict(identity=self.key,execution=f.uid(),action="recording.produce",
+                 generation_sha256="a"*64,intent_sha256="b"*64)
+        with self.assertRaises(ValueError):
+            self.client.ledger_preview(self.key)
+        ledger=self.service.ledger=Mock()
+        self.client.ledger_preview(self.key)
+        ledger.ledger_preview.assert_called_once_with(self.key)
+        with self.assertRaises(ValueError):
+            self.client.ledger_transition(key,"preparing")
+        self.client.reserve_start(self.key)
+        self.client.ledger_transition(key,"preparing")
+        self.client.ledger_readback(key)
+        self.client.ledger_transition(key,"debited")
+        with self.assertRaises(ValueError):
+            self.client.ledger_transition(key,"complete")
+        self.client.launch(self.key)
+        for phase in ("preparing","debited","complete"):
+            with self.assertRaisesRegex(ValueError,"wrong supervision phase"):
+                self.client.ledger_transition(key,phase)
+        self.service.collect(self.key)
+        self.client.ledger_transition(key,"complete")
+        with self.assertRaises(ValueError):
+            self.client.ledger_transition(key,"debited")
+        history={k:self.key[k] for k in ("registration_id","issue_id","slot_id")}
+        history.update(action=key["action"])
+        self.client.ledger_history(history)
+        self.actor.update(agent=self.p["reader"],task=f.uid())
+        for op,k in (("ledger_history",history),("ledger_preview",self.key),("ledger_readback",key)):
+            with self.assertRaises(ValueError):
+                self.service.request(op,k)
+        self.assertEqual(ledger.ledger_transition.call_count,3)
+        ledger.ledger_history.assert_called_once_with(history)
+
     def setUp(self):
         self.data = data = f.Supervision()
         data.setUp()

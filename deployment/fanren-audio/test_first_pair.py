@@ -26,6 +26,12 @@ class ReadPair(TestCase):
         self.assertEqual(output["generation"],"requires_live_plan")
         self.assertEqual(output,pair.pilot_index(spec,{slot:ticket}))
         self.assertNotIn("preset",str(output))
+        guard=Mock()
+        guard.operation.return_value=uid()
+        indexed=pair.pilot_index(spec,{slot:ticket},guard=guard)
+        self.assertEqual(indexed["pilots"][0]["claim_execution"],guard.operation.return_value)
+        self.assertEqual(guard.operation.call_args.args[0],"recording.claim")
+        guard.request.assert_not_called()
         with self.assertRaises(ValueError):
             pair.pilot_index(spec,{slot:dict(ticket,preset="changed")})
         with self.assertRaises(ValueError):
@@ -47,6 +53,10 @@ class ReadPair(TestCase):
         rules = self.rules = {op:dict(a,action=op,id=uid(),decision_id=uid(),candidate="c"*64,
              purpose="internal",adapter="external_effect",executions=[uid()],review_ref=dict(id=uid(),sha="d"*64))
              for op in ("recording.claim","recording.produce","recording.rework")}
+        for r in rules.values():
+            r["candidate"]=pair.sha256(pair.canonical(r["executions"])).hexdigest()
+            r["max_uses"]=1
+            r["review_ref"]["revision"]=1
         self.g = Mock()
         self.g.operation.side_effect = lambda op,*args: rules[op]["executions"][0]
         self.g.resolve.side_effect = lambda op:(a,"secret",[rules[op]])
@@ -56,7 +66,7 @@ class ReadPair(TestCase):
             r, = [r for r in rules.values() if r["id"]==req["scope"]]
             k=r["action"]
             if req["mode"]=="receipt":
-                return dict(req,action=k,decision=r["decision_id"],**self.receipt.get(k,dict(status="not_registered")))
+                return dict(req,action=k,decision=r["decision_id"],**self.receipt.get(k,dict(status="not_registered",remaining=1)))
             return dict(req,status="eligible",actor=dict(a,specialist=a["agent"],lead=s["lead"]),
                         action=k,candidate=r["candidate"],purpose="internal",
                         review=r["review_ref"]["id"],review_sha=r["review_ref"]["sha"])
@@ -116,11 +126,26 @@ class ReadPair(TestCase):
             r["review_ref"]["revision"]=1
             self.receipt[op]=dict(status="not_registered",remaining=1)
 
+    def test_spent_scope_does_not_hide_other_action(self):
+        self.prepare_ticket()
+        self.receipt["recording.claim"]["remaining"]=0
+        self.receipt["recording.produce"]["status"]="pending"
+        records=self.check()["records"]
+        self.assertEqual(records["recording.claim"]["status"],"insufficient_unreserved_uses")
+        self.assertEqual(records["recording.produce"]["status"],"reconcile")
+
+    def test_stop_during_route_reads(self):
+        self.prepare_ticket()
+        self.item.live.side_effect=[self.item.live.return_value,ValueError("late stop")]
+        with self.assertRaisesRegex(ValueError,"late stop"):
+            pair.require_subjects(self.item,self.g,self.claim,self.generate)
+        self.assertEqual(self.g.request.call_count,4)
+
     def test_required_pair_success(self):
         for retry in (0,1,2):
             self.prepare_ticket(retry)
             self.assertIsNone(pair.require_pair(self.item,self.g))
-        self.assertEqual(self.item.live.call_count,6)
+        self.assertEqual(self.item.live.call_count,9)
         self.assertEqual(self.g.request.call_count,12)
 
     def test_required_pair_fails_closed(self):
@@ -160,7 +185,8 @@ class ReadPair(TestCase):
                 result.update(status="pending",issued="stamp")
             return result
         self.g.request.side_effect=receipt
-        with self.assertRaisesRegex(ValueError,"unreserved"):
+        self.assertEqual(self.check()["records"]["recording.produce"]["status"],"insufficient_unreserved_uses")
+        with self.assertRaisesRegex(ValueError,"insufficient_unreserved_uses"):
             pair.require_pair(self.item,self.g)
         self.g.request.side_effect=original
         self.assertIsNone(pair.require_pair(self.item,self.g))
@@ -187,7 +213,7 @@ class ReadPair(TestCase):
                 result.update(status="pending",issued="now")
             return result
         self.g.request.side_effect=occupied
-        with self.assertRaisesRegex(ValueError,"unreserved"):
+        with self.assertRaisesRegex(ValueError,"insufficient_unreserved_uses"):
             pair.require_subjects(self.item,self.g,self.claim,self.generate,claim_prepared=True)
         with self.assertRaisesRegex(ValueError,"reconcile"):
             pair.require_subjects(self.item,self.g,self.claim,self.generate)

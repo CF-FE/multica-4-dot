@@ -107,7 +107,7 @@ def assignment(spec,read):
                 active_runs=len(read("issue","runs",spec["issue_id"],"--active")))
 
 
-def checked_schedule(spec,read):
+def checked_schedule(spec,read,*,peer=None):
     """Inspect the original scheduler under its lock. Never relay or settle an intent."""
     import first_bridge
     import first_window
@@ -135,6 +135,12 @@ def checked_schedule(spec,read):
             require(all(coords[k]==v for k,v in binding.items()), "foreign pending intent")
             record=first_window._match(rows,owners,coords,pending,False,None)
             result.update(handoff="matched_pending",original=record)
+        if peer is not None:
+            # One operator lock. The peer reads its own native projection,
+            # never calls current() or reserves a window inside this section.
+            peer(spec, index, result)
+            require(first_guard.schedule_index(binding)==index,"schedule changed during readback")
+            result["coverage"]="both_maintenance_hosts"
         return result
 
 

@@ -126,7 +126,11 @@ def prepare(root,reader,*,pilot=False):
     if pilot:
         import first_pair
         verified=readback(packet,read)
-        return dict(first_pair.pilot_index(target,slots),target_sha256=verified["target_sha256"])
+        first_release.recording_client()
+        import guard_writer
+        require(Path(guard_writer.__file__).resolve()==Path(__file__).resolve().with_name("guard_writer.py"),
+                "unverified packaged Guard client")
+        return dict(first_pair.pilot_index(target,slots,guard=guard_writer),target_sha256=verified["target_sha256"])
     return packet
 
 

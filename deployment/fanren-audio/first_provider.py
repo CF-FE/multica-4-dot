@@ -10,28 +10,37 @@ import first_supervision as evidence
 
 
 class Provider:
-    def __init__(self, db, *, policy, principal, authorize, launch_fixed, observe):
+    def __init__(self, db, *, policy, principal, authorize, launch_fixed, observe, ledger=None):
         self.db = db
         self.policy = dict(policy)
         self.principal = principal
         self.authorize = authorize
         self.launch_fixed = launch_fixed
         self.observe = observe
+        self.ledger = ledger
         require(uuid(policy["writer"]) != uuid(policy["reader"])
                 and policy["issue"] == evidence.FIRST_ISSUE, "conflicting supervision roles")
 
     def _check(self, op, key):
-        evidence._key(key)
+        history = op == "ledger_history"
+        if history:
+            require(set(key)=={"issue_id","slot_id","registration_id","action"}
+                    and key["issue_id"]==self.policy["issue"] and uuid(key["registration_id"])
+                    and key["action"] in ("recording.produce","recording.rework"),
+                    "invalid original ledger request")
+        else:
+            evidence._key(key)
         # The trusted channel resolves the caller afresh, including the reader's
         # own Run. It must not accept a caller ID supplied in request data.
         actor = self.principal()
         p = self.policy
         reader = op == "terminal"
-        require(op in ("reserve", "status", "launch", "terminal")
+        require(op in ("reserve","status","launch","terminal","ledger_preview","ledger_history",
+                       "ledger_readback","preparing","debited","complete")
                 and all(actor[k] == uuid(p[k]) for k in ("workspace","project","issue","runtime"))
                 and actor["agent"] == (p["reader"] if reader else p["writer"])
-                and key["owner_id"] == p["writer"] and actor["running"] is True
-                and uuid(actor["task"]) and (reader or actor["task"] == key["run_id"])
+                and (history or key["owner_id"] == p["writer"]) and actor["running"] is True
+                and uuid(actor["task"]) and (history or reader or actor["task"] == key["run_id"])
                 and datetime.now(timezone.utc) < p["expires"], "unauthorized supervision request")
         # Check current trusted dispatch, stops and exact verb. Launch additionally
         # needs the original claim, debit and production route before creation.
@@ -39,6 +48,30 @@ class Provider:
 
     def request(self, op, identity):
         key = dict(identity)
+        if op in ("ledger_preview","ledger_history","ledger_readback","preparing","debited","complete"):
+            require(self.ledger is not None,"ledger service unavailable")
+            if op in ("ledger_preview","ledger_history"):
+                self._check(op,key)
+                return getattr(self.ledger,op)(key)
+            require(set(key)=={"identity","execution","action","generation_sha256","intent_sha256"},
+                    "invalid ledger coordinates")
+            self._check(op,key["identity"])
+            if op=="ledger_readback":
+                return self.ledger.ledger_readback(key)
+            # A completed Job can settle its own pending claim before the
+            # scheduler joins terminal and accounting records for return.
+            # Serialize with the launch CAS on this same supervision store.
+            # A lost launch reply is still dispatched, even before proof exists.
+            require(not self.db.in_transaction, "busy supervisor")
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                state=evidence.readback(self.db,key["identity"])
+                dispatched,=self.db.execute(
+                    "SELECT dispatched FROM supervision WHERE window_id=? AND identity=?",
+                    evidence._key(key["identity"])).fetchone()
+                require(state["branch"]=="start" and state["pending"] is (op!="complete")
+                        and dispatched==int(op=="complete"),"wrong supervision phase")
+                return self.ledger.ledger_transition(key,op)
         self._check(op, key)
         if op == "reserve":
             return evidence.reserve_start(self.db, key)
@@ -82,6 +115,19 @@ class Client:
 
     def terminal(self, key):
         return self._send("terminal", key)
+
+    def ledger_preview(self,key):
+        return self._send("ledger_preview",key)
+
+    def ledger_history(self,key):
+        return self._send("ledger_history",key)
+
+    def ledger_readback(self,key):
+        return self._send("ledger_readback",key)
+
+    def ledger_transition(self,key,phase):
+        require(phase in ("preparing","debited","complete"),"unknown ledger phase")
+        return self._send(phase,key)
 
 
 def scheduler_terminal(key, *, read_terminal, read_accounting):
