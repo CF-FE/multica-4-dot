@@ -96,6 +96,55 @@ def briefly(runs, limit=4):
     return [[r["id"], r["agent_id"], r["status"]] for r in runs[-limit:]]
 
 
+def run_progress(read, ws, project, issue, run_id, now):
+    """Read one authorized run on demand. Never return tool arguments, output or a retry decision."""
+    card = read("issue", "get", issue, "--fields", "id,workspace_id,project_id")
+    require(card["id"] == issue and card["workspace_id"] == ws and card["project_id"] == project
+            and not card.get("restricted"))
+
+    def snapshot():
+        runs = read("issue", "runs", issue)
+        require(isinstance(runs, list))
+        run, = [r for r in runs if r["id"] == run_id]
+        require(all(r["workspace_id"] == ws and r["issue_id"] == issue and not r.get("restricted")
+                    and r.get("project_id", project) == project and r["status"] in IN_FLIGHT | TERMINAL_RUNS
+                    for r in runs))
+        peers = [r for r in runs if r["agent_id"] == run["agent_id"] and r["id"] != run_id]
+        return run, peers
+
+    run, _ = snapshot()
+    messages = read("issue", "run-messages", run_id)
+    require(isinstance(messages, list))
+    calls = set()
+    last = run.get("started_at") or run["created_at"]
+    for seq, m in enumerate(sorted(messages, key=lambda x: x["seq"]), 1):
+        require(m["task_id"] == run_id and m["issue_id"] == issue and not m.get("restricted")
+                and m["seq"] == seq and not m.get("output_truncated"))
+        if timestamp(m["created_at"]) > timestamp(last):
+            last = m["created_at"]
+        if m["type"] in ("tool_use", "tool_result"):
+            key = m["call_id"]
+            require(isinstance(key, str) and key)
+            if m["type"] == "tool_use":
+                require(key not in calls)
+                calls.add(key)
+            else:
+                require(key in calls)
+                calls.remove(key)
+    fresh, others = snapshot()
+    require(run == fresh)
+    siblings = [r for r in others if run.get("wakeup_id") and r.get("wakeup_id") == run["wakeup_id"]]
+    error = str(run.get("error") or "").lower()
+    return dict(read_only=True, unknown=[], issue=issue, run=run_id, status=run["status"],
+                attempt=run.get("attempt"), max_attempts=run.get("max_attempts"),
+                model_capacity_reported="selected model is at capacity" in error,
+                last_observed=last, seconds_since_event=max(0, int((now-timestamp(last)).total_seconds())),
+                messages=len(messages), open_tool_calls=len(calls), same_wakeup=briefly(siblings),
+                same_agent_in_flight=briefly([r for r in others if r["status"] in IN_FLIGHT]),
+                delivered_context=run.get("delivered_comment_ids") or [],
+                verify_supplements=run.get("supplement_comment_ids") or [])
+
+
 def wakeup_state(row, now):
     state = row.get("last_task_status")
     if state in IN_FLIGHT:
@@ -231,16 +280,18 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         require(current_run and current_run["status"] == "running"
                 and current_run["agent_id"] == (actor or lead))
         received = set(current_run.get("delivered_comment_ids") or [])
-        received.update(current_run.get("supplement_comment_ids") or [])
+        supplements = set(current_run.get("supplement_comment_ids") or [])
         trigger = current_run.get("trigger_comment_id")
         if trigger:
             received.add(trigger)
-        require(received.issubset(by_comment))
+        require((received | supplements).issubset(by_comment))
         summary["current_run"] = {"id": current, "actor": current_run["agent_id"], "trigger": trigger,
                                   "project_lead": lead_type == "agent" and current_run["agent_id"] == lead,
                                   "received": sorted(received)[-4:]}
         if len(received) > 4:
             summary["current_run"]["earlier_received"] = len(received) - 4
+        if supplements:
+            summary["current_run"]["verify_supplements"] = sorted(supplements)
     if active:
         summary["in_flight"] = active
     inactive = card["status_category"] in INACTIVE_CARDS or bool(card.get("archived_at"))
@@ -299,6 +350,9 @@ def inspect(card, lead, runs, wakeups, comments, current=None, *,
         following = body.split(maxsplit=1)
         if ref["note"] and len(following) == 2 and following[1].splitlines()[0].strip() == "continuation-return.v1":
             ref["marked_return"] = True
+        supplements = [r["id"] for r in linked if cid in (r.get("supplement_comment_ids") or [])]
+        if supplements:
+            ref["verify_supplements"] = supplements
         return ref
 
     # Keep the answer and its delivery evidence together, even when an
@@ -432,6 +486,7 @@ def main():
     parser.add_argument("--project", type=UUID, required=True)
     parser.add_argument("--issue", type=UUID)
     parser.add_argument("--current-run", type=UUID)
+    parser.add_argument("--inspect-run", type=UUID, help="Read one Run's activity and queue without message bodies in the result")
     parser.add_argument("--require-project-lead", action="store_true",
                         help="Check this native Run against the current project lead. No approval or write.")
     parser.add_argument("--source-comment", type=UUID)
@@ -442,6 +497,8 @@ def main():
     parser.add_argument("--candidate", help="Release SHA-256 or a unique prefix of at least eight hex digits")
     parser.add_argument("--check-at", help="Agreed check time with UTC offset")
     args = parser.parse_args()
+    if args.inspect_run and (not args.issue or args.current_run or args.source_comment or args.require_project_lead):
+        parser.error("--inspect-run requires --issue and cannot be combined with an exit or source check")
     if args.current_run and not args.issue:
         parser.error("--current-run requires --issue")
     if args.source_comment and not args.issue:
@@ -484,9 +541,13 @@ def main():
         require(not current or not native_current or native_current == current)
         if actor:
             actor = str(UUID(actor))
-        result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
-                      actor=actor, source=args.source_comment and str(args.source_comment),
-                      release=release, external=external, require_lead=args.require_project_lead)
+        if args.inspect_run:
+            result = run_progress(read, ws, str(args.project), str(args.issue), str(args.inspect_run),
+                                  datetime.now(timezone.utc))
+        else:
+            result = scan(read, ws, str(args.project), args.issue and str(args.issue), current,
+                          actor=actor, source=args.source_comment and str(args.source_comment),
+                          release=release, external=external, require_lead=args.require_project_lead)
         if args.require_project_lead:
             require(native_task_id(os.environ) == current)
     except (KeyError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:

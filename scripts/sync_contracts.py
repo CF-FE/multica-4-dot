@@ -36,8 +36,10 @@ SOURCES = {
     "docs/contracts/character-art.md": "角色绘画素材契约",
     "docs/v3/manuals/leaf-task.md": "通用叶子任务作业手册",
     "docs/manuals/subtitle.md": "凡人字幕作业手册",
+    "docs/manuals/audio.md": "凡人音频作业手册",
     "docs/v3/templates/leaf-task.md": "通用叶子任务执行模板",
     "docs/templates/subtitle.md": "凡人字幕执行模板",
+    "docs/templates/audio.md": "凡人音频执行模板",
 }
 # Pin IDs after initial publication. A missing pinned page must never be recreated.
 IDS = {
@@ -48,8 +50,10 @@ IDS = {
     "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
     "docs/v3/manuals/leaf-task.md": "4aeb4ac7-6797-4545-bedb-9d73407c4e2a",
     "docs/manuals/subtitle.md": "c48d605d-0093-42cc-9667-4e42d619258e",
+    "docs/manuals/audio.md": "36547c6b-5a3b-4b39-8dc7-7d7ea76ed816",
     "docs/v3/templates/leaf-task.md": "889a05a5-eb3f-4b3d-8eee-cb693650b3ec",
     "docs/templates/subtitle.md": "15064690-21ef-4321-a67e-8d7bf7546cca",
+    "docs/templates/audio.md": "b1e3c934-e628-49eb-bcb3-dad556b2a449",
 }
 COMMIT = re.compile("[0-9a-f]{40}")
 

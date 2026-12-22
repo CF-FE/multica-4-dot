@@ -1,0 +1,27 @@
+# 凡人单集音频作业复盘
+
+2026-12-22 · 本地统筹与原独立评审员交叉复核。依据为原卡制作、审查、采用和接收记录，另对照现行受管入口。此轮没有重新听音、取私有原料或执行旧脚本。
+
+**一集只需重新确定本集的输入、差异和现行权限。** 旧集可证明哪些作业步骤交出过合格结果，不能证明旧入口现在可用。通用叶子手册已要求反查实际入口，但 [179](http://10.207.56.3:3000/cloud-work/issues/CLOU-179) 引用的通用模板没有说明音频首件怎么验、签认怎样进入装配、出故障该从哪一步恢复。于是阶段性技术回执反复回到制作卡，仍无法证明第一句能交出来。
+
+## 从原件还原一集
+
+| 环节 | 08-03《暗兽王前》的实际走法 | 下一集沿用的判断 |
+|---|---|---|
+| 定版与入口 | [r2 冻结正文和话轮](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a211e6-758b-7633-a5df-8356f394556d)后，[工程只交单次入口](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a211ee-8242-731d-852b-a7f38d146610)，另有[实际录音回件](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a211f2-4059-7cff-af34-98f922bd3bca) | 每项按真实产物验收。先核入口能否服务本集，再判首件有无 |
+| 首件与余批 | [P20 独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a211f6-fc53-757f-849c-6943a5eedd8d)后[保留原音并续同合同旁白](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a211f9-2aff-7877-bbdb-38df161daba4)。[批审](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21262-3fba-77fc-a052-822a76f1a3c4)定位专名读音，[只修 P18 一句并复核](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21274-1738-7a98-8eb2-29795a07b842) | 先行件可选能暴露风险的句子。明确其覆盖范围，不把试音等同成品，不整批重录 |
+| 资源与接话 | [共享锁下完成三句](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212b7-3b22-7dd4-80d4-75d913f090e0)，[独审核实件、尾音和退出](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212d3-254c-7572-8d1e-fbfc9eb04461)。末句待定时先[装配前 20 段](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212d4-b769-723e-b177-e38b21f517e1) | 共享资源按实际许可串行。已有稳定片段可并行复核，整包准入条件仍有效 |
+| 中断与接续 | [审查会话恢复失败](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212d6-2c7e-7ccb-a59e-2db7551d6097)后只接续[接缝与调平复核](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212e1-2a47-71d8-a713-c3c105e4d4e7)，用已验轨做[分段字幕底稿](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a212e8-3336-77a5-9c2e-1d62b4b4d120)。[末句通过](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21534-59cf-7ad5-bfdd-9475ac9e2679)再合轨 | 失败在哪个动作就恢复哪个动作。候选底稿要再核最终音轨与起点 |
+| 整轨验收 | [整集 v1](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21536-3b41-7bbd-a2d8-8342be2c65b7)因[末句电平被退回](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a2153f-81a9-74e3-93f6-ba533ba22184)。[从已采原音重做电平](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21541-4046-7793-bc5e-19093bcb6b44)，[v2 通过本次独审](http://10.207.56.3:3000/cloud-work/issues/CLOU-69#comment-01a21544-2f6a-7298-93a2-dd1677409ca4)，人耳终听未做 | 局部通过仍需整轨验收。只修真正有问题的环节，按同版证据说明复用范围和未验项 |
+
+## 用不同交付结果反查
+
+- **已签不等于齐件。** 11-08 的[八槽首录与归窗](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26e42-84e7-71e8-82e3-11ab0a548380)后，[七件入账](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26ec4-4f11-7205-bb04-6583f52994cd)。末件签认后[正式索引仍为 52/53](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26f60-13d6-707f-a388-cd9a88261634)，[复用原签认只补登记](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26f62-e64d-78e2-9d9d-3cb59adf0f1b)才齐源。11-07 [登记 51/53](http://10.207.56.3:3000/cloud-work/issues/CLOU-122#comment-01a26fa4-a24b-7df5-9c39-9f44b98e5806)不能写成母带已齐。
+- **齐源不等于核收。** 08-01 的[旁白帧位表](http://10.207.56.3:3000/cloud-work/issues/CLOU-63#comment-01a20dc3-51d2-75ea-a350-4b2102aa2b64)仍留对白占位，[字幕修订复审](http://10.207.56.3:3000/cloud-work/issues/CLOU-63#comment-01a21192-a3ce-7b93-8dec-136726576af3)后才有[整集交付回执](http://10.207.56.3:3000/cloud-work/issues/CLOU-63#comment-01a211a1-fb59-733b-8a62-eb52cb07fd9a)。11-08 [母带、打包和恢复](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26fd8-974f-739a-a5d3-742ba81c0837)通过后，[独审明确未全听](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a26ffd-ab3d-7340-b6cc-adcb4c1fc66d)，[负责人仅收限定内交](http://10.207.56.3:3000/cloud-work/issues/CLOU-123#comment-01a271d6-42f0-7c74-965e-52eb43f74b2f)。09-05 [同样保留听感与同步风险](http://10.207.56.3:3000/cloud-work/issues/CLOU-100#comment-01a22523-ad5c-7255-8da2-9526bd6deee1)。
+- **能恢复就不重做。** 11-06 [临时补录专项归还](http://10.207.56.3:3000/cloud-work/issues/CLOU-175#comment-01a28947-b233-75bb-b87e-bfdc37cbaffc)后，负责人[从原卡回取母带](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a2896b-6d39-7df0-a688-c30b59cc6a72)，[依恢复表反查 55 片](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28979-f328-789d-8e09-f7bdae23c967)，最后按[原委托核收](http://10.207.56.3:3000/cloud-work/issues/CLOU-121#comment-01a28996-91cf-76e8-a9b7-de2bd6a40387)。保留映射、反查方法与退场动作，不沿用旧岗、旧额度或一次性工具。
+
+## 12-01 怎样接续
+
+1. **工程交入口。** 沿现有 C2 原帖由统筹和维护方负责，限实际可用版本、适用范围、失败恢复及证据。[164 的工程结案](http://10.207.56.3:3000/cloud-work/issues/CLOU-164#comment-01a27e2c-3342-73c6-830b-a58564b65b1e)不能证明自动连续生产；本集[停用模块](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c6a-fdc8-763d-9990-829eed6c73da)和[同账交接](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c59-804e-7723-bfdd-a6f4dc7aa995)也未证明实岗能录。仍需原岗同一任务和会话、真实调度、独立作业终态、双资格及相应启用授权。无须另建调度或重复登记。
+2. **音频交实物。** [179 原卡选用两份候选](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c7a-d709-761a-9ae3-c691b2abc2e1)只调整作业方法。负责人复用冻结、双签、角色映射和[七槽领用原号](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c66-fd2e-7d6c-911a-42f3cb744ac7)，当前可核首件验点、接话顺序及审查人。保持停新。条件具备后按原许可先核 T001 实件，再核 P052–057 接话。P019 两段分别计耗，[补录上限由父轮共享](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c5c-7995-75c7-8c37-dbf6f3a03625)。指定轨核收后才交 181 对时，182 接整集装配。
+3. **用自然结果验手册。** 看下一手能否凭原卡独立找到实际入口、已成依据和恢复点，首件是否先审后续、正式索引是否与选版相符、字幕是否接到同版轨。缺项按原步骤修，未发生的异常不为验收制造一次。首次外部交办不算负责人自主接续。

@@ -205,7 +205,7 @@ class Publication(unittest.TestCase):
             return self.git(repo, verb, *args)
         with patch.object(sync, "git", pending):
             self.assertEqual(sync.sync(self.sources), 0)
-            self.assertEqual(self.output.getvalue().count("待首次推送"), 4)
+            self.assertEqual(self.output.getvalue().count("待首次推送"), len(self.new_paths))
             sync.IDS[self.new_paths[0]] = str(uuid4())
             with self.assertRaises(ValueError):
                 sync.sync(self.sources, True)
@@ -221,19 +221,22 @@ class Publication(unittest.TestCase):
 
     def test_four_folders_partial_selection_lost_create_and_navigation(self):
         old = self.legacy_home()
-        self.assertEqual(sync.sync(self.sources), 5)
+        home_index = len(self.new_paths) + 1
+        self.assertEqual(sync.sync(self.sources), home_index)
         self.assertFalse(self.changes)
         self.lost = True
-        with patch("builtins.input", return_value="2,5"), patch.object(sync, "published", return_value="a"*40):
+        with patch("builtins.input", return_value=f"2,{home_index}"), patch.object(sync, "published", return_value="a"*40):
             self.assertEqual(sync.sync(self.sources, manual=True), 2)
         self.assertIn("fanren-work/作业手册/凡人字幕作业手册", self.output.getvalue())
         self.assertEqual(self.docs[self.changes[0][1]]["folder_id"], sync.FOLDERS["manuals"][2])
         self.assertIn(old.split(sync.ANCHOR)[0], self.front["content"])
         self.assertNotIn("执行模板速查", self.front["content"])
-        self.assertEqual(sync.sync(self.sources, True), 4)
+        self.assertEqual(sync.sync(self.sources, True), len(self.new_paths))
         self.assertEqual(sync.sync(self.sources), 0)
-        self.assertEqual([v for v, _ in self.changes].count("create"), 4)
-        self.assertEqual(self.front["content"].count("mention://doc/"), 9)
+        self.assertEqual([v for v, _ in self.changes].count("create"), len(self.new_paths))
+        self.assertEqual(self.front["content"].count("mention://doc/"), len(self.sources))
+        self.assertIn("凡人音频作业手册", self.front["content"])
+        self.assertIn("凡人音频执行模板", self.front["content"])
         for src in self.sources:
             page, = [row for row in self.docs.values() if row["title"] == src.title]
             self.assertEqual(page["folder_id"], sync.FOLDERS[src.category][1 if src.path.startswith("docs/v3/") else 2])

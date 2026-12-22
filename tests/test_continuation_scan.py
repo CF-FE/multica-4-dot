@@ -5,7 +5,7 @@ import runpy
 from tempfile import TemporaryDirectory
 import unittest
 import subprocess
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 module = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                              "skills/workspace-coordination/scripts/continuation_scan.py"))
@@ -27,6 +27,57 @@ NOTE = dict(issue_id="i", author_id="x", author_type="member", id="note",
 RUN = dict(id="r", agent_id="lead", workspace_id="ws", issue_id="i",
            status="running", created_at=AT)
 REVIEWER = "83979b71-364a-4790-a81e-662183c14880"
+
+
+class RunProgress(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026,12,12,0,35,tzinfo=timezone.utc)
+        self.messages = [dict(issue_id="i", task_id="r", seq=1, type="tool_use",
+                              created_at=AT, call_id="t", input="private")]
+        self.runs = [dict(RUN, supplement_comment_ids=["note"]), dict(RUN,id="q",status="queued")]
+
+    def check(self):
+        read = Mock(side_effect=[CARD,self.runs,self.messages,self.runs])
+        return module["run_progress"](read,"ws","p","i","r",self.now)
+
+    def test_queue_supplement_and_unfinished_tool_do_not_authorize_replay(self):
+        initial = self.check()
+        self.assertTrue(initial["read_only"])
+        self.assertEqual(initial["open_tool_calls"],1)
+        self.assertEqual(initial["same_agent_in_flight"],[["q","lead","queued"]])
+        self.assertNotIn("private",str(initial))
+        self.messages.append(dict(self.messages[0],seq=2,type="tool_result",output="secret"))
+        result = self.check()
+        self.assertEqual(result["open_tool_calls"],0)
+        self.assertEqual(result["seconds_since_event"],2100)
+        self.assertNotIn("secret",str(result))
+        self.assertEqual(result["verify_supplements"],["note"])
+        self.assertEqual(result["delivered_context"],[])
+        current = inspect(CARD,"lead",self.runs,[],[NOTE],"r")["current_run"]
+        self.assertEqual(current["received"],[])
+        self.assertEqual(current["verify_supplements"],["note"])
+
+    def test_wrong_or_incomplete_evidence(self):
+        for change in (dict(seq=2),dict(output_truncated=True),dict(task_id="other"),
+                       dict(issue_id="foreign"),dict(type="tool_result"),dict(restricted=True)):
+            with patch.dict(self.messages[0],change),self.assertRaises(ValueError):
+                self.check()
+        with patch.dict(self.runs[0],workspace_id="other"),self.assertRaises(ValueError):
+            self.check()
+        read=Mock(side_effect=[CARD,self.runs,self.messages,[dict(RUN,status="completed")]])
+        with self.assertRaises(ValueError):
+            module["run_progress"](read,"ws","p","i","r",self.now)
+
+    def test_capacity_is_not_inferred_from_silence(self):
+        self.assertFalse(self.check()["model_capacity_reported"])
+        self.messages = []
+        self.runs[0].update(status="failed", attempt=1, wakeup_id="w",
+                            error="Selected model is at capacity. private detail")
+        self.runs[1].update(status="completed", attempt=2, wakeup_id="w")
+        result = self.check()
+        self.assertTrue(result["model_capacity_reported"])
+        self.assertEqual(result["same_wakeup"], [["q","lead","completed"]])
+        self.assertNotIn("private detail", str(result))
 
 
 class ExternalWait(unittest.TestCase):
