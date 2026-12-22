@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
-<title id="title">Multica v3 · 进程视图 · 交件、退回或等待之后，谁继续推进？</title>
-<desc id="desc">原卡事件唤起核查，有权且无人办理时才接续。独立分支并行，差错退原执行者，缺口由事件优先、定时巡查兜底。</desc>
+<title id="title">Multica v3 · 进程视图 · 叶子任务受阻后，从哪一步接着做？</title>
+<desc id="desc">优先复用原生依赖与工作流，普通澄清可发提问卡。恢复时核实物和已耗，结果不明沿原号对账。无人接手时由项目负责人跟进。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -22,20 +22,20 @@
 <path d="M323 35 L323 63" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="348" y="58" text-anchor="start" fill="#405B6B" font-size="22" font-weight="550">项目协作架构   /   4+1</text>
 <text x="1536" y="59" text-anchor="end" fill="#007565" font-size="26" font-weight="700">03    进程视图</text>
-<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">交件、退回或等待之后，谁继续推进？</text>
+<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">叶子任务受阻后，从哪一步接着做？</text>
 <path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="64" y="246" width="264" height="164" rx="14" fill="#E1F4EE"/>
 <circle cx="99" cy="282" r="19" fill="#007565"/>
 <text x="99" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">1</text>
-<text x="131" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">主责核查</text>
-<text x="85" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">逐层检查有无漏拆</text>
-<text x="85" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">查输入、权限和在途</text>
+<text x="131" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">核开工条件</text>
+<text x="85" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">谁提供哪一版输入</text>
+<text x="85" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">核权限、依赖和在途</text>
 <rect x="366" y="246" width="264" height="164" rx="14" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <circle cx="401" cy="282" r="19" fill="#007565"/>
 <text x="401" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">2</text>
-<text x="433" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">并行制作</text>
-<text x="387" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">前置齐备后按需并行</text>
-<text x="387" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">各岗自检后交回实物</text>
+<text x="433" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">单岗作业</text>
+<text x="387" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">按手册和本次约定执行</text>
+<text x="387" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">自检后交实物和证据</text>
 <rect x="668" y="246" width="264" height="164" rx="14" fill="#F0EAFD"/>
 <circle cx="703" cy="282" r="19" fill="#6242AA"/>
 <text x="703" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">3</text>
@@ -63,40 +63,40 @@
 <text x="649" y="212" text-anchor="middle" fill="#A34A18" font-size="21" font-weight="640">退回原执行人修正</text>
 <path d="M1404 411 L1404 470 L196 470 L196 413" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
 <rect x="515" y="448" width="570" height="44" rx="3" fill="#F7F9F9"/>
-<text x="800" y="478" text-anchor="middle" fill="#2356B4" font-size="23" font-weight="620">收到回件或答复，主责核实后当轮继续推进</text>
-<text x="64" y="550" text-anchor="start" fill="#122D40" font-size="28" font-weight="670">受阻时只停相关动作</text>
+<text x="800" y="478" text-anchor="middle" fill="#2356B4" font-size="23" font-weight="620">主责核实变化，从首个未完成且可办的步骤继续</text>
+<text x="64" y="550" text-anchor="start" fill="#122D40" font-size="28" font-weight="670">受阻时，只停受影响的动作</text>
 <text x="1536" y="549" text-anchor="end" fill="#007565" font-size="22" font-weight="600">独立且已获准的分支继续</text>
 <rect x="64" y="578" width="468" height="149" rx="16" fill="#FFF0DE"/>
 <rect x="88" y="602" width="6" height="28" rx="3" fill="#A34A18"/>
-<text x="109" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">缺材料或许可</text>
-<text x="89" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">经办人先补证，只请示新增决定</text>
-<text x="89" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">确认请求已送达，明确谁接回</text>
+<text x="109" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">缺材料或待决定</text>
+<text x="89" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">核实供给方，普通澄清可发提问卡</text>
+<text x="89" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">发题后结束本轮，授权另核</text>
 <rect x="566" y="578" width="468" height="149" rx="16" fill="#FFF0DE"/>
 <rect x="590" y="602" width="6" height="28" rx="3" fill="#A34A18"/>
-<text x="611" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">执行失败或结果未知</text>
-<text x="591" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">按原执行号查在途、回执和实物</text>
-<text x="591" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">先确认未执行，缺回执只补回执</text>
+<text x="611" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">执行失败或结果不明</text>
+<text x="591" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">沿原号查在途、已耗、回执和实物</text>
+<text x="591" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">已成复用，重试前核权限和余额</text>
 <rect x="1068" y="578" width="468" height="149" rx="16" fill="#FFF0DE"/>
 <rect x="1092" y="602" width="6" height="28" rx="3" fill="#A34A18"/>
-<text x="1113" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">无人接手或跨项目冲突</text>
-<text x="1093" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">先找父卡主责和项目负责人</text>
-<text x="1093" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">仍缺位时，协调员跟到有人实际接手</text>
+<text x="1113" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">唤醒后仍未接手</text>
+<text x="1093" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">查实际经办和来源任务的恢复记录</text>
+<text x="1093" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">主责接回，缺位时找协调员</text>
 <path d="M298 728 L298 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M800 728 L800 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M1302 728 L1302 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M298 750 L1302 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M800 750 L800 768" stroke="#A34A18" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a3)"/>
 <rect x="64" y="772" width="1472" height="100" rx="15" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
-<text x="89" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">优先用原生事件</text>
-<text x="89" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">回复、工作流或一次终态唤醒</text>
-<text x="574" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">没有可靠回程时再约复查</text>
-<text x="574" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">登记接回人、恢复条件和最迟复查点</text>
-<text x="1085" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">巡查补漏</text>
-<text x="1085" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">程序筛查并去重，每日巡查补漏</text>
+<text x="89" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">先查原生交接</text>
+<text x="89" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">依赖、工作流、答后 Run 和失败恢复</text>
+<text x="574" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">缺回程才补一次唤醒</text>
+<text x="574" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">写清谁接回、等待条件和最迟复查点</text>
+<text x="1085" y="811" text-anchor="start" fill="#007565" font-size="23" font-weight="680">到期仍无人接</text>
+<text x="1085" y="848" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">按原号去重，沿责任链升级</text>
 <path d="M542 791 L542 854" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M1054 791 L1054 854" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">事件只触发核查。已有承办沿原路接续，换版只重查受影响的分支。</text>
-<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">清单就绪 ≠ 已派工   ·   Run 结束 ≠ 已验收</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">--no-start 仅抑制本次触发。blocked 不停放，显式点名仍可能启动。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">解阻先核实物   ·   未知不重放</text>
 </svg>

@@ -26,7 +26,7 @@
 | 项目记忆 | [Skill 发布与回退](deployment/hindsight/README.md) · [win-work 接入](docs/win-work-hindsight.md) |
 | 签名与网络 | [PowerShell 签名](deployment/workspace-signing/README.md) · [Multica Go 与 iPhone IKEv2](docs/tencent-multica-go-ikev2.md) |
 
-[交付与解阻图解](docs/share-doc/README.md) · [4+1 架构视图](docs/share-doc/v2/README.md) · [协作验证地图](docs/share-doc/v2/verification-map.html)及[维护说明](scripts/verification-map/README.md) · [Squad 参考图](https://kejun.github.io/squad-verification-map/)
+[交付与解阻图解](docs/share-doc/README.md) · [v3 4+1 架构视图](docs/share-doc/v3/README.md) · [协作验证地图](docs/share-doc/v2/verification-map.html)及[维护说明](scripts/verification-map/README.md) · [Squad 参考图](https://kejun.github.io/squad-verification-map/)
 
 ## 历史资料
 

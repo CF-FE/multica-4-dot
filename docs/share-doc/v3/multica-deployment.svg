@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
 <title id="title">Multica v3 · 物理视图 · 原卡、巡查和执行分别部署在哪里？</title>
-<desc id="desc">云端助手经 Vultr 网关访问腾讯云的自部署 Multica。Mac 和 Windows 上的 Daemon 领取 Run，腾讯云本机的定时程序负责筛查。</desc>
+<desc id="desc">腾讯云 Multica 0.17.1 处理原生交接，分钟程序筛查异常，每日自动化补漏。Mac 与 Windows 各用本机身份执行，云端个人配置须独立核验。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -29,11 +29,11 @@
 <rect x="65" y="275" width="348" height="24" rx="0" fill="#E6EFFE"/>
 <text x="87" y="243" text-anchor="start" fill="#2356B4" font-size="20" font-weight="630">云端   /   交互入口</text>
 <text x="87" y="281" text-anchor="start" fill="#122D40" font-size="28" font-weight="680">云端 Dot · G8</text>
-<text x="87" y="340" text-anchor="start" fill="#2356B4" font-size="23" font-weight="660">统筹、核证与回收</text>
-<text x="87" y="372" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">只按当前委托办理</text>
+<text x="87" y="340" text-anchor="start" fill="#2356B4" font-size="23" font-weight="660">受托协调、核证与回收</text>
+<text x="87" y="372" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">按当前委托和实际权限办理</text>
 <path d="M87 388 L391 388" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="87" y="428" text-anchor="start" fill="#2356B4" font-size="23" font-weight="660">两班巡查</text>
-<text x="87" y="460" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">受管标准件只读对账</text>
+<text x="87" y="428" text-anchor="start" fill="#2356B4" font-size="23" font-weight="660">两班巡查 · 个人配置</text>
+<text x="87" y="460" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">核实加载情况和实际回程</text>
 <rect x="556" y="209" width="420" height="363" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <rect x="557" y="210" width="418" height="89" rx="15" fill="#F0EAFD"/>
 <rect x="557" y="275" width="418" height="24" rx="0" fill="#F0EAFD"/>
@@ -53,10 +53,10 @@
 <text x="1141" y="243" text-anchor="start" fill="#007565" font-size="20" font-weight="630">腾讯云   /   自部署平台</text>
 <text x="1141" y="281" text-anchor="start" fill="#122D40" font-size="28" font-weight="680">Multica · cloud-work</text>
 <text x="1141" y="340" text-anchor="start" fill="#007565" font-size="23" font-weight="660">Web、API 与 PostgreSQL</text>
-<text x="1141" y="372" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">原卡、依赖、工作流、Run 和共享页</text>
+<text x="1141" y="372" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">原卡、提问、工作流与系统唤醒</text>
 <path d="M1141 388 L1513 388" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="1141" y="428" text-anchor="start" fill="#007565" font-size="23" font-weight="660">systemd · 分钟级程序筛查</text>
-<text x="1141" y="460" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">上轮结束约 1 分钟后再查，按需唤醒</text>
+<text x="1141" y="460" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">无主与漏接按原账核对、去重</text>
 <path d="M1141 476 L1513 476" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="1141" y="516" text-anchor="start" fill="#007565" font-size="23" font-weight="660">原生自动化 · 每日查漏</text>
 <text x="1141" y="548" text-anchor="start" fill="#405B6B" font-size="20" font-weight="500">北京时间 16:00 查主责和到期事项</text>
@@ -71,13 +71,13 @@
 <circle cx="1326" cy="626" r="5" fill="#007565"/>
 <circle cx="1180" cy="626" r="5" fill="#007565"/>
 <rect x="583" y="603" width="438" height="46" rx="3" fill="#F7F9F9"/>
-<text x="802" y="634" text-anchor="middle" fill="#007565" font-size="23" font-weight="630">Daemon 领取 Run，结果回原卡</text>
+<text x="802" y="634" text-anchor="middle" fill="#007565" font-size="23" font-weight="630">Daemon 领单，结果沿原卡交回</text>
 <rect x="64" y="684" width="714" height="183" rx="15" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <text x="90" y="733" text-anchor="start" fill="#122D40" font-size="28" font-weight="680">Mac · 执行主机</text>
 <text x="750" y="732" text-anchor="end" fill="#007565" font-size="21" font-weight="620">mac-work</text>
 <path d="M90 753 L750 753" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="90" y="794" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">项目负责人和专业岗按原卡接手、交件与核收。</text>
-<text x="90" y="833" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">维护者按授权从仓库定版手动更新共享契约。</text>
+<text x="90" y="833" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">维护人按授权同步契约、作业手册与执行模板。</text>
 <rect x="822" y="684" width="714" height="183" rx="15" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <text x="848" y="733" text-anchor="start" fill="#122D40" font-size="28" font-weight="680">Windows · 执行主机</text>
 <text x="1508" y="732" text-anchor="end" fill="#007565" font-size="21" font-weight="620">win-work  /  win-work-review</text>
@@ -86,6 +86,6 @@
 <text x="848" y="833" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">Hindsight 按项目保存经验，实际状态以原卡为准。</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">程序扫描本身不调用模型。防重核查通过后，才可能启动协调员 Run。</text>
-<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">部署范围   /   自部署 Multica v0.16.0</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">原生交接能接回就不重复提醒。云端配置、主机权限和实际履约分别核验。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">服务端   /   Multica v0.17.1</text>
 </svg>
