@@ -175,3 +175,61 @@ class Handoff(TestCase):
             self.send(self.finish(grant))
         self.assertEqual(self.relay.call_count,1)
         self.assertTrue(w.LOCK.with_suffix(".handoff").exists())
+
+    def index(self):
+        from first_episode import digest
+        rows=self.native.rows
+        items=sorted(f'{r["id"]}:{r["parent_id"] or ""}:{r["revision"]}:{digest(r["content"].encode())}' for r in rows)
+        return dict(total=len(rows)+2,progress=2,unsafe=0,visible_sha256=digest(",".join(items).encode()))
+
+    def observe(self,index):
+        import first_readiness as ready
+        def read(*args):
+            if "--roots-only" in args:
+                return [dict(self.native.rows[0],reply_count=len(self.native.rows)+1,content_truncated=True)]
+            return self.read(*args)
+        spec=dict(self.coords,writer=self.coords["owner_id"])
+        with patch.object(ready.first_guard,"schedule_index",return_value=index):
+            return ready.checked_schedule(spec,read)
+
+    def test_operator_view_requires_complete_same_version(self):
+        index=self.index()
+        result=self.observe(index)
+        self.assertEqual((result["progress"],result["unreturned"],result["handoff"]),(2,0,"none_seen"))
+        self.assertFalse(result["window_verified"] or result["execution_permitted"])
+        for change in (dict(unsafe=1),dict(progress=1),dict(total=4)):
+            with self.assertRaises(ValueError):
+                self.observe(dict(index,**change))
+        for change in (dict(restricted=True),dict(content="replacement"),dict(revoked=True)):
+            with patch.dict(self.native.rows[0],change),self.assertRaises(ValueError):
+                self.observe(index)
+        self.relay.assert_not_called()
+
+    def test_existing_receipt_readback_never_settles_or_resends(self):
+        import first_bridge
+        grant=self.send()
+        observation=self.observe(self.index())
+        self.assertEqual(observation["target_unreturned"],1)
+        self.assertEqual(observation["original"],grant)
+        row=self.native.rows[-1]
+        with patch.dict(row,content="another title "+row["content"]),self.assertRaises(ValueError):
+            self.observe(self.index())
+        self.native.lost=True
+        with self.assertRaises(TimeoutError):
+            self.send(self.finish(grant))
+        with self.assertRaises(ValueError):
+            self.observe(self.index())
+        with patch.object(first_bridge,"sources",return_value=dict(supervisor=self.valid)):
+            self.assertEqual(self.observe(self.index())["original"]["status"],"returned")
+        self.assertTrue(engine._paths(self.coords)[0].is_dir())
+        self.assertEqual(self.relay.call_count,2)
+
+    def test_inventory_includes_other_owners(self):
+        self.send()
+        row=self.native.rows[-1]
+        self.native.rows.append(dict(row,id=uid(933),author_id=uid(933)))
+        with self.assertRaises(ValueError):
+            self.observe(self.index())
+        self.native.rows.pop()
+        with patch.dict(row,author_id=uid(933)),self.assertRaises(ValueError):
+            self.observe(self.index())

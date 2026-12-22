@@ -437,6 +437,9 @@ class Cast:
         except (*ERRORS, ImportError) as exc:
             return dict(quality, disposition="quality_hold", assessment_error=str(exc))
 
+    def launch_supervised(self, supervisor, ctx, args):
+        return supervisor(self.command(ctx, str(self.entry)), *args)
+
     def submit(self, read_live_ticket, *, continuation=None):
         require(self.execution, "submit requires the original Run, window and dispatch")
         result = self.observed()
@@ -484,7 +487,7 @@ class Cast:
 
                     def supervise(_argv, *args):
                         check_window(ticket, self.clock(), core.WALL_SECONDS+5)
-                        return original(self.command(ctx, str(self.entry)), *args)
+                        return self.launch_supervised(original, ctx, args)
 
                     controls.supervise = supervise
                     directory, terminal = serial.launch(ctx, self.slot, binding["run_id"],

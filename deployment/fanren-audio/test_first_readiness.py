@@ -35,7 +35,7 @@ class ReadinessTests(TestCase):
 
     def test_partial_observations_are_not_authority(self):
         spec = first_release.baseline()
-        with patch.object(first_guard,"recording_inventory",return_value={"claim":0}), \
+        with patch.object(ready,"checked_schedule",side_effect=OSError), patch.object(first_guard,"recording_inventory",return_value={"claim":0}), \
                 patch.object(first_guard,"freeze_events",side_effect=OSError), \
                 patch.object(ready,"projection",side_effect=OSError), \
                 patch.object(ready,"material",side_effect=ValueError("private input")):
@@ -111,17 +111,6 @@ class ReadinessTests(TestCase):
         with self.assertRaises(ValueError):
             run()
 
-    def test_history_only_by_real_owner_and_project(self):
-        spec = dict(writer=uid(1),project_id=uid(2),workspace_id=uid(3),issue_id=uid(4))
-        row=dict(issue_id=ready.role_window.SCHEDULE, author_type="agent",author_id=uid(5),content="note")
-        with patch.object(ready.role_window,"payload", return_value={"window":1}), \
-                patch.object(ready.role_window,"owner_history") as history:
-            history.side_effect=lambda read,s: ({s["owner_id"]:dict(issue_id=uid(4))},{})
-            result=ready.schedule(spec,lambda *args:[row])
-            self.assertEqual(result,dict(unreturned=2,target_unreturned=1,window_verified=False))
-            with patch.dict(row,restricted=True),self.assertRaises(ValueError):
-                ready.schedule(spec,lambda *args:[row])
-
     def test_operator_query_is_read_only(self):
         s=first_release.baseline()
         s.update(s["roles_binding"])
@@ -137,25 +126,6 @@ class ReadinessTests(TestCase):
             with patch.dict("os.environ",MULTICA_TASK_ID=uid(7)),self.assertRaises(ValueError):
                 first_guard.recording_inventory(s)
             query.assert_called_once()
-
-    def test_progress_gap_requires_live_matching_visible_records(self):
-        root=ready.role_window.ROOT
-        rows=[dict(id=root,revision=1,parent_id=None,content="schedule")]
-        header=dict(id=root,reply_count=2,content_truncated=True)
-        index=dict(total=3,progress=2,unsafe=0,visible_sha256=digest(
-            (root+"::1:"+digest(b"schedule")).encode()))
-        def read(*args):
-            return [header] if "--roots-only" in args else rows
-        with patch.object(ready,"schedule",return_value=dict(window_verified=False)), \
-                patch.object(first_guard,"schedule_index",return_value=index):
-            observation=ready.checked_schedule({},read)
-            self.assertFalse(observation["window_verified"])
-            for change in (dict(unsafe=1),dict(progress=1),dict(total=4)):
-                with patch.dict(index,change),self.assertRaises(ValueError):
-                    ready.checked_schedule({},read)
-            with patch.dict(rows[0],content="replacement"),self.assertRaises(ValueError):
-                ready.checked_schedule({},read)
-
 
 class NativeChecks(TestCase):
     def setUp(self):

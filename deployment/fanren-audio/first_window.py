@@ -64,14 +64,27 @@ def _paths(coords):
     return pending,closed
 
 
-def _resolve(read, coords, supervisor, progress, ack=None):
+def _resolve(read, coords, supervisor, progress, ack=None, *, readonly=False):
     pending,closed=_paths(coords)
     require(callable(supervisor),"missing trusted supervisor")
     done=os.path.lexists(closed)
     folder=closed if done else pending
+    _check_folder(folder)
+    rows, history=w.snapshot(read,coords,supervisor=supervisor,progress=progress)
+    result=_match(rows,history,coords,folder,done,ack)
+    if not done and not readonly and result["status"]=="returned":
+        pending.rename(closed)
+        _sync(closed.parent)
+    return result
+
+
+def _check_folder(folder):
     require(folder.resolve(strict=True)==folder and folder.is_dir()
             and folder.stat().st_uid==os.getuid() and not folder.stat().st_mode & 0o077,"unsafe handoff")
-    rows, history=w.snapshot(read,coords,supervisor=supervisor,progress=progress)
+
+
+def _match(rows,history,coords,folder,done,ack):
+    """Compare original bytes with a single verified snapshot, never settle a pending return."""
     owner=coords["owner_id"]
     grants,endings=history[owner]
     held=[key for issued,returned in history.values() for key in issued.keys()-returned.keys()]
@@ -86,7 +99,8 @@ def _resolve(read, coords, supervisor, progress, ack=None):
         row,=[r for r in rows if r["id"]==key]
         if kind=="grant":
             doc=w.payload(row["content"])
-            require(doc["operation_id"]==request["operation"] and doc["binding_sha256"]==coords["binding_sha256"]
+            require(w.instant(doc["ends_at"])-w.instant(doc["starts_at"])==w.WINDOW
+                    and doc["operation_id"]==request["operation"] and doc["binding_sha256"]==coords["binding_sha256"]
                     and doc["grant_id"]==coords["grant_id"] and doc["freeze_sha256"]==coords["freeze_sha256"],
                     "different handoff identity")
         require(row["author_id"]==owner and row["source_task_id"]==coords["run_id"]
@@ -106,9 +120,6 @@ def _resolve(read, coords, supervisor, progress, ack=None):
     ident,doc=endings[window]
     verify(ident,return_intent,"return",window)
     require(ack in (None,ident),"different return acknowledgement")
-    if not done:
-        pending.rename(closed)
-        _sync(closed.parent)
     return dict(result,status="returned",return_id=ident)
 
 
@@ -147,7 +158,7 @@ def current(read,spec,coords,operation,*,supervisor,authorize):
                 and run["workspace_id"]==spec["workspace_id"] and run["agent_id"]==spec["writer"]
                 and run["runtime_id"]==spec["writer_runtime"] and run["kind"]=="direct"
                 and not run.get("trigger_comment_id") and not run.get("restricted"),"inactive direct Run")
-        record=_resolve(read,values,supervisor,first_guard.schedule_index)
+        record=_resolve(read,values,supervisor,first_guard.schedule_index,readonly=True)
         require(record["window_id"]==ident and record["status"]=="observed"
                 and _load(pending/"grant.json")==request,"window no longer active")
         first_guard.confirm(spec,posted)

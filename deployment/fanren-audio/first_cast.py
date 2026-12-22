@@ -531,6 +531,11 @@ class EpisodeCast(role_cast.Cast):
         # must block ALL later claims, even if the SQLite debit never ran.
         pending = self.pending_path()
         intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
+        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+            import first_supervision
+            self.ensure_ready()
+            self.__dict__.pop("_launch_once", None)
+            reservation = first_supervision.claim_start(self)
         managed_voice.write_new(pending,intent)
         if managed_workspace(self.spec):
             import first_pair,guard_writer
@@ -547,6 +552,8 @@ class EpisodeCast(role_cast.Cast):
         else:
             result = super().protected(action,debit)
         require(load(pending.read_bytes())==intent,"claim reconciliation required")
+        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+            self._launch_once = reservation
         return result
 
     def pending_path(self):
@@ -556,7 +563,18 @@ class EpisodeCast(role_cast.Cast):
         self.check_slot()
         require(not self.pending_path().exists(), "reconcile previous Guard claim")
 
+    def launch_supervised(self, supervisor, ctx, args):
+        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+            import first_supervision
+            original = self.__dict__.pop("_launch_once", None)
+            require(original is not None and original == first_supervision.check_start(self),
+                    "missing single-use launch reservation")
+        return super().launch_supervised(supervisor, ctx, args)
+
     def check_worker(self,ticket):
+        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+            import first_supervision
+            first_supervision.check_start(self)
         require("continuation" not in ticket,"wrong path")
         self.check_actor(self.recording_action)
         require(self.live()["window"]==ticket["window"],"GPU window changed")

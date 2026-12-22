@@ -107,37 +107,35 @@ def assignment(spec,read):
                 active_runs=len(read("issue","runs",spec["issue_id"],"--active")))
 
 
-def schedule(spec,read):
-    import first_bridge
-    supervisor=first_bridge.sources().get("supervisor")
-    rows = read("issue","comment","list",role_window.SCHEDULE,"--thread",role_window.ROOT,"--full")
-    owners = {spec["writer"]}
-    for row in rows:
-        voice_sources.available(row)
-        require(row["issue_id"]==role_window.SCHEDULE, "foreign schedule")
-        if role_window.payload(row["content"]):
-            require(row["author_type"]=="agent","invalid schedule author")
-            owners.add(uuid(row["author_id"]))
-    total = ours = 0
-    for owner in owners:
-        kwargs={"supervisor":supervisor} if supervisor else {}
-        grants, endings = role_window.owner_history(read,dict(spec,owner_id=owner),**kwargs)
-        for key in grants.keys()-endings.keys():
-            total += 1
-            ours += owner == spec["writer"] and grants[key]["issue_id"] == spec["issue_id"]
-    return dict(unreturned=total, target_unreturned=ours, window_verified=False)
-
-
 def checked_schedule(spec,read):
-    """Corroborate the operator's view only. A workstation cannot inherit this observation."""
-    result=schedule(spec,read)
-    rows=read("issue","comment","list",role_window.SCHEDULE,"--thread",role_window.ROOT,"--full")
-    roots=read("issue","comment","list",role_window.SCHEDULE,"--roots-only","--summary")
-    header,=[r for r in roots if r["id"]==role_window.ROOT]
-    voice_sources.available({k:v for k,v in header.items() if k!="content_truncated"})
-    index=first_guard.schedule_index(spec)
-    role_window.check_index(rows,header,index)
-    return dict(result,visible=len(rows),progress=index["progress"],coverage="operator_readback")
+    """Inspect the original scheduler under its lock. Never relay or settle an intent."""
+    import first_bridge
+    import first_window
+    binding=dict(owner_id=spec["writer"], workspace_id=spec["workspace_id"],project_id=spec["project_id"])
+    require(spec["issue_id"]==role_window.FIRST_ISSUE, "wrong schedule target")
+    with role_window.claim_lock():
+        index=first_guard.schedule_index(binding)
+        supervisor=first_bridge.sources().get("supervisor")
+        def progress(_):
+            return index
+        rows,owners=role_window.snapshot(read,binding,supervisor=supervisor,progress=progress)
+        for row in rows:
+            voice_sources.available(row)
+        held=[(owner,g[k]) for owner,(g,e) in owners.items() for k in g.keys()-e.keys()]
+        target=sum(grant["issue_id"]==spec["issue_id"] for _,grant in held)
+        result=dict(unreturned=len(held),target_unreturned=target,owners=len(owners),
+                    visible=len(rows),progress=index["progress"],total=index["total"],
+                    visible_sha256=index["visible_sha256"],coverage="operator_readback",
+                    execution_permitted=False,window_verified=False,
+                    handoff="missing_intent" if target else "none_seen")
+        pending=role_window.LOCK.with_suffix(".handoff")
+        if os.path.lexists(pending):
+            first_window._check_folder(pending)
+            coords=first_window._coords(first_window._load(pending/"grant.json")["coords"])
+            require(all(coords[k]==v for k,v in binding.items()), "foreign pending intent")
+            record=first_window._match(rows,owners,coords,pending,False,None)
+            result.update(handoff="matched_pending",original=record)
+        return result
 
 
 def projection(spec,root,read):
@@ -211,7 +209,7 @@ def inspect(spec, root, reader):
                   freeze=lambda:freeze(spec,read),
                   events=lambda:first_guard.freeze_events(spec), library=lambda:first_registry.status(spec,read),
                   registration=lambda:source_index(spec,read), writer=lambda:writer(spec,read),
-                  assignment=lambda:assignment(spec,read), schedule=lambda:checked_schedule(spec,read),
+                  assignment=lambda:assignment(spec,read), schedule=lambda:checked_schedule(spec,reader),
                   guard=lambda:first_guard.recording_inventory(spec))
     for name, fn in checks.items():
         try:
@@ -225,13 +223,17 @@ def inspect(spec, root, reader):
 
 if __name__=="__main__":
     require(sys.platform=="darwin" and sys.flags.isolated and sys.flags.dont_write_bytecode and
-            (len(sys.argv)==1 or (len(sys.argv)==3 and sys.argv[1]=="history")) and not any(os.getenv(k) for k in ("MULTICA_AGENT_ID","MULTICA_TOKEN",
+            (len(sys.argv)==1 or sys.argv[1:]==["schedule"] or (len(sys.argv)==3 and sys.argv[1]=="history")) and not any(os.getenv(k) for k in ("MULTICA_AGENT_ID","MULTICA_TOKEN",
             "MULTICA_TASK_ID","MULTICA_TASK_ENV_FILE")), "maintenance only")
     spec = first_release.baseline()
     def read(*args):
         return load(subprocess.check_output(["multica","--workspace-id",spec["workspace_id"],*args,
                                            "--output","json"],timeout=25,stderr=subprocess.DEVNULL))
     require(read("user","profile","get")["id"]==spec["catalog_writer"],"wrong operator")
+    if sys.argv[1:]==["schedule"]:
+        info=checked_schedule(dict(spec,**spec["roles_binding"]),read)
+        print(canonical(info).decode())
+        sys.exit()
     if len(sys.argv)==3:
         result=first_guard.recording_history(dict(spec,**spec["roles_binding"]),sys.argv[2])
         print(canonical(result).decode())
