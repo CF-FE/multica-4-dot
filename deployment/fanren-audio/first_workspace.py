@@ -17,7 +17,7 @@ import subprocess
 from first_episode import canonical, digest, load, require, uuid
 from first_quota import PRODUCE, REWORK, validate_limits
 
-ROOT = Path("C:/Users/admin/.multica/integrations/first-runtime-v1")
+ROOT = Path("C:/ProgramData/Multica179Ledger")
 # Intentionally empty until a separate release review pins a real maintenance receipt.
 TRUSTED = {}
 COLUMNS = ("rowid,workspace,project,issue,episode,turn,slot,freeze,body,registration,"
@@ -25,7 +25,7 @@ COLUMNS = ("rowid,workspace,project,issue,episode,turn,slot,freeze,body,registra
 
 
 def _secure(paths):
-    """Require the dedicated maintenance account and SYSTEM, no sandbox group access."""
+    """Require elevated administrators and SYSTEM, not the shared login SID."""
     require(os.name=="nt" and platform.node().upper()=="DESKTOP-URC4GN2", "unverified recording host")
     shell=Path("C:/Windows/System32/WindowsPowerShell/v1.0")
     script=r"""
@@ -33,7 +33,8 @@ $ErrorActionPreference="Stop"
 $id=[Security.Principal.WindowsIdentity]::GetCurrent()
 if ($id.Name -ine "$([Environment]::MachineName)\admin") { throw "unexpected operator" }
 if ([IO.DriveInfo]::new('C').DriveType -ne 'Fixed') { throw "wrong volume" }
-$allowed=@($id.User.Value,"S-1-5-18")
+if (!([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "elevation required" }
+$allowed=@("S-1-5-32-544","S-1-5-18")
 foreach ($p in ($env:RECORD_PATHS | ConvertFrom-Json)) {
   $acl=Get-Acl -LiteralPath $p
   $sid=[Security.Principal.SecurityIdentifier]

@@ -244,7 +244,34 @@ def source_request(req):
               and re.fullmatch("[a-zA-Z0-9._-]{1,128}",req["purpose"]), "bad source request")
 
 
+def supervisor_request(req):
+    p.require(set(req)=={"mode","task","nonce","role"} and req["mode"]=="supervisor_identity"
+              and p.uuid(req["task"]) and p.is_hash(req["nonce"])
+              and req["role"] in ("writer","reader"), "invalid supervisor request")
+
+
+def supervisor_identity(req, token):
+    # Identity proof only. The service owns and consumes the nonce, and
+    # independently verifies the operation, dispatch, stop state and budget.
+    supervisor_request(req)
+    row = native.query([p.digest(token.encode("ascii")), req["task"], req["role"],
+                        "none", "none", "supervisor_identity"])
+    if not row or row["role"] != req["role"] or row["task"] != req["task"] or not native.allowed(token,row):
+        return None
+    fields = [row[k] for k in ("workspace","project","issue","agent","runtime","task")]
+    from time import time
+    expires = row["expires"]
+    if not all(map(p.uuid, fields)) or type(expires) is not int or not time() < expires <= time()+60:
+        return None
+    message = "\n".join(["multica.supervisor.identity/v1",req["nonce"],*fields,row["role"],str(expires)])
+    signed = subprocess.run(["/usr/bin/openssl","dgst","-sha256","-sign","/run/guard/dispatch.key"],
+                            input=message.encode(), capture_output=True, check=True, timeout=3)
+    return dict(message=message, signature=base64.b64encode(signed.stdout).decode("ascii"))
+
+
 def authorize(req, token):
+    if req.get("mode") == "supervisor_identity":
+        return supervisor_identity(req,token)
     if req.get("mode") in SOURCE_MODES:
         source_request(req)
         context = [p.digest(token.encode("ascii")), req["task"]]
@@ -379,7 +406,9 @@ class Handler(BaseHTTPRequestHandler):
             req = p.decode(self.rfile.read(int(length)))
             if not isinstance(req,dict):
                 return self.reply(400)
-            if req.get("mode") in SOURCE_MODES:
+            if req.get("mode") == "supervisor_identity":
+                supervisor_request(req)
+            elif req.get("mode") in SOURCE_MODES:
                 source_request(req)
             elif req.get("mode") == "resolve":
                 if set(req)!={"mode","task","action"} or not p.uuid(req.get("task")) or req.get("action") not in p.policy.ACTIONS:

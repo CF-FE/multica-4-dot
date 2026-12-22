@@ -46,6 +46,8 @@ def query(params):
     args = """:'p0',:'p1'::uuid,:'p2',string_to_array(nullif(:'p3','none'),',')::uuid[]"""
     if len(params) == 2:
         script += "SELECT release_guard.context(:'p0',:'p1'::uuid);"
+    elif len(params)==6 and params[-1]=="supervisor_identity":
+        script += "SELECT release_guard.supervisor_identity(:'p0',:'p1'::uuid,:'p2');"
     elif len(params)==6 and params[-1]=="route_actor":
         script += "SELECT release_guard.route_actor(:'p0',:'p1'::uuid);"
     elif len(params)==6 and params[-1]=="route_check":
