@@ -7,6 +7,7 @@ import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
     import sync_contracts as sync
@@ -14,16 +15,20 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scrip
 
 class Publication(unittest.TestCase):
     def setUp(self):
-        self.enterContext(redirect_stdout(StringIO()))
+        self.output = self.enterContext(redirect_stdout(StringIO()))
+        self.enterContext(patch.dict(sync.IDS))
+        self.new_paths = [path for path in sync.IDS if Path(path).parent.name != "contracts"]
+        for path, uid in sync.IDS.items():
+            if not uid:
+                sync.IDS[path] = str(uuid4())
         self.sources = [
-            sync.Source(Path("."), "multica-4-dot" if i == 0 else "fanren-work", path, "a" * 40)
-            for i, path in enumerate(sync.SOURCES)
+            sync.Source(Path("."), "multica-4-dot" if path.startswith("docs/v3/") else "fanren-work", path, "a" * 40)
+            for path in sync.SOURCES
         ]
-        self.folders = [
-            self.row(sync.FOLDER, "fanren-work", parent_id=None),
-            self.row(sync.COMMON, "交付契约", parent_id=None),
-            self.row(sync.SPECIFIC, "交付契约", parent_id=sync.FOLDER),
-        ]
+        self.folders = [self.row(sync.FOLDER, "fanren-work", parent_id=None)]
+        for title, common, specific in sync.FOLDERS.values():
+            self.folders.append(self.row(common, title, parent_id=None))
+            self.folders.append(self.row(specific, title, parent_id=sync.FOLDER))
         self.docs = {}
         self.changes = []
         self.lost = False
@@ -60,6 +65,14 @@ class Publication(unittest.TestCase):
         if verb == "list":
             self.assertEqual(args, ("--scope", "workspace"))
             return deepcopy(dict(docs=list(self.docs.values()), folders=self.folders))
+        if verb == "create":
+            uid = str(uuid4())
+            page = self.row(uid, args[args.index("--title")+1], folder_id=args[args.index("--folder")+1], content=body)
+            self.docs[uid] = page
+            self.changes.append((verb, uid))
+            if self.lost:
+                raise subprocess.TimeoutExpired("doc", 1)
+            return deepcopy(page)
         page = self.docs[args[0]]
         if verb == "get":
             return deepcopy(page)
@@ -168,3 +181,70 @@ class Publication(unittest.TestCase):
         self.assertEqual(self.changes, [("edit", sync.HOME)])
         with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
             self.assertEqual(sync.sync(self.sources, manual=True), 0)
+
+    def legacy_home(self):
+        contracts = {}
+        for src in self.sources:
+            if src.category == "contracts":
+                contracts[src] = self.docs[sync.IDS[src.path]]
+            else:
+                del self.docs[sync.IDS[src.path]]
+                sync.IDS[src.path] = ""
+        block = sync.navigation(contracts)
+        self.front["content"] = self.front["content"].replace(sync.ANCHOR, block)
+        return block
+
+    def test_pending_sources_keep_existing_contracts_usable(self):
+        self.legacy_home()
+        for path in self.new_paths:
+            sync.IDS[path] = ""
+
+        def pending(repo, verb, *args):
+            if verb == "log" and args[-1] in self.new_paths:
+                return b""
+            return self.git(repo, verb, *args)
+        with patch.object(sync, "git", pending):
+            self.assertEqual(sync.sync(self.sources), 0)
+            self.assertEqual(self.output.getvalue().count("待首次推送"), 4)
+            sync.IDS[self.new_paths[0]] = str(uuid4())
+            with self.assertRaises(ValueError):
+                sync.sync(self.sources, True)
+        self.assertFalse(self.changes)
+
+    def test_unpinned_page_in_different_folder_is_not_recreated(self):
+        self.legacy_home()
+        uid = str(uuid4())
+        self.docs[uid] = self.row(uid, sync.SOURCES[self.new_paths[0]], folder_id=sync.FOLDER)
+        with self.assertRaisesRegex(ValueError, "其他目录已有同名页"):
+            sync.sync(self.sources, True)
+        self.assertFalse(self.changes)
+
+    def test_four_folders_partial_selection_lost_create_and_navigation(self):
+        old = self.legacy_home()
+        self.assertEqual(sync.sync(self.sources), 5)
+        self.assertFalse(self.changes)
+        self.lost = True
+        with patch("builtins.input", return_value="2,5"), patch.object(sync, "published", return_value="a"*40):
+            self.assertEqual(sync.sync(self.sources, manual=True), 2)
+        self.assertIn("fanren-work/制作手册/凡人字幕制作手册", self.output.getvalue())
+        self.assertEqual(self.docs[self.changes[0][1]]["folder_id"], sync.FOLDERS["manuals"][2])
+        self.assertIn(old.split(sync.ANCHOR)[0], self.front["content"])
+        self.assertNotIn("执行模板速查", self.front["content"])
+        self.assertEqual(sync.sync(self.sources, True), 4)
+        self.assertEqual(sync.sync(self.sources), 0)
+        self.assertEqual([v for v, _ in self.changes].count("create"), 4)
+        self.assertEqual(self.front["content"].count("mention://doc/"), 9)
+        for src in self.sources:
+            page, = [row for row in self.docs.values() if row["title"] == src.title]
+            self.assertEqual(page["folder_id"], sync.FOLDERS[src.category][1 if src.path.startswith("docs/v3/") else 2])
+
+    def test_skip_home_and_refuse_edited_navigation(self):
+        self.legacy_home()
+        before = self.front["content"]
+        with patch("builtins.input", return_value="1"), patch.object(sync, "published", return_value="a"*40):
+            self.assertEqual(sync.sync(self.sources, manual=True), 1)
+        self.assertEqual(self.front["content"], before)
+        self.front["content"] = before.replace(sync.ANCHOR, "已有维护说明\n" + sync.ANCHOR)
+        with self.assertRaises(ValueError):
+            sync.sync(self.sources, True)
+        self.assertEqual(len(self.changes), 1)

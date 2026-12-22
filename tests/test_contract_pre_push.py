@@ -80,3 +80,12 @@ class PushReminder(unittest.TestCase):
             check=True,
         )
         self.assertIn("--check", result.stderr)
+
+    def test_manuals_and_templates_share_one_reminder(self):
+        self.commit("docs/v3/manuals/example.md", "manual")
+        self.commit("docs/v3/templates/example.md", "template")
+        notice = self.git("push", "-q", "origin", "main")
+        self.assertIn("docs/v3/manuals/example.md", notice)
+        self.assertIn("docs/v3/templates/example.md", notice)
+        self.assertEqual(notice.count("scripts/sync_contracts.py --manual"), 1)
+        self.assertNotIn("--apply", notice)

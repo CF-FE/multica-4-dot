@@ -1,4 +1,4 @@
-"""手动发布已推送的交付契约。默认预演，不写入共享知识库。"""
+"""手动发布已推送的交付契约、制作手册和执行模板。默认预演，不写入共享知识库。"""
 import argparse
 from dataclasses import dataclass
 from difflib import unified_diff
@@ -18,6 +18,12 @@ PROJECT = "be3d81b3-9bbd-4b58-98f6-6180911cea96"
 FOLDER = "ebe16dc2-b84b-4bb9-aa42-df85c32664b7"
 COMMON = "10a5c090-f38a-4085-bad1-44c40115ba56"
 SPECIFIC = "2032cd0d-d0c4-421f-a320-2cfa7619af96"
+# Each category has a workspace folder and a project folder of the same name.
+FOLDERS = {
+    "contracts": ("交付契约", COMMON, SPECIFIC),
+    "manuals": ("制作手册", "96afd630-61ad-4834-b33d-d15f580b12b6", "4dc6e685-5ed0-45ab-b2f0-96ef2d35b204"),
+    "templates": ("执行模板", "bb0bfcdb-63cc-4e4b-8a4c-e0c64d503167", "c9ca3913-c983-4bd6-884c-eac25fdda49e"),
+}
 HOME = "b6c1968b-62be-460c-b044-6f6a4742eb8d"
 HOME_TITLE = "凡人项目制作与验收入口"
 ANCHOR = "## 从单集原卡开始"
@@ -28,6 +34,10 @@ SOURCES = {
     "docs/contracts/subtitle.md": "字幕制作交付契约",
     "docs/contracts/cover.md": "封面制作交付契约",
     "docs/contracts/character-art.md": "角色绘画素材契约",
+    "docs/v3/manuals/leaf-task.md": "通用叶子任务制作手册",
+    "docs/manuals/subtitle.md": "凡人字幕制作手册",
+    "docs/v3/templates/leaf-task.md": "通用叶子任务执行模板",
+    "docs/templates/subtitle.md": "凡人字幕执行模板",
 }
 # Pin IDs after initial publication. A missing pinned page must never be recreated.
 IDS = {
@@ -36,6 +46,10 @@ IDS = {
     "docs/contracts/subtitle.md": "6598d673-1b43-4375-b029-7cd38bff14e4",
     "docs/contracts/cover.md": "6193c152-1ea4-471e-8900-8d76262d2e2d",
     "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
+    "docs/v3/manuals/leaf-task.md": "",
+    "docs/manuals/subtitle.md": "",
+    "docs/v3/templates/leaf-task.md": "",
+    "docs/templates/subtitle.md": "",
 }
 COMMIT = re.compile("[0-9a-f]{40}")
 
@@ -79,8 +93,17 @@ class Source:
     head: str
 
     @property
+    def category(self):
+        return Path(self.path).parent.name
+
+    @property
     def folder(self):
-        return COMMON if self.name == "multica-4-dot" else SPECIFIC
+        return FOLDERS[self.category][1 if self.name == "multica-4-dot" else 2]
+
+    @property
+    def destination(self):
+        prefix = "" if self.name == "multica-4-dot" else self.name + "/"
+        return prefix + FOLDERS[self.category][0] + "/" + self.title
 
     @property
     def title(self):
@@ -88,6 +111,8 @@ class Source:
 
     def version(self):
         rev = git(self.repo, "log", "-1", "--format=%H", self.head, "--", self.path).decode().strip()
+        if not rev and not IDS[self.path]:
+            return None  # Newly registered, never pushed to this repo's main.
         require(COMMIT.fullmatch(rev), "缺发布提交 " + self.path)
         require(
             git(self.repo, "rev-parse", self.head + ":" + self.path)
@@ -106,7 +131,7 @@ class Source:
         title, rest = text.split("\n", 1)
         require(
             title.startswith("# ") and re.match(r"\**v\d", rest.strip()) and "mention://" not in text,
-            "契约格式或受众需复查 " + self.path,
+            "文档格式或受众需复查 " + self.path,
         )
 
         def link(match):
@@ -148,11 +173,10 @@ def check_page(page, title, folder, uid):
 
 def listing():
     tree = cli("doc", "list", "--scope", "workspace")
-    for title, parent, uid in (
-        ("fanren-work", None, FOLDER),
-        ("交付契约", None, COMMON),
-        ("交付契约", FOLDER, SPECIFIC),
-    ):
+    expected = [("fanren-work", None, FOLDER)]
+    for title, common, specific in FOLDERS.values():
+        expected.extend([(title, None, common), (title, FOLDER, specific)])
+    for title, parent, uid in expected:
         folders = [i for i in tree["folders"] if i["title"] == title and i["parent_id"] == parent]
         require(
             len(folders) == 1
@@ -168,6 +192,7 @@ def existing(src, docs):
     uid = IDS[src.path]
     hits = [d for d in docs if (d["title"] == src.title and d["folder_id"] == src.folder) or d["id"] == uid]
     if not hits and not uid:
+        require(not any(d["title"] == src.title for d in docs), "其他目录已有同名页，先核原页 " + src.title)
         return None
     require(len(hits) == 1, "查不到原页或有重名 " + src.title)
     uid = uid or hits[0]["id"]
@@ -177,8 +202,12 @@ def existing(src, docs):
 
 def inspect_page(src, docs):
     rev = src.version()
-    new = src.render(rev)
     prev = existing(src, docs)
+    if not rev:
+        require(prev is None, "已有知识页但主线无来源 " + src.path)
+        print("待首次推送，跳过", src.destination)
+        return None
+    new = src.render(rev)
     if prev and prev["content"] != new:
         old = re.match(r"\[仓库定版\]\(https://github.com/CF-FE/[\w.-]+/blob/([a-f0-9]{40})/", prev["content"])
         require(old and prev["content"] == src.render(old[1]), "独立编辑或来源不符 " + src.title)
@@ -196,7 +225,7 @@ def publish(src, prev, body):
         if src.folder:
             cmd.extend(["--folder", src.folder])
     try:
-        cli("doc", *cmd, "--content-stdin", "--message", "同步已发布的交付契约", body=body)
+        cli("doc", *cmd, "--content-stdin", "--message", "同步仓库定版 " + src.title, body=body)
     except (subprocess.SubprocessError, json.JSONDecodeError):
         current = existing(src, listing())
         if not current or current["content"] != body:
@@ -212,11 +241,33 @@ def home():
 
 
 def navigation(pages):
-    links = [f"[{s.title}](mention://doc/{p['id']})" for s, p in pages.items()]
-    return NAV + "\n\n" + " · ".join(links) + "\n\n" + ANCHOR
+    blocks = []
+    for category, (title, _, _) in FOLDERS.items():
+        links = [f"[{s.title}](mention://doc/{p['id']})" for s, p in pages.items() if p and s.category == category]
+        if links:
+            blocks.extend(["## " + title + "速查", " · ".join(links)])
+    return "\n\n".join([*blocks, ANCHOR])
 
 
-def choose(plan, front):
+def previous_navigation(front, pages):
+    """Accept only the exact generated block, including earlier partial releases."""
+    require(front.count(ANCHOR) == 1 and front.count(NAV) <= 1, "首页锚点变化")
+    start = front.index(NAV) if NAV in front else front.index(ANCHOR)
+    old = front[start:front.index(ANCHOR) + len(ANCHOR)]
+    linked = {s: p for s, p in pages.items() if p and "mention://doc/" + p["id"] in old}
+    require(old == navigation(linked), "首页导航需合并")
+    if NAV in front:
+        require(
+            all(s in linked for s in pages if s.category == "contracts" and IDS[s.path]),
+            "首页原契约链接缺失",
+        )
+    for title, _, _ in FOLDERS.values():
+        header = "## " + title + "速查"
+        require(front.count(header) == old.count(header), "首页已有其他导航 " + title)
+    return old
+
+
+def choose(plan, nav_needed):
     """One explicit choice for this exact preview. An empty answer always cancels."""
     items = []
     for src, (prev, body) in plan.items():
@@ -224,14 +275,13 @@ def choose(plan, front):
         if old == body:
             continue
         items.append(src)
-        folder = "" if src.folder == COMMON else "fanren-work/"
-        print(f"\n[{len(items)}] {folder}交付契约/{src.title}")
+        print(f"\n[{len(items)}] {src.destination}")
         print(
             "\n".join(unified_diff(old.splitlines(), body.splitlines(), "知识库原页", "已推送定版", lineterm="", n=2))
         )
-    if NAV not in front:
+    if nav_needed:
         items.append(HOME)
-        print(f"\n[{len(items)}] {HOME_TITLE} · 补入五页导航，不改其他内容")
+        print(f"\n[{len(items)}] {HOME_TITLE} · 补入已发布页与本次新建页的导航，保留其他内容")
     if not items:
         return set()
     choice = input("发布到 cloud-work 共享知识库。输入要发布的序号（逗号分隔），全部输入 all，回车取消：").strip()
@@ -261,23 +311,24 @@ def sync(sources, apply=False, *, manual=False):
         "项目或可见范围不符",
     )
     docs = listing()
-    plan = {s: inspect_page(s, docs) for s in sources}
+    plan = {}
+    for src in sources:
+        item = inspect_page(src, docs)
+        if item is not None:
+            plan[src] = item
     front = home()["content"]
-    require(front.count(ANCHOR) == 1 and front.count(NAV) <= 1, "首页锚点变化")
     pages = {s: p for s, (p, _) in plan.items()}
-    if NAV in front:
-        require(all(pages.values()) and navigation(pages) in front, "首页导航需合并")
+    old_nav = previous_navigation(front, pages)
+    nav_needed = old_nav != navigation(pages) or not all(pages.values())
     if manual:
-        selected = choose(plan, front)
+        selected = choose(plan, nav_needed)
         if not selected:
             print(
                 "未选中任何变更。"
-                if NAV not in front or any(not p or p["content"] != body for p, body in plan.values())
-                else "五页和首页均一致。"
+                if nav_needed or any(not p or p["content"] != body for p, body in plan.values())
+                else "已推送的登记页和首页均一致。"
             )
             return 0
-        if HOME in selected:
-            require(all(pages[s] or s in selected for s in pages), "请先建齐导航所需的文档")
         # Never replace the reviewed preview with a newer commit after selection.
         for repo, name, head in {(s.repo, s.name, s.head) for s in sources if s in selected}:
             require(published(repo, name) == head, "远端提交已变，请重新预演")
@@ -288,7 +339,7 @@ def sync(sources, apply=False, *, manual=False):
                 require(existing(src, docs) == pages[src], "知识页已变，请重新预演 " + src.title)
         apply = True
     else:
-        selected = {*sources, HOME}
+        selected = {*plan, HOME}
     changes = 0
     for src, (prev, body) in plan.items():
         if src not in selected:
@@ -300,44 +351,41 @@ def sync(sources, apply=False, *, manual=False):
                 pages[src] = publish(src, prev, body)
         page = pages[src] or {}
         print(
-            src.title,
+            src.destination,
             ("更新" if prev else "新增") if change else "一致",
             page.get("id", "-"),
             page.get("revision", "-"),
             sha256(body.encode()).hexdigest()[:12],
         )
-    if NAV not in front and HOME in selected:
+    if HOME in selected and (old_nav != navigation(pages) or (not apply and nav_needed)):
         changes += 1
         print("首页补导航")
         if apply:
             block = navigation(pages)
             require(home()["content"] == front, "首页在发布期间变化")
-            # Include the preceding line so another writer cannot insert the block twice.
-            prefix = front.split(ANCHOR)[0].rstrip().splitlines()[-1]
-            old = front[front.rindex(prefix, 0, front.index(ANCHOR)) : front.index(ANCHOR) + len(ANCHOR)]
+            # Include the predecessor for the first insertion. ANCHOR alone survives an edit.
+            old = old_nav
+            if old_nav == ANCHOR:
+                prefix = front[:front.index(old_nav)].rstrip().splitlines()
+                require(prefix, "首页缺少导航前文")
+                old = front[front.rindex(prefix[-1], 0, front.index(ANCHOR)) : front.index(ANCHOR) + len(ANCHOR)]
+            updated = front.replace(old_nav, block)
             try:
-                cli(
-                    "doc",
-                    "edit",
-                    HOME,
-                    "--old",
-                    old,
-                    "--new",
-                    old.replace(ANCHOR, block),
-                    "--message",
-                    "加入契约速查导航",
-                )
+                cli("doc", "edit", HOME, "--old", old, "--new", old.replace(old_nav, block),
+                    "--message", "同步制作资料速查导航")
             except (subprocess.SubprocessError, json.JSONDecodeError):
-                if block not in home()["content"]:
+                if home()["content"] != updated:
                     raise
-            require(home()["content"] == front.replace(ANCHOR, block), "首页合并后需对账")
+            require(home()["content"] == updated, "首页合并后需对账")
     if manual:
         docs = listing()
         for src in sources:
             if src in selected:
                 require(existing(src, docs)["content"] == plan[src][1], "读回不一致 " + src.title)
-        if HOME in selected or NAV in front:
+        if HOME in selected:
             require(navigation(pages) in home()["content"], "首页导航需复查")
+        else:
+            require(home()["content"] == front, "首页发生并发修改，请核对导航")
         print("已核对所选页面，未选项保留原状。")
     elif apply:
         require(sync(sources) == 0, "发布后不一致")
