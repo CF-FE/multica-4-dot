@@ -46,10 +46,10 @@ IDS = {
     "docs/contracts/subtitle.md": "6598d673-1b43-4375-b029-7cd38bff14e4",
     "docs/contracts/cover.md": "6193c152-1ea4-471e-8900-8d76262d2e2d",
     "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
-    "docs/v3/manuals/leaf-task.md": "",
-    "docs/manuals/subtitle.md": "",
-    "docs/v3/templates/leaf-task.md": "",
-    "docs/templates/subtitle.md": "",
+    "docs/v3/manuals/leaf-task.md": "4aeb4ac7-6797-4545-bedb-9d73407c4e2a",
+    "docs/manuals/subtitle.md": "c48d605d-0093-42cc-9667-4e42d619258e",
+    "docs/v3/templates/leaf-task.md": "889a05a5-eb3f-4b3d-8eee-cb693650b3ec",
+    "docs/templates/subtitle.md": "15064690-21ef-4321-a67e-8d7bf7546cca",
 }
 COMMIT = re.compile("[0-9a-f]{40}")
 
