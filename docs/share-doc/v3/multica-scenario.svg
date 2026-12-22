@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
 <title id="title">Multica v3 · 场景视图 · 音轨换版，为什么字幕不能直接沿用？</title>
-<desc id="desc">单集的装配依赖音轨、字幕和封面。音轨变化后，先撤下装配候选，再核收新音轨，复核字幕同步，最后重新集成。独立封面保持不变。</desc>
+<desc id="desc">单集负责人按变更范围复核。音轨换版后，保留封面结论，核字幕岗实际使用的音轨、作业手册及同步证据，再交装配核收。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -26,7 +26,7 @@
 <path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="64" y="196" width="152" height="36" rx="9" fill="#FFF0DE"/>
 <text x="140.0" y="221" text-anchor="middle" fill="#A34A18" font-size="20" font-weight="650">流程示例</text>
-<text x="238" y="222" text-anchor="start" fill="#122D40" font-size="24" font-weight="620">单集交付 · 音频、字幕与装配</text>
+<text x="238" y="222" text-anchor="start" fill="#122D40" font-size="24" font-weight="620">从原卡选版到实际交付</text>
 <text x="1535" y="222" text-anchor="end" fill="#405B6B" font-size="22" font-weight="500">触发条件    字幕按音轨 v1 制作，装配改用 v2</text>
 <rect x="226" y="255" width="266" height="86" rx="12" fill="#E1F4EE"/>
 <text x="359" y="293" text-anchor="middle" fill="#007565" font-size="26" font-weight="680">单集负责人</text>
@@ -69,15 +69,15 @@
 <rect x="410.06" y="489" width="217.88" height="30" rx="4" fill="#F7F9F9"/>
 <text x="519.0" y="512" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="620">交回音轨 v2 及摘要</text>
 <rect x="784" y="479" width="678" height="66" rx="10" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
-<text x="805" y="520" text-anchor="start" fill="#007565" font-size="21" font-weight="620">核实音轨 v2 可用。封面未变，沿用原验收结论。</text>
+<text x="805" y="520" text-anchor="start" fill="#007565" font-size="21" font-weight="620">仅复核受影响的字幕和装配，原封面沿用验收结论。</text>
 <path d="M359 600 L992 600" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a4)"/>
 <circle cx="359" cy="600" r="5" fill="#6242AA"/>
 <rect x="439.54499999999996" y="565" width="478.9100000000001" height="30" rx="4" fill="#F7F9F9"/>
-<text x="679.0" y="588" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">核原生交接及在途，按原卡交定版口播和音轨 v2</text>
+<text x="679.0" y="588" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">核在途，原卡指定手册版本、定版口播和音轨 v2</text>
 <path d="M999 663 L366 663" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
 <circle cx="999" cy="663" r="5" fill="#6242AA"/>
-<rect x="475.56" y="628" width="406.88" height="30" rx="4" fill="#F7F9F9"/>
-<text x="679.0" y="651" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">校时后交 SRT、音轨摘要及同版独审证据</text>
+<rect x="444.06" y="628" width="469.88" height="30" rx="4" fill="#F7F9F9"/>
+<text x="679.0" y="651" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="620">按手册校时，交 SRT、所用音轨摘要和独审证据</text>
 <path d="M359 735 L1312 735" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
 <circle cx="359" cy="735" r="5" fill="#007565"/>
 <rect x="599.5450000000001" y="700" width="478.90999999999997" height="30" rx="4" fill="#F7F9F9"/>
@@ -90,6 +90,6 @@
 <text x="800" y="862" text-anchor="middle" fill="#007565" font-size="24" font-weight="650">单集整卡送审     →     按项目约定签认与核收     →     篇章主责接回</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">解阻不保证版本匹配。旧字幕即使显示就绪，也要核实际音轨摘要和同步证据。</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">原卡引用手册只能证明选版。核实所用音轨和同步证据后，再看成品能否按约交付。</text>
 <text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">实线为委派或变更   ·   虚线为回件</text>
 </svg>

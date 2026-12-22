@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
 <title id="title">Multica v3 · 开发视图 · 契约、作业手册和执行模板，分别管什么？</title>
-<desc id="desc">交付契约固定结果与验收标准。作业手册提供可复用步骤，执行模板用于建卡。原卡只补本次差异，运行时核实际授权。</desc>
+<desc id="desc">交付契约固定结果与验收标准。作业手册提供可复用步骤，执行模板用于建卡。资料发布、原卡选版、岗位实际使用和自然交付各有独立证据。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -43,10 +43,18 @@
 <text x="527.5" y="290" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">按约作业</text>
 <path d="M1016 304 L1123 304" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
 <text x="1069.5" y="290" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">按需引用</text>
-<rect x="64" y="411" width="1472" height="65" rx="11" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
-<text x="88" y="452" text-anchor="start" fill="#2356B4" font-size="23" font-weight="680">共享查阅</text>
-<path d="M214 428 L214 460" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="243" y="451" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">仓库定版，维护人按授权手动同步 Multica Docs。原卡选定版本，在途任务不随共享页更新自动换版。</text>
+<rect x="64" y="405" width="1472" height="83" rx="11" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<text x="248" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">资料发布</text>
+<text x="248" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">共享页读回与定版一致</text>
+<path d="M412 447 L452 447" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="616" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">原卡选版</text>
+<text x="616" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">原卡指定版本及适用范围</text>
+<path d="M780 447 L820 447" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="984" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">岗位实际使用</text>
+<text x="984" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">经办人按该版操作并留证</text>
+<path d="M1148 447 L1188 447" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
+<text x="1352" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">自然交付</text>
+<text x="1352" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">真实成果经接收方核收</text>
 <rect x="64" y="508" width="932" height="360" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <text x="90" y="553" text-anchor="start" fill="#122D40" font-size="27" font-weight="700" class="mono">multica-4-dot</text>
 <text x="965" y="551" text-anchor="end" fill="#405B6B" font-size="22" font-weight="500">工作区共用模块</text>
@@ -80,6 +88,6 @@
 <text x="1049.5" y="760" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">按需</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">通则由协作仓库维护，专业差异归项目。简单任务一句交办，探索任务只定下一验证点。</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">共享页更新不改变在途任务的选版。引用只说明选了哪版，是否用过要看经办记录。</text>
 <text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">手册与模板不授予执行权限</text>
 </svg>

@@ -1,6 +1,6 @@
 # 多智能体项目协作与解阻方案（当前实现：Multica）
 
-**[Multica v3 4+1 架构视图](v3/README.md)**　[五图合册 PDF](v3/multica-v3.pdf) · [逻辑](v3/multica-logical.png) · [开发](v3/multica-development.png) · [进程](v3/multica-process.png) · [物理部署](v3/multica-deployment.png) · [场景流程](v3/multica-scenario.png)
+**[Multica v3 4+1 架构视图](v3/README.md)**　[五图合册 PDF](v3/multica-v3.pdf) · [逻辑与叶子拆分](v3/multica-logical.png) · [开发与资料使用](v3/multica-development.png) · [进程与主动解阻](v3/multica-process.png) · [部署与跨端独审](v3/multica-deployment.png) · [音轨换版场景](v3/multica-scenario.png)
 
 分享图册可使用 v3 合册或单图，目录内附可编辑 SVG。[v2 历史图册](v2/README.md)及下方运维资料按原环境理解。安装与复验见 [T5.6 部署手册](../deploy/t5-workspace-from-scratch.md)。
 

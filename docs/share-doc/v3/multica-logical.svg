@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
 <title id="title">Multica v3 · 逻辑视图 · 一件交付，谁负责到底？</title>
-<desc id="desc">项目负责人可以亲办叶子任务，先核最难取得的前置。单岗负责交付与自检，质量岗独审，父级核收。无人接手或跨项目冲突时协调员介入。</desc>
+<desc id="desc">负责人从最终成果反查到单岗能交付、自检的叶子，核实关键供给。变更只复核受影响的分支。独审核实物，父级核收，协调员按需补位。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -37,8 +37,8 @@
 <rect x="553" y="207" width="494" height="168" rx="16" fill="#E1F4EE"/>
 <rect x="577" y="231" width="6" height="28" rx="3" fill="#007565"/>
 <text x="598" y="255" text-anchor="start" fill="#007565" font-size="28" font-weight="680">项目负责人</text>
-<text x="578" y="298" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">对项目资源、推进和最终结果负责</text>
-<text x="578" y="333" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">先核关键供给，缺人时负责接回</text>
+<text x="578" y="298" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">开工前从成果反查到单岗可交付</text>
+<text x="578" y="333" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">核实关键供给，变更只复核受影响分支</text>
 <path d="M449 298 L550 298" stroke="#A34A18" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a3)"/>
 <text x="499.5" y="284" text-anchor="middle" fill="#A34A18" font-size="21" font-weight="650">补位</text>
 <path d="M1047 298 L1148 298" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
@@ -51,7 +51,7 @@
 <text x="581" y="511" text-anchor="start" fill="#FFFFFF" font-size="29" font-weight="700">父卡主责</text>
 <text x="1018" y="508" text-anchor="end" fill="#9EDDD3" font-size="21" font-weight="600">原 Issue</text>
 <text x="581" y="559" text-anchor="start" fill="#FFFFFF" font-size="24" font-weight="550">核实子件、版本和接口，完成集成</text>
-<text x="581" y="599" text-anchor="start" fill="#C5DFE6" font-size="22" font-weight="500">只记本层验收依据、余项和下一步</text>
+<text x="581" y="599" text-anchor="start" fill="#C5DFE6" font-size="22" font-weight="500">查遗漏、重复及无人接回的交付</text>
 <rect x="64" y="473" width="385" height="152" rx="16" fill="#E6EFFE"/>
 <rect x="88" y="497" width="6" height="28" rx="3" fill="#2356B4"/>
 <text x="109" y="521" text-anchor="start" fill="#2356B4" font-size="28" font-weight="680">交付契约</text>
@@ -91,6 +91,6 @@
 <text x="1100.5" y="785" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">供件</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">每张卡有一名交付主责。换手前先核实际承接，收到回复还要确认交件可用。</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">没有子卡不代表拆分到位。负责人对最终结果负责，换手前要确认对方实际接手。</text>
 <text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">实线为常规协作   ·   虚线为按需介入</text>
 </svg>
