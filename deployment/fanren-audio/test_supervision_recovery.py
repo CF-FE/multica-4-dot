@@ -19,13 +19,26 @@ class InterruptedStart(TestCase):
         provider = SimpleNamespace(reserve_start=partial(s.reserve_start, f.db),
                                    readback=partial(s.readback, f.db))
         self.enterContext(patch.object(first_bridge, "SCHEDULER", SimpleNamespace(supervision=provider)))
-        self.spend = Mock(return_value="receipt")
-        self.enterContext(patch.dict(sys.modules, guard_writer=SimpleNamespace(_execute=self.spend)))
+        self.state = {}
+        def transition(key,phase):
+            self.state.update(key=key,phase=phase)
+            return dict(self.state)
+        provider.ledger_transition = transition
+        provider.ledger_readback = lambda k:dict(self.state)
+        provider.ledger_preview = lambda identity:dict(identity=identity,pending=bool(self.state),
+            projected=dict(claims=1,calls=1,first=1,rework=0,gpu_seconds=180))
+        self.spend = Mock(side_effect=lambda a,b,c,debit,**kwargs:debit())
+        op=fixture.uid()
+        self.enterContext(patch.dict(sys.modules, guard_writer=SimpleNamespace(
+            _execute=self.spend,operation=lambda *_:op)))
         from datetime import datetime, timezone
         self.start = provider.launch = Mock(side_effect=TimeoutError("lost launch response"))
         self.ticket = dict(f.key,window={"starts_at":"2026-12-20T00:00:00+00:00","ends_at":"2026-12-20T00:20:00+00:00"})
         item = self.item = object.__new__(fc.EpisodeCast)
-        item.spec = dict(issue_id=s.FIRST_ISSUE, writer=f.key["owner_id"])
+        item.spec = dict(issue_id=s.FIRST_ISSUE, writer=f.key["owner_id"],
+                         project_id=fixture.uid(), limits=fc.first_quota.LIMITS)
+        item.recording_action=fc.first_quota.PRODUCE
+        item.live=Mock()
         item.binding = {k:f.key[k] for k in ("issue_id","slot_id","registration_id")}
         item.execution = {k:f.key[k] for k in ("window_id","run_id")}
         item.clock=lambda:datetime(2026,12,20,tzinfo=timezone.utc)
@@ -43,7 +56,8 @@ class InterruptedStart(TestCase):
         with self.assertRaises(ValueError):
             self.item.protected("recording.claim", None)
         self.spend.assert_called_once()
-        self.assertTrue(self.item.pending_path().exists())
+        self.assertIn(self.state["phase"],("preparing","debited"))
+        self.assertFalse(self.item.pending_path().exists())
         other = f.connect()
         self.assertEqual(s.readback(other, f.key), dict(branch="start", pending=True))
         for action in (s.reserve_start, s.seal):
@@ -55,10 +69,12 @@ class InterruptedStart(TestCase):
         with self.assertRaises(PermissionError):
             self.item.protected("recording.claim", None)
         self.check_unsettled()
+        self.assertEqual(self.state["phase"],"preparing")
         self.start.assert_not_called()
 
     def test_lost_launch_response(self):
-        self.item.protected("recording.claim", None)
+        self.item.protected("recording.claim", lambda:None)
+        self.assertEqual(self.state["phase"],"debited")
         with self.assertRaises(TimeoutError):
             self.item.launch_job(None, None, self.ticket, None, None, None)
         self.check_unsettled()

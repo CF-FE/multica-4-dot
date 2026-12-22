@@ -4,7 +4,18 @@ import subprocess
 
 from first_episode import canonical, digest, load, require, uuid
 from first_quota import confirm
+from role_window import FIRST_ISSUE
 from role_cast import ERRORS, EXECUTION, local
+
+
+def ledger_history(issue, slot, registration, action):
+    """A managed issue has no file fallback, even after a lost response."""
+    import first_supervision
+    key=dict(issue_id=issue,slot_id=slot,registration_id=registration,action=action)
+    proof=first_supervision.source().ledger_history(dict(key))
+    require(proof["key"]==key and type(proof["debited"]) is bool
+            and type(proof["latest"]) is bool, "unmatched ledger history")
+    return proof
 
 
 def _metadata(item, path):
@@ -41,11 +52,19 @@ def reconcile(item, generation, observed, lookup):
 
     stage = "pending"
     try:
-        path = item.pending_path()
-        report["pending"] = path.exists()
+        issue=b["issue_id"]
+        require(getattr(item,"spec",{}).get("issue_id",issue)==issue, "different issue")
+        proof=None
+        if issue==FIRST_ISSUE:
+            proof=ledger_history(issue,item.slot,b["registration_id"],action)
+            require(proof["binding_sha256"]==digest(canonical(b)), "different history binding")
+            intent=proof["pending"]
+        else:
+            path=item.pending_path()
+            intent=_metadata(item,path) if path.exists() else None
+        report["pending"] = intent is not None
         execution = None
         if report["pending"]:
-            intent = _metadata(item,path)
             execution = {k:uuid(intent["execution"][k]) for k in EXECUTION}
             expected = dict(binding=b,execution=execution,subject=claim)
             require(canonical(intent)==canonical(expected),"foreign pending")
@@ -54,7 +73,10 @@ def reconcile(item, generation, observed, lookup):
 
         # A committed claim may have failed before either local write.
         try:
-            confirm(item.folder,b,action)
+            if proof is None:
+                confirm(item.folder,b,action)
+            else:
+                require(proof["debited"], "unverified ledger debit")
             report["debited"] = True
         except ERRORS:
             report["debited"] = None
@@ -146,11 +168,18 @@ def pending_history(issue, slot, retry, task):
     first_identity.verify(spec,actor,uuid(task),datetime.now(timezone.utc))
     require(spec["directory"]=="clou"+str(int(spec["issue_number"]))+"-"+spec["episode"].replace("-",""),
             "wrong ledger location")
-    root=fc.work_root(spec,history=True)
-    folder=local(root/spec["directory"],root)
-    row=_metadata(SimpleNamespace(root=root),folder/"first-claim.pending.json")
-    b=row["binding"]
+    require(spec["issue_id"]==issue,"different issue")
     registration=fc.registration_id(issue,spec["freeze"]["sha256"],slot,retry)
+    action="recording.rework" if retry else "recording.produce"
+    if issue==FIRST_ISSUE:
+        proof=ledger_history(issue,slot,registration,action)
+        row=proof["pending"]
+        require(row and proof["binding_sha256"]==digest(canonical(row["binding"])), "no matching pending")
+    else:
+        root=fc.work_root(spec,history=True)
+        folder=local(root/spec["directory"],root)
+        row=_metadata(SimpleNamespace(root=root),folder/"first-claim.pending.json")
+    b=row["binding"]
     require(all(b[k]==spec[k] for k in ("workspace_id","project_id","issue_id","episode","grant_id"))
             and b["slot_id"]==slot and b["registration_id"]==registration
             and b["freeze_sha256"]==spec["freeze"]["sha256"] and b["source_sha256"]==spec["tsv"]["sha256"]
@@ -166,7 +195,10 @@ def pending_history(issue, slot, retry, task):
     result=dict(status="unknown",claim=op,registration=registration,debited=None,
                 output_verified=False,retry_permitted=False,execution_permitted=False)
     try:
-        confirm(folder,b,"recording.rework" if retry else "recording.produce")
+        if issue==FIRST_ISSUE:
+            require(proof["debited"],"unverified ledger debit")
+        else:
+            confirm(folder,b,action)
         result["debited"]=True
     except ERRORS:
         result["quota_unconfirmed"]=True

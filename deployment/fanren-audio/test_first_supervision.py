@@ -134,14 +134,16 @@ class Supervision(TestCase):
         import first_cast as fc
         import first_bridge, sys
         item=object.__new__(fc.EpisodeCast)
-        item.spec=dict(issue_id=s.FIRST_ISSUE,writer=self.key["owner_id"])
+        item.spec=dict(issue_id=s.FIRST_ISSUE,writer=self.key["owner_id"],project_id=uid(),limits=fc.first_quota.LIMITS)
         item.binding={k:self.key[k] for k in ("issue_id","slot_id","registration_id")}
         item.execution={k:self.key[k] for k in ("window_id","run_id")}
         item.entry="fixture"
         item.command=Mock(return_value=["no-real-process"])
         item.pending_path=lambda:self.path.parent/"pending.json"
         item.claim_subject=lambda:dict(test=True)
-        item.ensure_ready=Mock()
+        item.check_slot=Mock()
+        item.recording_action=fc.first_quota.PRODUCE
+        item.live=Mock()
         item._generation={}
         from datetime import datetime, timezone
         item.clock=lambda:datetime(2026,12,20,tzinfo=timezone.utc)
@@ -153,16 +155,44 @@ class Supervision(TestCase):
                                  readback=partial(s.readback,self.db))
         bridge=SimpleNamespace(supervision=provider)
         launch=Mock()
-        spend=Mock(return_value="receipt")
-        with patch.dict(sys.modules,guard_writer=SimpleNamespace(_execute=spend)), \
+        op=uid()
+        spend=Mock(side_effect=lambda a,b,c,f,**kw:f())
+        effect=Mock(return_value="ok")
+        with patch.dict(sys.modules,guard_writer=SimpleNamespace(_execute=spend,operation=lambda *_:op)), \
                 patch.object(first_bridge,"SCHEDULER",None):
             with self.assertRaisesRegex(ValueError,"provider"):
                 item.protected("recording.claim",None)
             spend.assert_not_called()
             self.assertFalse(item.pending_path().exists())
             with patch.object(first_bridge,"SCHEDULER",bridge):
-                item.protected("recording.claim",None)
+                projection=dict(claims=1,calls=1,first=1,rework=0,gpu_seconds=180)
+                provider.ledger_preview=Mock(return_value=dict(identity=self.key,pending=False,projected=projection))
+                with self.assertRaisesRegex(ValueError,"missing ledger provider"):
+                    item.protected("recording.claim",effect)
+                self.assertEqual(item.ensure_ready(),projection)
+                state={}
+                def transition(key,phase):
+                    state.update(key=key,phase=phase)
+                    return dict(state)
+                provider.ledger_transition=Mock(side_effect=transition)
+                provider.ledger_readback=Mock(side_effect=lambda k:dict(state))
+                provider.ledger_preview.return_value["pending"]=True
+                with self.assertRaisesRegex(ValueError,"reconcile"):
+                    item.protected("recording.claim",effect)
+                provider.ledger_preview.return_value["pending"]=False
+                with patch.object(fc.first_quota,"reserve",side_effect=AssertionError), patch.object(
+                        fc.managed_voice,"write_new",side_effect=AssertionError):
+                    item.protected("recording.claim",effect)
                 spend.assert_called_once()
+                effect.assert_called_once()
+                self.assertEqual([c.args[1] for c in provider.ledger_transition.call_args_list],["preparing","debited"])
+                self.assertEqual(state["key"]["execution"],op)
+                self.assertFalse(item.pending_path().exists())
+                provider.ledger_readback.side_effect=lambda k:dict(state,phase="preparing")
+                with self.assertRaisesRegex(ValueError,"unconfirmed"):
+                    item._ledger_check(state["key"],"debited")
+                self.assertEqual(provider.ledger_transition.call_count,2)
+                provider.ledger_readback.side_effect=lambda k:dict(state)
                 with self.assertRaises(ValueError):
                     s.seal(self.db,self.key)
                 item.launch_job(None,launch,ticket,None,None,None)
@@ -171,6 +201,13 @@ class Supervision(TestCase):
                 launch.launch.assert_not_called()
                 item.command.assert_not_called()
                 provider.launch.assert_called_once_with(self.key)
+                item.observed=Mock(return_value=dict(status="unclaimed"))
+                with patch.object(fc.role_cast.Cast,"submit",return_value=dict(status="complete",run_id=self.key["run_id"])), patch("first_pair.require_pair"):
+                    item.submit()
+                    self.assertEqual(state["phase"],"complete")
+                    with self.assertRaisesRegex(ValueError,"missing original debit"):
+                        item.submit()
+                    self.assertEqual(provider.ledger_transition.call_count,3)
 
     def test_lost_supervisor_ack_stops_before_claim(self):
         from types import SimpleNamespace

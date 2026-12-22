@@ -42,6 +42,22 @@ def managed_workspace(spec):
 
 
 def work_root(spec,*,history=False):
+    if spec["issue_id"]==role_window.FIRST_ISSUE:
+        # Never put worker inputs or outputs in the service's protected ledger tree.
+        import first_workspace as ws
+        from first_bridge import SCHEDULER
+        reader=getattr(SCHEDULER,"worker_root",None)
+        require(callable(reader) and spec.get("enabled") is True,
+                "no independently approved worker workspace")
+        proof=reader(spec["issue_id"],history=history)
+        require(proof["release"]==digest(canonical(spec)) and proof["history"] is history
+                and proof["receipt_id"]=="4dad7ef9-f664-4865-aba9-f0b91f233c15"
+                and proof["isolated"] is True, "unverified worker workspace")
+        root=Path(proof["root"])
+        ws._stat(root,True)
+        require(not root.is_relative_to(ws.ROOT) and not ws.ROOT.is_relative_to(root),
+                "worker and service roots overlap")
+        return root
     if managed_workspace(spec):
         import first_workspace
         return first_workspace.root(spec,history=history)
@@ -520,23 +536,57 @@ class EpisodeCast(role_cast.Cast):
         return dict(coords,window=shared_window(self.read,projection),
                     verified_at=self.clock().isoformat())
 
+    def _ledger_key(self, intent):
+        import first_supervision, guard_writer
+        return dict(identity=first_supervision.start_identity(self),
+                    execution=uuid(guard_writer.operation("recording.claim", intent["subject"],
+                                                         self.spec["project_id"])),
+                    intent_sha256=digest(canonical(intent)), action=self.recording_action,
+                    generation_sha256=digest(canonical(self._generation)))
+
+    def _ledger_check(self, key, phase, *, transition=False):
+        # Only send coordinates and digests. The service must verify native
+        # authority, independent Guard/Job state and original ledger itself.
+        import first_supervision
+        provider = first_supervision.source()
+        require(callable(getattr(provider,"ledger_transition",None))
+                and callable(getattr(provider,"ledger_readback",None)), "missing ledger provider")
+        intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
+        require(self._ledger_key(intent)==key, "changed claim identity")
+        expected = dict(key=key,phase=phase)
+        if transition:
+            require(provider.ledger_transition(load(canonical(key)),phase)==expected,
+                    "unknown ledger transition; reconcile original")
+        require(provider.ledger_readback(load(canonical(key)))==expected,
+                "unconfirmed ledger state; reconcile original")
+
     def protected(self,action,effect):
         require(action=="recording.claim","unexpected claim")
-        def debit():
-            self.live()
-            first_quota.reserve(self.folder,self.binding,self.recording_action,
-                                managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
-            return effect()
-        # Guard consumes before entering debit. A crash or an unverified reply
-        # must block ALL later claims, even if the SQLite debit never ran.
-        pending = self.pending_path()
+        remote = self.spec["issue_id"] == role_window.FIRST_ISSUE
         intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
-        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+        if remote:
             import first_supervision
             self.ensure_ready()
             self.__dict__.pop("_launch_once", None)
+            provider=first_supervision.source()
+            require(callable(getattr(provider,"ledger_transition",None))
+                    and callable(getattr(provider,"ledger_readback",None)), "missing ledger provider")
+            key=self._ledger_key(intent)
             reservation = first_supervision.claim_start(self)
-        managed_voice.write_new(pending,intent)
+            self._ledger_check(key,"preparing",transition=True)
+        else:
+            pending = self.pending_path()
+            managed_voice.write_new(pending,intent)
+
+        def debit():
+            self.live()
+            if remote:
+                self._ledger_check(key,"debited",transition=True)
+            else:
+                first_quota.reserve(self.folder,self.binding,self.recording_action,
+                                    managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
+            return effect()
+
         if managed_workspace(self.spec):
             import first_pair,guard_writer
             generation=self._generation
@@ -544,16 +594,22 @@ class EpisodeCast(role_cast.Cast):
             def recheck(rule,op):
                 nonlocal prepared
                 require(rule["action"]==action and op==guard_writer.operation(action,intent["subject"],
-                        self.spec["project_id"]) and load(pending.read_bytes())==intent,
-                        "changed pending claim")
+                        self.spec["project_id"]), "changed pending claim")
+                if remote:
+                    self._ledger_check(key,"preparing")
+                else:
+                    require(load(pending.read_bytes())==intent,"changed pending claim")
                 first_pair.require_subjects(self,guard_writer,intent["subject"],generation,claim_prepared=prepared)
                 prepared=True
             result=guard_writer._execute(action,intent["subject"],None,debit,recheck=recheck)
         else:
             result = super().protected(action,debit)
-        require(load(pending.read_bytes())==intent,"claim reconciliation required")
-        if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+        if remote:
+            self._ledger_check(key,"debited")
+            self._debit_key = key
             self._launch_once = reservation
+        else:
+            require(load(pending.read_bytes())==intent,"claim reconciliation required")
         return result
 
     def pending_path(self):
@@ -561,7 +617,23 @@ class EpisodeCast(role_cast.Cast):
 
     def ensure_ready(self):
         self.check_slot()
-        require(not self.pending_path().exists(), "reconcile previous Guard claim")
+        if self.spec["issue_id"] != role_window.FIRST_ISSUE:
+            require(not self.pending_path().exists(), "reconcile previous Guard claim")
+            return None
+        import first_supervision
+        identity=first_supervision.start_identity(self)
+        reader=getattr(first_supervision.source(),"ledger_preview",None)
+        require(callable(reader),"missing ledger preview")
+        result=reader(dict(identity))
+        require(result and result["identity"]==identity and result["pending"] is False,
+                "reconcile previous Guard claim")
+        totals=result["projected"]
+        require(set(totals)=={"claims","calls","first","rework","gpu_seconds"}
+                and all(type(n) is int and 0<=n<=self.spec["limits"][k] for k,n in totals.items())
+                and totals["claims"]==totals["calls"]==totals["first"]+totals["rework"]>0
+                and totals["gpu_seconds"]==totals["claims"]*managed_voice.WALL_SECONDS,
+                "invalid ledger projection")
+        return totals
 
     def launch_job(self, ctx, serial, ticket, session, nvml, resources):
         if self.spec["issue_id"] != role_window.FIRST_ISSUE:
@@ -575,6 +647,7 @@ class EpisodeCast(role_cast.Cast):
         require(all(ticket[k] == identity[k] for k in (*role_window.COORDS, "window_id", "owner_id")),
                 "changed job ticket")
         role_cast.check_window(ticket, self.clock(), managed_voice.WALL_SECONDS+5)
+        self._ledger_check(self._debit_key,"debited")
         terminal = first_supervision.source().launch(identity)
         require(terminal["run_id"] == identity["run_id"] and terminal["api_action"] == self.action_key(),
                 "different service response")
@@ -599,10 +672,11 @@ class EpisodeCast(role_cast.Cast):
 
     def plan(self):
         # Identical subjects to the actual Guard checks. No Job or consumption.
-        self.ensure_ready()
+        totals = self.ensure_ready()
         require(self.observed()["status"]=="unclaimed","reconcile previous attempt")
-        totals = first_quota.preview(self.folder,self.binding,self.recording_action,
-                                     managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
+        if self.spec["issue_id"] != role_window.FIRST_ISSUE:
+            totals = first_quota.preview(self.folder,self.binding,self.recording_action,
+                                         managed_voice.WALL_SECONDS,self.spec["limits"],existing=managed_workspace(self.spec))
         subject = self.native_job(self.native_profile(),{},plan_new=True,plan_only=True)
         return {"recording.claim":[self.claim_subject()],self.recording_action:[subject],
                 "projected":totals,"execution_permitted":False}
@@ -634,6 +708,11 @@ class EpisodeCast(role_cast.Cast):
                                 managed_voice.WALL_SECONDS,self.spec["limits"])
         result=super().submit(self.live)
         if result["status"]=="complete" and result["run_id"]==self.execution["run_id"]:
+            if self.spec["issue_id"] == role_window.FIRST_ISSUE:
+                key = self.__dict__.pop("_debit_key",None)
+                require(key is not None,"missing original debit")
+                self._ledger_check(key,"complete",transition=True)
+                return result
             pending = self.pending_path()
             intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
             require(load(pending.read_bytes())==intent,"claim reconciliation required")

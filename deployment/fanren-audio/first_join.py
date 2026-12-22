@@ -62,6 +62,18 @@ def _review(item, notes, result):
 
 
 def _confirm(item):
+    from first_reconcile import FIRST_ISSUE, ledger_history
+    issue=item.spec["issue_id"]
+    require(item.binding["issue_id"]==issue,"different issue")
+    if issue==FIRST_ISSUE:
+        proof=ledger_history(issue,item.slot,item.binding["registration_id"],item.recording_action)
+        require(proof["debited"] and proof["pending"] is None
+                and proof["binding_sha256"]==digest(canonical(item.binding)),
+                "missing matching settled debit")
+        if item.slot not in item.spec["selected"]:
+            require(proof["latest"] and all(int(n)<=item.retry for n in item.spec["decisions"].get(item.slot,{})),
+                    "later or unresolved segment attempt; reconcile")
+        return
     quota = fc.first_quota
     quota.confirm(item.folder,item.binding,item.recording_action)
     if item.slot in item.spec["selected"]:

@@ -167,3 +167,21 @@ class TestReconcile(TestCase):
                 self.assertEqual(path.read_bytes(),canonical(doc))
                 with self.assertRaises(ValueError):
                     recon.pending_history(actor["issue"],slot,1,actor["task"])
+
+                # The managed branch must work without the caller opening a ledger.
+                with patch.object(recon,"FIRST_ISSUE",actor["issue"]), \
+                        patch.object(fc,"work_root",side_effect=AssertionError), \
+                        patch.object(recon,"confirm",side_effect=AssertionError), \
+                        patch("first_supervision.source") as service:
+                    def response(key):
+                        return dict(key=key,binding_sha256=digest(canonical(b)),
+                                    pending=doc,latest=False,debited=False)
+                    service.return_value.ledger_history.side_effect=response
+                    before=inspect()
+                    self.assertEqual(before["status"],"claim_used")
+                    self.assertTrue(before["quota_unconfirmed"])
+                    service.return_value.ledger_history.side_effect=lambda k:dict(response(k),debited=True)
+                    self.assertTrue(inspect()["debited"])
+                    service.side_effect=ValueError("no provider")
+                    with self.assertRaisesRegex(ValueError,"no provider"):
+                        inspect()

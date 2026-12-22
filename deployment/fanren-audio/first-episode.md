@@ -2,6 +2,8 @@
 
 ## 状态与边界
 
+2026-12-22 [同号写权](supervisor/README.md#同号写权交接)已按[独审结论](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c57-45b6-7e59-ab0b-5649f889ca5c)配置并[读回](http://10.207.56.3:3000/cloud-work/issues/CLOU-179#comment-01a29c58-c23f-74e1-a8a2-e306d47d2277)。Win 维护目录为 `C:\Program Files\Multica179Ledger-30b93c419f139f9b`，十件包摘要 `30b93c419f139f9beb3692d3a708d2b4311ab239070494e38c33d72e1dd92dfe`。原服务 SID 六项有效掩码依次为 1179817、1179785、1179819、1180063、0、0，两普通 daemon 对六项均无权。原账同一标识、零行、无未决，停新保留。服务仍注册身份版，Stopped/Disabled。新模块仅停用部署，未接真实调度、Job 或消费。禁止重复 Bind。撤权、异常或北京时间 2027-01-03 11:41 到期由统筹在原锁下核同账及停服停新，复核脚本摘要 `ce4c091877d2f0d864985cfad5a4c785d8bdfa57a2502e965162b2b2a96f621d` 后按同版 Rollback、Inspect 核六项归零。错号即停报。
+
 2026-12-22 [岗位身份与带停新标记的首建交接](supervisor/README.md#原生身份与首次建账)已完成维护端核验。179 专岗无生产写权。首次建账已用尽，后续只认原账，缺失按原号核对。
 
 [179 清单](first-179.json)记录本集定稿摘要、目标岗位、必用 Base 的角色和额度上限。仓库入口的 `ENROLLED` 为空。清单标为 disabled，源 TSV 的 58 个声线字段均为 UNVERIFIED。C2 允许工程适配，开录仍须原 C/C1 的实际权限。其他单元不自动启用。

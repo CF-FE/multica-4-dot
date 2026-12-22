@@ -226,3 +226,24 @@ class JoinTests(TestCase):
             self.join()
         self.second.observed.assert_not_called()
         self.assertFalse((self.folder/"joined-v1").exists())
+
+    def test_managed_join_requires_service_history(self):
+        from first_reconcile import FIRST_ISSUE
+        item=next(iter(self.children.values()))
+        item.spec["issue_id"]=item.binding["issue_id"]=FIRST_ISSUE
+        item.spec["selected"].clear()
+        def result(key):
+            return dict(key=key,binding_sha256=digest(canonical(item.binding)),
+                        pending=None,latest=True,debited=True)
+        with patch("first_supervision.source") as service, patch.object(q,"confirm",side_effect=AssertionError):
+            provider=service.return_value
+            provider.ledger_history.side_effect=result
+            j._confirm(item)
+            for change in (dict(latest=False),dict(pending={}),dict(debited=False),
+                           dict(key={}),dict(binding_sha256="0"*64)):
+                provider.ledger_history.side_effect=lambda key:dict(result(key),**change)
+                with self.assertRaises(ValueError):
+                    j._confirm(item)
+            service.side_effect=ValueError("no provider")
+            with self.assertRaisesRegex(ValueError,"no provider"):
+                j._confirm(item)
