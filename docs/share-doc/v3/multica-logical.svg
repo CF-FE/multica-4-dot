@@ -63,7 +63,7 @@
 <rect x="1175" y="497" width="6" height="28" rx="3" fill="#6242AA"/>
 <text x="1196" y="521" text-anchor="start" fill="#6242AA" font-size="28" font-weight="680">质量团队</text>
 <text x="1176" y="564" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">由未参与该版制作的人独审</text>
-<text x="1176" y="599" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">核对同版实物，明确返工去向</text>
+<text x="1176" y="599" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">按同版 Skill 验原件，列明缺口</text>
 <path d="M1151 554 L1050 554" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a4)"/>
 <text x="1100.5" y="540" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">结论</text>
 <path d="M715 632 L715 715" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
@@ -73,13 +73,13 @@
 <rect x="553" y="717" width="494" height="151" rx="16" fill="#E1F4EE"/>
 <rect x="577" y="741" width="6" height="28" rx="3" fill="#007565"/>
 <text x="598" y="765" text-anchor="start" fill="#007565" font-size="28" font-weight="680">叶子任务 · 单岗承办</text>
-<text x="578" y="808" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">一项交付可跨多次 Run，承办人自检</text>
-<text x="578" y="843" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">负责人可亲办，独审由他人承担</text>
+<text x="578" y="808" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">主责按项目 Skill 制作、自检、送验</text>
+<text x="578" y="843" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">返工留在原卡，主责跟到交付</text>
 <rect x="64" y="717" width="385" height="151" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <rect x="88" y="741" width="6" height="28" rx="3" fill="#007565"/>
 <text x="109" y="765" text-anchor="start" fill="#007565" font-size="28" font-weight="680">专业支持与供给</text>
 <text x="89" y="808" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">交付获准材料或补齐证据</text>
-<text x="89" y="843" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">受托的跨域工作由原经办落实</text>
+<text x="89" y="843" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">横向岗位按项目选用专业 Skill</text>
 <path d="M449 799 L550 799" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
 <text x="499.5" y="785" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">承办</text>
 <rect x="1151" y="717" width="385" height="151" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
@@ -91,6 +91,6 @@
 <text x="1100.5" y="785" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">供件</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">没有子卡不代表拆分到位。负责人对最终结果负责，换手前要确认对方实际接手。</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">负责人可亲办叶子任务，独审由他人承担。成员直接交接后，还要核实父级是否接回。</text>
 <text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">实线为常规协作   ·   虚线为按需介入</text>
 </svg>

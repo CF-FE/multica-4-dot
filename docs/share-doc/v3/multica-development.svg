@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc" lang="zh-CN">
-<title id="title">Multica v3 · 开发视图 · 契约、作业手册和执行模板，分别管什么？</title>
-<desc id="desc">交付契约固定结果与验收标准。作业手册提供可复用步骤，执行模板用于建卡。资料发布、原卡选版、岗位实际使用和自然交付各有独立证据。</desc>
+<title id="title">Multica v3 · 开发视图 · 交付契约、项目 Skill 和原卡各管什么？</title>
+<desc id="desc">交付契约约定成果和接收条件。项目 Skill 提供制作和独验方法，原卡选版并记录本次差异。资料发布、原卡选版、岗位实际使用和自然交付各有独立证据。</desc>
 <defs><style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.mono{font-family:Menlo,Consolas,monospace}</style>
 <marker id="a0" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#405B6B" d="M1,1 L13,7 L1,13 Z"/></marker>
 <marker id="a1" markerUnits="userSpaceOnUse" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#007565" d="M1,1 L13,7 L1,13 Z"/></marker>
@@ -22,27 +22,27 @@
 <path d="M323 35 L323 63" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="348" y="58" text-anchor="start" fill="#405B6B" font-size="22" font-weight="550">项目协作架构   /   4+1</text>
 <text x="1536" y="59" text-anchor="end" fill="#007565" font-size="26" font-weight="700">02    开发视图</text>
-<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">契约、作业手册和执行模板，分别管什么？</text>
+<text x="62" y="135" text-anchor="start" fill="#122D40" font-size="47" font-weight="700">交付契约、项目 Skill 和原卡各管什么？</text>
 <path d="M64 171 L1536 171" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="64" y="205" width="410" height="180" rx="16" fill="#E1F4EE"/>
 <text x="88" y="243" text-anchor="start" fill="#007565" font-size="21" font-weight="620">01   /   约定结果</text>
 <text x="88" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">交付契约</text>
 <text x="88" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">成果、用途、验收标准和接收人</text>
-<text x="88" y="365" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">docs/v3/contracts/delivery.md</text>
+<text x="88" y="364" text-anchor="start" fill="#007565" font-size="20" font-weight="600">通用条款按需补充项目专业要求</text>
 <rect x="584" y="205" width="432" height="180" rx="16" fill="#E6EFFE"/>
 <text x="608" y="243" text-anchor="start" fill="#2356B4" font-size="21" font-weight="620">02   /   复用方法</text>
-<text x="608" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">作业手册</text>
-<text x="608" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">前置、步骤、自检、恢复与交接</text>
-<text x="608" y="365" text-anchor="start" fill="#2356B4" font-size="19" font-weight="600" class="mono">docs/v3/manuals/leaf-task.md</text>
+<text x="608" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">项目 Skill</text>
+<text x="608" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">制作、自检、独验、恢复与交接</text>
+<text x="608" y="364" text-anchor="start" fill="#2356B4" font-size="20" font-weight="600">制作与独验分别读所需部分</text>
 <rect x="1126" y="205" width="410" height="180" rx="16" fill="#F0EAFD"/>
-<text x="1150" y="243" text-anchor="start" fill="#6242AA" font-size="21" font-weight="620">03   /   建立原卡</text>
-<text x="1150" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">执行模板</text>
-<text x="1150" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">引用定版，补本次输入和差异</text>
-<text x="1150" y="365" text-anchor="start" fill="#6242AA" font-size="19" font-weight="600" class="mono">docs/v3/templates/leaf-task.md</text>
+<text x="1150" y="243" text-anchor="start" fill="#6242AA" font-size="21" font-weight="620">03   /   确定本件</text>
+<text x="1150" y="292" text-anchor="start" fill="#122D40" font-size="30" font-weight="680">原 Issue</text>
+<text x="1150" y="329" text-anchor="start" fill="#405B6B" font-size="22" font-weight="500">指定版本、输入、差异与接收人</text>
+<text x="1150" y="364" text-anchor="start" fill="#6242AA" font-size="20" font-weight="600">沿原卡交回实物、回执和缺口</text>
 <path d="M474 304 L581 304" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
-<text x="527.5" y="290" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">按约作业</text>
+<text x="527.5" y="290" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">按约选用</text>
 <path d="M1016 304 L1123 304" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
-<text x="1069.5" y="290" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">按需引用</text>
+<text x="1069.5" y="290" text-anchor="middle" fill="#2356B4" font-size="21" font-weight="650">指定版本</text>
 <rect x="64" y="405" width="1472" height="83" rx="11" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <text x="248" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">资料发布</text>
 <text x="248" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">共享页读回与定版一致</text>
@@ -55,39 +55,39 @@
 <path d="M1148 447 L1188 447" stroke="#2356B4" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2)"/>
 <text x="1352" y="438" text-anchor="middle" fill="#007565" font-size="23" font-weight="680">自然交付</text>
 <text x="1352" y="469" text-anchor="middle" fill="#405B6B" font-size="20" font-weight="520">真实成果经接收方核收</text>
-<rect x="64" y="508" width="932" height="360" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
-<text x="90" y="553" text-anchor="start" fill="#122D40" font-size="27" font-weight="700" class="mono">multica-4-dot</text>
-<text x="965" y="551" text-anchor="end" fill="#405B6B" font-size="22" font-weight="500">工作区共用模块</text>
-<path d="M90 576 L964 576" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="92" y="621" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">协作规范与扫描</text>
-<text x="312" y="621" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">skills/workspace-coordination/</text>
-<text x="964" y="621" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">按需读字段，答复去重</text>
-<text x="92" y="688" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">原生接入</text>
-<text x="312" y="688" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">mcp/multica_backend/</text>
-<text x="964" y="688" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">按身份读写原卡</text>
-<text x="92" y="755" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">异常兜底</text>
-<text x="312" y="755" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">unblock/</text>
-<text x="964" y="755" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">无主、漏接与通知防重</text>
-<text x="92" y="822" text-anchor="start" fill="#122D40" font-size="22" font-weight="640">受管核验</text>
-<text x="312" y="822" text-anchor="start" fill="#007565" font-size="19" font-weight="600" class="mono">deployment/workspace-safety/</text>
-<text x="964" y="822" text-anchor="end" fill="#405B6B" font-size="21" font-weight="500">隔离取件与规则全检</text>
-<path d="M90 646 L964 646" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M90 713 L964 713" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M90 780 L964 780" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<rect x="1106" y="508" width="430" height="360" rx="16" fill="#122D40"/>
-<text x="1132" y="554" text-anchor="start" fill="#FFFFFF" font-size="27" font-weight="680">既有接口</text>
-<text x="1132" y="613" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Multica API / CLI</text>
-<text x="1132" y="647" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">依赖、工作流、提问和唤醒</text>
-<text x="1132" y="704" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Decision Service / Guard</text>
-<text x="1132" y="738" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">核决定及实际执行资格</text>
-<text x="1132" y="795" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="610">Task Mailbox / T5 Worker</text>
-<text x="1132" y="829" text-anchor="start" fill="#C1DDE6" font-size="21" font-weight="470">受管标准件的转达与回报</text>
-<path d="M996 616 L1103 616" stroke="#007565" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a1)"/>
-<text x="1049.5" y="602" text-anchor="middle" fill="#007565" font-size="21" font-weight="650">复用</text>
-<path d="M996 774 L1103 774" stroke="#6242AA" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8" marker-end="url(#a4)"/>
-<text x="1049.5" y="760" text-anchor="middle" fill="#6242AA" font-size="21" font-weight="650">按需</text>
+<rect x="64" y="510" width="941" height="360" rx="16" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
+<text x="90" y="554" text-anchor="start" fill="#122D40" font-size="27" font-weight="680">凡人单集 · 五个独立交付包</text>
+<text x="978" y="553" text-anchor="end" fill="#405B6B" font-size="21" font-weight="520">按需取用同版实物和回执</text>
+<path d="M88 575 L980 575" stroke="#CCDAE0" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="615" text-anchor="start" fill="#122D40" font-size="22" font-weight="680">台本</text>
+<text x="202" y="615" text-anchor="start" fill="#007565" font-size="20" font-weight="600" class="mono">fanren-script</text>
+<text x="490" y="615" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">话轮、纯口播、标注预览与来源清单</text>
+<path d="M88 631 L980 631" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="680">音频</text>
+<text x="202" y="669" text-anchor="start" fill="#007565" font-size="20" font-weight="600" class="mono">fanren-audio</text>
+<text x="490" y="669" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">母带、指定 MP3、采样回执与采用依据</text>
+<path d="M88 685 L980 685" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="723" text-anchor="start" fill="#122D40" font-size="22" font-weight="680">视觉</text>
+<text x="202" y="723" text-anchor="start" fill="#007565" font-size="20" font-weight="600" class="mono">fanren-visual</text>
+<text x="490" y="723" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">角色素材或封面、缩图、可编辑源与清单</text>
+<path d="M88 739 L980 739" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="777" text-anchor="start" fill="#122D40" font-size="22" font-weight="680">字幕</text>
+<text x="202" y="777" text-anchor="start" fill="#007565" font-size="20" font-weight="600" class="mono">fanren-subtitle</text>
+<text x="490" y="777" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">候选 SRT、校时表与技术回执</text>
+<path d="M88 793 L980 793" stroke="#E6EDF1" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="831" text-anchor="start" fill="#122D40" font-size="22" font-weight="680">装配</text>
+<text x="202" y="831" text-anchor="start" fill="#007565" font-size="20" font-weight="600" class="mono">fanren-assembly</text>
+<text x="490" y="831" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">同名 MP3、SRT、PNG 与恢复索引</text>
+<rect x="1033" y="510" width="503" height="360" rx="16" fill="#122D40"/>
+<text x="1061" y="554" text-anchor="start" fill="#FFFFFF" font-size="27" font-weight="680">怎样验证可交付</text>
+<text x="1061" y="614" text-anchor="start" fill="#91E5CD" font-size="23" font-weight="660">单包验证</text>
+<text x="1061" y="648" text-anchor="start" fill="#FFFFFF" font-size="21" font-weight="500">仅给本岗工具与输入，核正例和退件</text>
+<text x="1061" y="707" text-anchor="start" fill="#91E5CD" font-size="23" font-weight="660">跨岗交接</text>
+<text x="1061" y="741" text-anchor="start" fill="#FFFFFF" font-size="21" font-weight="500">换入错版或缺件，核接收方能否识别</text>
+<text x="1061" y="800" text-anchor="start" fill="#91E5CD" font-size="23" font-weight="660">独立验收</text>
+<text x="1061" y="834" text-anchor="start" fill="#FFFFFF" font-size="21" font-weight="500">另岗从原件复算，再对照自检结果</text>
 <rect x="64" y="905" width="1472" height="68" rx="12" fill="#122D40"/>
 <rect x="84" y="927" width="5" height="24" rx="2" fill="#66DCC1"/>
-<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">共享页更新不改变在途任务的选版。引用只说明选了哪版，是否用过要看经办记录。</text>
-<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">手册与模板不授予执行权限</text>
+<text x="107" y="948" text-anchor="start" fill="#FFFFFF" font-size="23" font-weight="600">共享页更新不改变在途任务的选版。原卡引用证明选了哪版，实际使用要查经办记录。</text>
+<text x="1510" y="947" text-anchor="end" fill="#B1D5D8" font-size="19" font-weight="500">方法变更不扩大执行权限</text>
 </svg>

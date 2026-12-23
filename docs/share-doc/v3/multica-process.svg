@@ -34,20 +34,20 @@
 <circle cx="401" cy="282" r="19" fill="#007565"/>
 <text x="401" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">2</text>
 <text x="433" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">单岗作业</text>
-<text x="387" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">按手册和本次约定执行</text>
-<text x="387" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">自检后交实物和证据</text>
+<text x="387" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">取原卡指定的项目 Skill</text>
+<text x="387" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">制作、自检并交原件</text>
 <rect x="668" y="246" width="264" height="164" rx="14" fill="#F0EAFD"/>
 <circle cx="703" cy="282" r="19" fill="#6242AA"/>
 <text x="703" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">3</text>
 <text x="735" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">独立复核</text>
-<text x="689" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">由未参与制作的人</text>
-<text x="689" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">核对实物和必验项</text>
+<text x="689" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">独立岗位按同版 Skill</text>
+<text x="689" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">核原件和必验项</text>
 <rect x="970" y="246" width="264" height="164" rx="14" fill="#FFFFFF" stroke="#CCDAE0" stroke-width="1.6"/>
 <circle cx="1005" cy="282" r="19" fill="#2356B4"/>
 <text x="1005" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">4</text>
 <text x="1037" y="291" text-anchor="start" fill="#122D40" font-size="25" font-weight="680">父级核收</text>
 <text x="991" y="341" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">核对版本和衔接</text>
-<text x="991" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">子件齐备后集成</text>
+<text x="991" y="374" text-anchor="start" fill="#405B6B" font-size="21" font-weight="500">齐套后集成并验接口</text>
 <rect x="1272" y="246" width="264" height="164" rx="14" fill="#E6EFFE"/>
 <circle cx="1307" cy="282" r="19" fill="#2356B4"/>
 <text x="1307" y="289" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">5</text>
@@ -78,9 +78,9 @@
 <text x="591" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">已成复用，重试前核权限和余额</text>
 <rect x="1068" y="578" width="468" height="149" rx="16" fill="#FFF0DE"/>
 <rect x="1092" y="602" width="6" height="28" rx="3" fill="#A34A18"/>
-<text x="1113" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">唤醒后仍未接手</text>
-<text x="1093" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">查实际经办和来源任务的恢复记录</text>
-<text x="1093" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">主责接回，缺位时找协调员</text>
+<text x="1113" y="626" text-anchor="start" fill="#A34A18" font-size="28" font-weight="680">交接后无人接回</text>
+<text x="1093" y="669" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">direct 交接不自动唤醒队长</text>
+<text x="1093" y="704" text-anchor="start" fill="#122D40" font-size="22" font-weight="500">核实际 Run，缺位时找协调员</text>
 <path d="M298 728 L298 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M800 728 L800 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>
 <path d="M1302 728 L1302 750" stroke="#A34A18" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 8"/>

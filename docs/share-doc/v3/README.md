@@ -2,7 +2,9 @@
 
 **先确认谁能提供关键输入，再决定由谁接手。** 正常交接优先用 Multica 原生依赖、工作流和唤醒。只有原路无法可靠接回时，才补一次提醒或升级。跨端执行仍须核实际权限、原账和结果。
 
-[历史五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md) · [复盘与四张清单](../../v3/project-collaboration-retrospective.md)
+[五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md) · [复盘与四张清单](../../v3/project-collaboration-retrospective.md)
+
+[01 逻辑](multica-logical.png) · [02 开发](multica-development.png) · [03 进程](multica-process.png) · [04 物理](multica-deployment.png) · [+1 场景](multica-scenario.png)
 
 ## 01　逻辑视图 · 谁对结果负责
 
@@ -10,13 +12,15 @@
 
 项目负责人对整体结果负责，也可亲办叶子任务。**开工前从最终成果反查**，直到每件都有一个岗位能独立交付、自检并说明验收标准。没有子卡也可能漏拆。各层主责查直接子件、关键供给和接回人，已有可信结论就沿用，变更只复核受影响的分支。
 
-独立成果才拆卡，同岗步骤可跨多次 Run，局部复核和同件返工留在原卡。跨岗供给由有权经办人落实，换手前原主责跟到实际接手。
+独立成果才拆卡，同岗步骤可跨多次 Run，局部复核和同件返工留在原卡。跨岗供给由有权经办人落实，换手前原主责跟到实际接手。送审期间，制作岗仍对交付负责。质量岗从定版输入独立确定应交内容，先验原件，再对照自检记录。父级沿用有效结论，重点核接口、用途和集成。
+
+以凡人小队为例，队长派出首步，成员在 `direct` 模式下可直接交接。需要父级核收时，要另查负责人是否接回。父子同岗时省去自派和重复签收，仍保留独立验收。
 
 [可编辑 SVG](multica-logical.svg) · [拆分判据](../../v3/project-collaboration-proposal.md#负责人如何确认拆分到位) · [通用交付契约](../../v3/contracts/delivery.md)
 
 ## 02　开发视图 · 契约、项目 Skill 与原卡
 
-[旧版开发图](multica-development.png)仅供追溯。
+![契约确定接收条件，项目 Skill 提供专业方法，原卡指定版本与本件差异](multica-development.png)
 
 | 要回答的问题 | 依据 |
 |---|---|
@@ -25,6 +29,8 @@
 | 这次有什么不同 | 本次差异留在原卡。原生字段和定版材料已有的信息直接引用，不重复填写 |
 
 简单事项一句交办，探索任务只约定下一验证点。共享页供查阅，在途任务沿用原卡指定的提交或获准同版附件。候选方法经自然交付核收后再据实复用。
+
+**凡人单集的五个交付包。** 台本、音频、视觉、字幕和装配各有独立的项目 Skill。制作岗和独验岗按职责使用同版包，跨岗交接传定版实物和回执。即使五个包都能独立运行，仍要核下游用的是否正是上游交付的版本。单包验证和交接验证分别留证。旧手册、模板只用于追溯既有约定。详见[项目 Skill 及交接边界](../../v3/project-collaboration-upgrade.md#岗位怎样取得当前项目的方法)。
 
 ### 资料使用的四层证据
 
@@ -37,7 +43,7 @@
 
 只确认有证据的层次，无需新增四次签收。经提醒才采用的方法可以证明用过，自主接续仍待自然样本验证。
 
-[历史 SVG](multica-development.svg) · [ADR-011](../../v3/decisions/011-delivery-contracts.md) · [共享资料发布](../../v3/contract-sync.md)
+[可编辑 SVG](multica-development.svg) · [ADR-011](../../v3/decisions/011-delivery-contracts.md) · [共享资料发布](../../v3/contract-sync.md)
 
 ## 03　进程视图 · 如何推进与恢复
 
@@ -49,13 +55,25 @@
 
 **主动解阻与绿色通道。** 缺证沿原号补，确实缺权才合并请示新增事项。受托处理疑似误报时，只合并同范围、同执行下新增未核的事件，原批准成员和原独审逐项核同版，管理员复验。真实停令、混合意图或歧义仍拦截相关动作。
 
+**成员交接与父级接回分别核实。** 例如台本审核通过后，视觉岗已经启动，音频岗仍可能受阻。先查定版话轮和采用依据，再查负责人是否收到回件。若靠一次外部提醒才接回，就记录这次介入，不能据此判定自动接续已通过。
+
 **停催和结案分开。** 已实办且有可靠下一手、有效待答或明确停办，就停止催促。保留接回人和复查点。补齐并复验、对清实际效果或正式终止，才能关闭相应缺口。
 
 [可编辑 SVG](multica-process.svg) · [Guard 绿色通道](../../v3/project-collaboration-proposal.md#guard-绿色通道) · [原卡接续](../../decisions/009-native-continuation-and-shadow-checkpoint.md) · [复审路由](../../decisions/010-self-hosted-workflow-routing.md)
 
 ## 04　物理视图 · 在哪里运行
 
-![云端助手、协作网关、腾讯云自部署平台及两类执行主机](multica-deployment.png)
+![云端经 Vultr 转发至 JP，腾讯云承载 Multica 和 Guard，Windows 与 Mac 承担执行和独验](multica-deployment.png)
+
+**2026-12-23 部署。** 云端插件沿用原域名、HTTPS 与 OAuth 路径。Vultr 接收公网请求，经 EasyTier 转到 jp-vps。Win-work 的 Decision Service 隧道直连 JP。具体单元与切换步骤见[部署手册](https://github.com/CF-FE/decision-service/blob/112288c002bde11afc2c7a4d441f237994e79ad1/docs/v2/deployment-runbook.md#公网转发与同机对账)和 [T5 对账手册](../../../deployment/t5-handoff/README.md)。
+
+| 查什么 | 到哪里核对 |
+|---|---|
+| 入口和路由 | Vultr 上的 Caddy 与四个转发入口。JP 承载 Multica Backend、Decision Service、Hindsight 网关和 Task Mailbox |
+| 业务状态 | 腾讯云 Multica 保存原卡、评论与 Run，Guard 管执行许可。JP 保存决策、审批、授权引用与信箱账本，T5 在 JP 单机对账 |
+| 记忆和平台观测 | Win-work 保管 Hindsight 与观测 PostgreSQL。JP 通过各自的受限连接访问，Decision Service 另用私网只读入口 |
+
+**云端只读验收。** 12 月 23 日 14:09–14:11（北京时间），云端 Dot 通过原入口核验 Decision Service、G8、Hindsight、Task Mailbox、Multica 与 T5。信箱 144 条事件游标连续，97 份结果中抽验 4 份摘要。T5 摘要为 `current`，游标 144、9 项匹配、0 异常。Guard 历史回执可读，云端 `sync_at=UNKNOWN`，同步时点要查 JP 定时器回执。进程位置与唯一 Worker 由宿主核实。OAuth 重新授权、新单自动签收、重启恢复与长期稳定性未在本次云端验收中验证。
 
 **独审选岗。** Mac 和 Windows 均可承担独审。核未参与该版制作、可读同版实物、工具适用和环境可隔离。条件相当优先原位，换岗复用已验结果，仅补本端独有或尚未覆盖的必验项。
 
@@ -71,7 +89,7 @@
 
 ![单集负责人撤下旧候选，核收新音轨，复核字幕，再交装配并回到篇章](multica-scenario.png)
 
-音轨换成 v2，字幕行仍可能显示就绪。负责人先撤下旧装配候选，核新音轨可用后查字幕岗有无在途。原卡引用的 Skill 版本证明选版，字幕岗交回的音轨摘要、校时记录和独审证据用于核对实际执行。原封面未变就沿用原结论，装配后再核成品同步。此图为流程推演，实际验收以项目原卡为准。
+图中泳道表示交付职责，字幕和装配可由同一产物处理岗承办，独验另由未参与该版制作的质量岗承担。音轨换成 v2，字幕行仍可能显示就绪。负责人先撤下旧装配候选，核新音轨可用后查字幕岗有无在途。原卡引用的 Skill 版本证明选版，字幕岗交回的音轨摘要、校时记录和独审证据用于核对实际执行。原封面未变就沿用原结论，装配后再核成品同步。三件实物与对应回执按原卡核齐后才交装配。此图为流程推演，不代表已启动录音或通过生产验收。
 
 [可编辑 SVG](multica-scenario.svg) · [单集示例与清单](../../v3/project-collaboration-proposal.md#4-单集示例与清单)
 
@@ -81,4 +99,4 @@
 - **交付是否合格**　可计算的必验项按同版清单全检。独审人说明实际覆盖、差异和未验项，父级核对集成结果及约定签认。
 - **流程是否自主**　沿原卡查前置满足后的实际动作。外部催办才促成的步骤保留为干预记录，后续用同类自然交付验证改进。
 
-2026-12-22 更新。自部署服务端基线为 Multica v0.17.1，协作依据取自 `multica-4-dot@b9a2964`。图中省略主机地址、账户与单件授权信息。历史版本见 [v2 图册](../v2/README.md)。
+2026-12-23 更新。原生协作行为沿用 Multica v0.17.1 的验证基线。协作分工见[交付契约](../../v3/contracts/delivery.md)与[升级和退役记录](../../v3/project-collaboration-upgrade.md)。图中省略主机地址、账户与单件授权信息。历史版本见 [v2 图册](../v2/README.md)。
