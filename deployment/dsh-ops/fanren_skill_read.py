@@ -10,14 +10,14 @@ import sys
 import tempfile
 
 
-REV = "d83d4c4606c562048fefd67328432fa61dd332a1"
+REV = "d50a529d4118b46b31d0190da7250e5feb276183"
 REMOTE = "git@github.com:CF-FE/fanren-work.git"
 PINS = {
     "fanren-script": "2b3b24ef0ced1b77e9c4f63ffeacac9bafb217173356f13add98856e85734f85",
-    "fanren-assembly": "3ce1072a6672534b394bc90f57ab1f5c8b20fc259ffca241fd29fcfd671d4bbb",
-    "fanren-subtitle": "b55821badc32e5ac838e5305563a6a1d1cd8e3abe0de09625cbc2e3c0a9fa311",
+    "fanren-assembly": "f92bfc5a7efe72fde20501c4c0dc7c616405bac1ed7f43e895bcadbeeffb9d03",
+    "fanren-subtitle": "d8f106ca97f93d960d31b240f475e196607cdfbd86477d97cc832a930c527ef1",
     "fanren-visual": "68de5a3a9e71347a2c056af06b85488ab8b1845db511df89387fbb0c294bf8e9",
-    "fanren-audio": "f698d29d684911bd5e7df054734c89b3ade7c5f15d9339d3ccca0c2d7b08d830",
+    "fanren-audio": "6f4442a4bb4bd10678560e98e6c115d699af8db34e537d26b738fc6a1c96d5b4",
 }
 AGENTS = {"956acca2-b8a6-4c52-92fa-3718de77abb7", "189a1c3e-0601-4926-94a9-43ddb51cbc15",
           "ebe008e0-c3bf-455a-856c-453dcd34d0bd", "57fee1c5-429c-4f28-86a6-1194def8b3bd"}
@@ -83,17 +83,49 @@ def prepare():
         stage.rename(CACHE)
 
 
-def worktree():
+def resumed_leader(cwd, agent, task):
+    # v0.17.1 keeps the original .task_owner when resuming the leader session.
+    # Check the daemon's two independent bindings, never a caller-supplied path.
+    if (cwd.name != "workdir" or agent != "ebe008e0-c3bf-455a-856c-453dcd34d0bd"
+            or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", task)):
+        return False
+    ws = "e25be43b-82b6-419d-9085-bb5c5700b1af"
+    if os.getenv("MULTICA_WORKSPACE_ID") != ws:
+        return False
+
+    def marker(path):
+        if path.resolve() != path or not path.is_file():
+            raise ValueError("missing or redirected daemon marker")
+        obj = json.loads(path.read_bytes())
+        if not isinstance(obj, dict):
+            raise ValueError("invalid daemon marker")
+        return obj
+
+    owner = marker(cwd.parent / ".task_owner")
+    env = marker(cwd.parent / ".managed_env.json")
+    ctx = marker(cwd / ".multica/daemon_task_context.json")
+    return (owner.get("workspace_id") == env.get("workspace_id") == ws
+            and str(owner.get("task_id", ""))[-12:] == cwd.parent.name[-12:]
+            and env.get("managed_by") == "multica-daemon-managed-env"
+            and ctx.get("managed_by") == "multica-daemon-task"
+            and env.get("agent_id") == ctx.get("agent_id") == agent
+            and bool(env.get("issue_id")) and env["issue_id"] == ctx.get("issue_id"))
+
+
+def run_directory():
     cwd = Path.cwd().resolve()
     roots = (Path.home() / "multica_workspaces", Path.home() / "AppData/Local/MulticaReview/runs")
-    if (cwd.parents[2] not in roots or cwd.parent.parent.name != "cloud-work-bb5c5700b1af"
-            or not re.fullmatch(r"clou-\d+-[a-f0-9]{12}", cwd.parent.name) or cwd.name != "worktree"):
-        raise ValueError("expected a cloud-work isolated Run worktree")
+    # Native squad review runs use workdir (no repository checkout).
+    root = cwd.parent.parent.parent
+    if (root not in roots or cwd.parent.parent.name != "cloud-work-bb5c5700b1af"
+            or not re.fullmatch(r"clou-\d+-[a-f0-9]{12}", cwd.parent.name)
+            or not (cwd.name == "worktree" or (root == roots[0] and cwd.name == "workdir"))):
+        raise ValueError("expected an isolated cloud-work Run directory")
     agent = os.getenv("MULTICA_AGENT_ID")
     task = os.getenv("MULTICA_TASK_ID")
     if agent and agent not in AGENTS:
         raise ValueError("unassigned agent")
-    if task and not cwd.parent.name.endswith("-"+task[-12:]):
+    if task and not cwd.parent.name.endswith("-"+task[-12:]) and not resumed_leader(cwd, agent, task):
         raise ValueError("Run directory mismatch")
     return cwd
 
@@ -111,11 +143,11 @@ def materialize(target, data):
 def read_skill(name):
     if name not in PINS:
         raise ValueError("unknown skill")
-    cwd = worktree()
+    cwd = run_directory()
     data = verified(CACHE / name, name)
     # The runtime can checkpoint a Run's worktree and check it out again with
     # different line endings. Keep these exact bytes out of those checkpoints.
-    scratch = cwd / ("fanren-input-" + cwd.parent.name[-12:])
+    scratch = cwd / "fanren-skills"
     if not scratch.exists():
         scratch.mkdir()
         with (scratch / ".gitignore").open("xb") as stream:

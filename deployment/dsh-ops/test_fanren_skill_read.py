@@ -39,6 +39,50 @@ class SkillRead(unittest.TestCase):
         return reader.answer({"method": "tools/call",
                               "params": {"name": "read_fanren_skill", "arguments": params}})
 
+    def test_squad_workdir_and_out_of_scope_siblings(self):
+        directory = self.run_dir.with_name("workdir")
+        directory.mkdir()
+        with patch.object(Path, "cwd", return_value=directory):
+            result = self.call(skill=self.name)
+            relative = json.loads(result["content"][0]["text"])["directory"]
+            path = directory / relative
+            self.assertEqual((path / "SKILL.md").read_bytes(), self.files["SKILL.md"])
+            with patch.dict(os.environ, {"MULTICA_TASK_ID": "wrong-000000000000"}):
+                self.assertTrue(self.call(skill=self.name)["isError"])
+        self.assertEqual(relative, "fanren-skills/" + self.name + "-" + reader.REV[:12])
+        worker = self.call(skill=self.name)
+        self.assertEqual(relative, json.loads(worker["content"][0]["text"])["directory"])
+        for bad in (directory.parent, directory / "nested", directory.with_name("workdir2"),
+                    self.base / "AppData/Local/MulticaReview/runs" / directory.relative_to(
+                        self.base / "multica_workspaces")):
+            with patch.object(Path, "cwd", return_value=bad):
+                self.assertTrue(self.call(skill=self.name)["isError"])
+
+    def test_leader_resume_requires_same_issue_agent_and_workspace(self):
+        directory = self.run_dir.with_name("workdir")
+        (directory / ".multica").mkdir(parents=True)
+        agent = "ebe008e0-c3bf-455a-856c-453dcd34d0bd"
+        ws = "e25be43b-82b6-419d-9085-bb5c5700b1af"
+        owner = dict(workspace_id=ws, task_id="12345678-0000-0000-0000-1234567890ab")
+        meta = dict(managed_by="multica-daemon-managed-env", workspace_id=ws, agent_id=agent, issue_id="case")
+        context = dict(managed_by="multica-daemon-task", agent_id=agent, issue_id="case")
+        files = [(directory.parent / ".task_owner", owner),
+                 (directory.parent / ".managed_env.json", meta),
+                 (directory / ".multica/daemon_task_context.json", context)]
+        for path, item in files:
+            path.write_text(json.dumps(item))
+        with patch.object(Path, "cwd", return_value=directory), patch.dict(os.environ, {
+            "MULTICA_TASK_ID":"12345678-0000-0000-0000-ffffffffffff",
+            "MULTICA_AGENT_ID":agent, "MULTICA_WORKSPACE_ID":ws}):
+            self.assertEqual(reader.run_directory(), directory)
+            for path, item in files:
+                for key in item:
+                    path.write_text(json.dumps({**item, key: "other"}))
+                    self.assertTrue(self.call(skill=self.name)["isError"])
+                    path.write_text(json.dumps(item))
+            with patch.dict(os.environ, {"MULTICA_WORKSPACE_ID": "other"}):
+                self.assertTrue(self.call(skill=self.name)["isError"])
+
     def test_immutable_copy_and_changed_file(self):
         receipt = self.call(skill=self.name)
         directory = self.run_dir / json.loads(receipt["content"][0]["text"])["directory"]
@@ -47,6 +91,13 @@ class SkillRead(unittest.TestCase):
         (directory / "SKILL.md").write_bytes(b"changed")
         self.assertTrue(self.call(skill=self.name)["isError"])
         self.assertEqual((directory / "SKILL.md").read_bytes(), b"changed")
+
+    def test_existing_directory_is_not_taken_over(self):
+        dest = self.run_dir / "fanren-skills"
+        dest.mkdir()
+        (dest / "user.txt").write_bytes(b"untouched")
+        self.assertTrue(self.call(skill=self.name)["isError"])
+        self.assertEqual(list(dest.iterdir()), [dest / "user.txt"])
 
     def test_no_other_scope_or_corrupt_cache(self):
         for params in ({"skill": "../other"}, {"skill": self.name, "ref": "main"},
