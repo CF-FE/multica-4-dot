@@ -1,6 +1,6 @@
-# Vultr 上的 T5 受管签收与对账
+# jp-vps 上的 T5 受管签收与对账
 
-宿主为 `vps-herdr`。systemd 在启用后约 15 秒运行一次，之后每次结束 5 分钟后再运行。仅处理 `cloud-dot` 的 `t5-` 入箱事件，按受信项目目录选择观察、接管或收尾。部署文件清单见[从零部署手册](../../docs/deploy/t5-workspace-from-scratch.md)。启动器调用 `sweep.py` 调度，`projects.py` 按项目与原件决定能否写入，`managed.py` 提供核对网关认领、签收来源 Run 和信箱结果的共用函数。不要把候选发送程序、令牌或私聊内容装入该目录。
+宿主为 `jp-vps`。systemd 在启用后约 15 秒运行一次，之后每次结束 5 分钟后再运行。仅处理 `cloud-dot` 的 `t5-` 入箱事件，按受信项目目录选择观察、接管或收尾。部署文件清单见[从零部署手册](../../docs/deploy/t5-workspace-from-scratch.md)。启动器调用 `sweep.py` 调度，`projects.py` 按项目与原件决定能否写入，`managed.py` 提供核对网关认领、签收来源 Run 和信箱结果的共用函数。不要把候选发送程序、令牌或私聊内容装入该目录。
 
 启动器以 root 调度，子进程分别降到原服务 UID、GID，清空附加组。常规收件、查版本与回报均沿同一受管 OAuth 和原信箱 MCP。Worker 不再加载数据库环境文件。审批读取原服务配置中的项目字段和原目录只读凭据的临时只读挂载。SQLite 主文件只读，审批目录允许原 UID 创建 WAL 辅助文件。网关按实际交接号读动作账和原始参数指纹。服务升级时复核 run.py 中的 venv、信箱发行目录、Backend Python 小版本和原凭据路径。
 
@@ -29,7 +29,7 @@ Worker 只经两个原自有域名 MCP 使用独立 OAuth 注册，GitHub 主体
 
 ### 项目变化与升级
 
-Vultr 的 run.py 每轮核对 Decision Service 生效凭据与主配置，复用同版 t5_policy.py。从 /var/lib/t5-handoff/cutovers.json 只读取切换证据、代次和旧试点摘要。原 projects.json 限迁移核对，禁止用它还原授权。
+jp-vps 的 run.py 每轮核对 Decision Service 生效凭据与主配置，复用同版 t5_policy.py。从 /var/lib/t5-handoff/cutovers.json 只读取切换证据、代次和旧试点摘要。原 projects.json 限迁移核对，禁止用它还原授权。
 
 | 变化 | 处理 |
 | --- | --- |
@@ -47,6 +47,12 @@ Vultr 的 run.py 每轮核对 Decision Service 生效凭据与主配置，复用
 ## 云端读取
 
 在原 Task Mailbox 的 list_events 传 recipient=cloud-dot 和原游标，末页即使没有新事件也读 t5_reconciliation。status=current 时检查 mode、stages、attention、truncated、latest。latest 仅给出最近匹配单的 job_id、事件号、版本和摘要。attention 包含待核及未结项。无摘要、超过 12 分钟、未读完、落后、截断或异常时查原号，不能接管补发。不要凭摘要改变业务验收。此入口随原巡查读取，无额外通知和新定时任务。
+
+## 2026-12-23 宿主切换
+
+Vultr 保留原 HTTPS 和端口转发。JP 同机运行 Decision Service、网关、信箱和 T5，使用本机原始只读凭据挂载与原账本。过渡期的跨机审批读取器已停用。核对新宿主的服务用户后，分别为网关和信箱恢复路由目录与 bindings 子目录的只读和遍历权限。验证信箱身份能读取最新对账摘要。
+
+迁移时先停旧 timer 并等当前轮结束，保存信箱游标、写入意图、路由、切换证据与 OAuth。受 `systemd-creds` 保护的授权文件绑定宿主，须在安全通道内用原机解封、目标机同名重封。禁止把明文写入磁盘、日志或仓库。回退时先停 JP timer，按最新状态反向移交和重封，避免启用两个 Worker。
 
 ## 检查和回退
 

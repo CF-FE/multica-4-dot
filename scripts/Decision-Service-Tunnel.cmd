@@ -14,20 +14,21 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Threading;
+using System.Threading.Tasks;
 
 public static class DecisionTunnel
 {
     const int Port = 18768;
     static readonly AutoResetEvent logReady = new AutoResetEvent(false);
-    static string latestReconnect;
+    static string latestMessage;
 
     // A selected or blocked console may delay a message, never SSH supervision.
-    static void PrintReconnects()
+    static void PrintMessages()
     {
         for (;;)
         {
             logReady.WaitOne();
-            string line = Interlocked.Exchange(ref latestReconnect, null);
+            string line = Interlocked.Exchange(ref latestMessage, null);
             if (line != null)
             {
                 try { Console.WriteLine(line); }
@@ -43,16 +44,35 @@ public static class DecisionTunnel
         return false;
     }
 
+    static bool Healthy()
+    {
+        var request = WebRequest.CreateHttp("http://127.0.0.1:" + Port + "/health");
+        request.Proxy = null;
+        request.AllowAutoRedirect = false;
+        request.KeepAlive = false;
+        request.Timeout = request.ReadWriteTimeout = 3000;
+        try
+        {
+            using (var response = (HttpWebResponse)request.GetResponse())
+                return response.StatusCode == HttpStatusCode.OK;
+        }
+        catch (WebException error)
+        {
+            if (error.Response != null) error.Response.Close();
+            return false; // The SSH listener can be ready before its upstream.
+        }
+    }
+
     public static int Run(string ssh, string config)
     {
         bool owner;
         using (var single = new Mutex(true, @"Local\DecisionServiceTunnel-" + Port, out owner))
         {
             if (!owner || Listening()) return 3;
-            var logger = new Thread(PrintReconnects);
+            var logger = new Thread(PrintMessages);
             logger.IsBackground = true;
             logger.Start();
-            bool retry = false;
+            bool connectedBefore = false;
             var info = new ProcessStartInfo(ssh, "-F \"" + config + "\" -nNT -q"
                 + " -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=8"
                 + " -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
@@ -66,24 +86,40 @@ public static class DecisionTunnel
                     using (var child = Process.Start(info))
                     {
                         child.BeginErrorReadLine(); // Discard SSH diagnostics without waiting on the pipe.
-                        bool ready = false;
+                        bool listening = false, announced = false;
+                        Task<bool> probe = null;
+                        long nextProbe = 0;
                         var startup = Stopwatch.StartNew();
                         try
                         {
                             // Wait on the process handle, never on EOF from a log pipe.
                             while (!child.WaitForExit(500))
                             {
-                                if (Listening())
+                                if (!Listening())
                                 {
-                                    if (!ready && retry)
-                                    {
-                                        Interlocked.Exchange(ref latestReconnect,
-                                            DateTime.Now.ToString("[yyyy-MM-dd HH:mm:ss]") + " Reconnected.");
-                                        logReady.Set();
-                                    }
-                                    ready = true;
+                                    if (listening || startup.Elapsed.TotalSeconds >= 20) break;
+                                    continue;
                                 }
-                                else if (ready || startup.Elapsed.TotalSeconds >= 20) break;
+                                listening = true;
+                                if (announced) continue;
+
+                                // Probe off the supervision thread until the upstream is healthy.
+                                if (probe == null && startup.ElapsedMilliseconds >= nextProbe)
+                                {
+                                    probe = Task.Factory.StartNew<bool>(Healthy);
+                                    nextProbe = startup.ElapsedMilliseconds + 5000;
+                                }
+                                if (probe == null || !probe.IsCompleted) continue;
+                                if (probe.Result && !child.HasExited)
+                                {
+                                    Interlocked.Exchange(ref latestMessage,
+                                        DateTime.Now.ToString("[yyyy-MM-dd HH:mm:ss]") +
+                                        (connectedBefore ? " Reconnected." : " Connected.") +
+                                        " Decision Service 127.0.0.1:" + Port + " /health OK");
+                                    logReady.Set();
+                                    connectedBefore = announced = true;
+                                }
+                                probe = null;
                             }
                         }
                         finally
@@ -97,7 +133,6 @@ public static class DecisionTunnel
                         }
                     }
                 }
-                retry = true;
                 Thread.Sleep(5000);
             }
         }
