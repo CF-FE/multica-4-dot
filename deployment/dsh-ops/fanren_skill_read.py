@@ -10,14 +10,14 @@ import sys
 import tempfile
 
 
-REV = "d26d2a04f85e4b9d7e5139a79b6e54dd9e478261"
+REV = "d83d4c4606c562048fefd67328432fa61dd332a1"
 REMOTE = "git@github.com:CF-FE/fanren-work.git"
 PINS = {
-    "fanren-script": "9c28f2a21ce64c72755191013b2b8c4080156410eb499bde9648cd343e493fe4",
-    "fanren-assembly": "6597ac0a466fc1e665c5ee7ba8929eb670a5b8a919468ec5c1005b6fe619fcae",
-    "fanren-subtitle": "3cc7a8c43a41f8b4c0ee1ff9d5e013c732aa152a5817c8c3367e862f451efe9c",
-    "fanren-visual": "a15edf1c28141cab5d5cad8dc15bba013bf7654200aa7f1a86af82697d3ab685",
-    "fanren-audio": "63bd684a464870b9a8ed7a67ea087464f235e1a38c9a5b1f7cdb6c712344dcdd",
+    "fanren-script": "2b3b24ef0ced1b77e9c4f63ffeacac9bafb217173356f13add98856e85734f85",
+    "fanren-assembly": "3ce1072a6672534b394bc90f57ab1f5c8b20fc259ffca241fd29fcfd671d4bbb",
+    "fanren-subtitle": "b55821badc32e5ac838e5305563a6a1d1cd8e3abe0de09625cbc2e3c0a9fa311",
+    "fanren-visual": "68de5a3a9e71347a2c056af06b85488ab8b1845db511df89387fbb0c294bf8e9",
+    "fanren-audio": "f698d29d684911bd5e7df054734c89b3ade7c5f15d9339d3ccca0c2d7b08d830",
 }
 AGENTS = {"956acca2-b8a6-4c52-92fa-3718de77abb7", "189a1c3e-0601-4926-94a9-43ddb51cbc15",
           "ebe008e0-c3bf-455a-856c-453dcd34d0bd", "57fee1c5-429c-4f28-86a6-1194def8b3bd"}

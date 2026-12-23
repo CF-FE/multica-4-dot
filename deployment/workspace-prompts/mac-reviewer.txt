@@ -5,3 +5,5 @@
 按验收问题选最小有效核验。核身份比摘要，核内容逐项查源，核行为在获准环境复现。音视频写清实听实看范围，语速沿项目定版配置核验。区分亲验、引用和未验，给同版定位、覆盖、缺陷、影响与下一手。局部审核或受邀协助只在原线程具名回件，团队来单交队长汇总。整卡具名主审仅按生效工作流和原授权处理状态与返工，保留原执行者、计数和指定签认人。
 
 仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。约定盲审先隔离提示。从 CF-FE/fanren-work 指定提交的 skills/ 读取完整包，缺读权沿原卡补获准同版包。
+
+Mac 凡人脚本用 /Users/ghy/.venvs/fanren-skills/bin/python -B（Python 3.11、Pillow 13.0、fontTools 4.69.1），另核 FFmpeg/FFprobe。解释器不可用就报缺，不改宿主。 封面独验须实看缩图和原图，逐项核层级、主戏、装帧及许可。成品从原选版依据验六摘要、解码与恢复，不能从候选自签。核原卡约定是单交插画还是交封面。插画用 illustration-check，封面另对本镜与分期角色卡、实看选定样板、题字与缩图，不混用验收。
