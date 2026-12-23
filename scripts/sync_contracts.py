@@ -1,4 +1,4 @@
-"""手动发布已推送的交付契约、作业手册和执行模板。默认预演，不写入共享知识库。"""
+"""手动发布已推送的交付契约。默认预演，不写入共享知识库。"""
 import argparse
 from dataclasses import dataclass
 from difflib import unified_diff
@@ -21,8 +21,6 @@ SPECIFIC = "2032cd0d-d0c4-421f-a320-2cfa7619af96"
 # Each category has a workspace folder and a project folder of the same name.
 FOLDERS = {
     "contracts": ("交付契约", COMMON, SPECIFIC),
-    "manuals": ("作业手册", "96afd630-61ad-4834-b33d-d15f580b12b6", "4dc6e685-5ed0-45ab-b2f0-96ef2d35b204"),
-    "templates": ("执行模板", "bb0bfcdb-63cc-4e4b-8a4c-e0c64d503167", "c9ca3913-c983-4bd6-884c-eac25fdda49e"),
 }
 HOME = "b6c1968b-62be-460c-b044-6f6a4742eb8d"
 HOME_TITLE = "凡人项目制作与验收入口"
@@ -34,12 +32,6 @@ SOURCES = {
     "docs/contracts/subtitle.md": "字幕制作交付契约",
     "docs/contracts/cover.md": "封面制作交付契约",
     "docs/contracts/character-art.md": "角色绘画素材契约",
-    "docs/v3/manuals/leaf-task.md": "通用叶子任务作业手册",
-    "docs/manuals/subtitle.md": "凡人字幕作业手册",
-    "docs/manuals/audio.md": "凡人音频作业手册",
-    "docs/v3/templates/leaf-task.md": "通用叶子任务执行模板",
-    "docs/templates/subtitle.md": "凡人字幕执行模板",
-    "docs/templates/audio.md": "凡人音频执行模板",
 }
 # Pin IDs after initial publication. A missing pinned page must never be recreated.
 IDS = {
@@ -48,12 +40,6 @@ IDS = {
     "docs/contracts/subtitle.md": "6598d673-1b43-4375-b029-7cd38bff14e4",
     "docs/contracts/cover.md": "6193c152-1ea4-471e-8900-8d76262d2e2d",
     "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
-    "docs/v3/manuals/leaf-task.md": "4aeb4ac7-6797-4545-bedb-9d73407c4e2a",
-    "docs/manuals/subtitle.md": "c48d605d-0093-42cc-9667-4e42d619258e",
-    "docs/manuals/audio.md": "36547c6b-5a3b-4b39-8dc7-7d7ea76ed816",
-    "docs/v3/templates/leaf-task.md": "889a05a5-eb3f-4b3d-8eee-cb693650b3ec",
-    "docs/templates/subtitle.md": "15064690-21ef-4321-a67e-8d7bf7546cca",
-    "docs/templates/audio.md": "b1e3c934-e628-49eb-bcb3-dad556b2a449",
 }
 COMMIT = re.compile("[0-9a-f]{40}")
 
@@ -256,6 +242,7 @@ def navigation(pages):
 def previous_navigation(front, pages):
     """Accept only the exact generated block, including earlier partial releases."""
     require(front.count(ANCHOR) == 1 and front.count(NAV) <= 1, "首页锚点变化")
+    require("## 作业手册速查" not in front and "## 执行模板速查" not in front, "首页旧导航需人工核对")
     start = front.index(NAV) if NAV in front else front.index(ANCHOR)
     old = front[start:front.index(ANCHOR) + len(ANCHOR)]
     linked = {s: p for s, p in pages.items() if p and "mention://doc/" + p["id"] in old}

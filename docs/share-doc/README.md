@@ -1,8 +1,8 @@
 # 多智能体项目协作与解阻方案（当前实现：Multica）
 
-**[Multica v3 4+1 架构视图](v3/README.md)**　[五图合册 PDF](v3/multica-v3.pdf) · [逻辑与叶子拆分](v3/multica-logical.png) · [开发与资料使用](v3/multica-development.png) · [进程与主动解阻](v3/multica-process.png) · [部署与跨端独审](v3/multica-deployment.png) · [音轨换版场景](v3/multica-scenario.png)
+**[Multica v3 4+1 架构视图](v3/README.md)**　[五图合册 PDF](v3/multica-v3.pdf) · [逻辑与叶子拆分](v3/multica-logical.png) · [开发与资料使用](v3/README.md) · [进程与主动解阻](v3/multica-process.png) · [部署与跨端独审](v3/multica-deployment.png) · [音轨换版场景](v3/multica-scenario.png)
 
-分享图册可使用 v3 合册或单图，目录内附可编辑 SVG。[v2 历史图册](v2/README.md)及下方运维资料按原环境理解。安装与复验见 [T5.6 部署手册](../deploy/t5-workspace-from-scratch.md)。
+v3 合册的开发图为历史版本，当前资料分工见开发视图正文。[v2 历史图册](v2/README.md)及下方运维资料按原环境理解。安装与复验见 [T5.6 部署手册](../deploy/t5-workspace-from-scratch.md)。
 
 **已有主责直接续办，确需交办时沿原卡一次交给一名主责。** 首次交办写清交付目标、已知事实与在途工作、授权边界、验收人和回报时间。阶段产物交付或批次核收后，主责对照整卡目标，直接续办已获准的下一项；约定只做本阶段时，交清余项、接续人及所需决定。独立工作可并行提速时，由主责分工并收齐结果。缺许可，只请有权人决定具体动作。需独立复审，只交待审版本和标准。到期先核原请求、答复和在途。确需换人，只交剩余工作，原主责跟到新主责签收。
 

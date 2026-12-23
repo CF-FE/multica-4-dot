@@ -17,7 +17,7 @@ class Publication(unittest.TestCase):
     def setUp(self):
         self.output = self.enterContext(redirect_stdout(StringIO()))
         self.enterContext(patch.dict(sync.IDS))
-        self.new_paths = [path for path in sync.IDS if Path(path).parent.name != "contracts"]
+        self.enterContext(patch.dict(sync.SOURCES))
         for path, uid in sync.IDS.items():
             if not uid:
                 sync.IDS[path] = str(uuid4())
@@ -182,16 +182,25 @@ class Publication(unittest.TestCase):
         with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
             self.assertEqual(sync.sync(self.sources, manual=True), 0)
 
+    def test_retired_sources_stay_out_of_publication(self):
+        self.assertEqual(len(self.sources), 5)
+        self.assertEqual({src.category for src in self.sources}, {"contracts"})
+        self.assertEqual(set(sync.FOLDERS), {"contracts"})
+        for title in ("作业手册", "执行模板"):
+            self.front["content"] = f"## {title}速查\n\n" + sync.ANCHOR
+            with self.assertRaisesRegex(ValueError, "旧导航"):
+                sync.sync(self.sources, True)
+        self.assertFalse(self.changes)
+
     def legacy_home(self):
-        contracts = {}
-        for src in self.sources:
-            if src.category == "contracts":
-                contracts[src] = self.docs[sync.IDS[src.path]]
-            else:
-                del self.docs[sync.IDS[src.path]]
-                sync.IDS[src.path] = ""
-        block = sync.navigation(contracts)
+        block = sync.navigation({src: self.docs[sync.IDS[src.path]] for src in self.sources})
         self.front["content"] = self.front["content"].replace(sync.ANCHOR, block)
+        # Synthetic new contracts exercise first publication without registering retired sources.
+        self.new_paths = ["docs/contracts/example-a.md", "docs/contracts/example-b.md"]
+        for path in self.new_paths:
+            sync.SOURCES[path] = Path(path).stem
+            sync.IDS[path] = ""
+            self.sources.append(sync.Source(Path("."), "fanren-work", path, "a" * 40))
         return block
 
     def test_pending_sources_keep_existing_contracts_usable(self):
@@ -219,7 +228,7 @@ class Publication(unittest.TestCase):
             sync.sync(self.sources, True)
         self.assertFalse(self.changes)
 
-    def test_four_folders_partial_selection_lost_create_and_navigation(self):
+    def test_contract_partial_selection_lost_create_and_navigation(self):
         old = self.legacy_home()
         home_index = len(self.new_paths) + 1
         self.assertEqual(sync.sync(self.sources), home_index)
@@ -227,16 +236,16 @@ class Publication(unittest.TestCase):
         self.lost = True
         with patch("builtins.input", return_value=f"2,{home_index}"), patch.object(sync, "published", return_value="a"*40):
             self.assertEqual(sync.sync(self.sources, manual=True), 2)
-        self.assertIn("fanren-work/作业手册/凡人字幕作业手册", self.output.getvalue())
-        self.assertEqual(self.docs[self.changes[0][1]]["folder_id"], sync.FOLDERS["manuals"][2])
-        self.assertIn(old.split(sync.ANCHOR)[0], self.front["content"])
+        self.assertIn("fanren-work/交付契约/example-b", self.output.getvalue())
+        self.assertEqual(self.docs[self.changes[0][1]]["folder_id"], sync.FOLDERS["contracts"][2])
+        self.assertIn(old.split(sync.ANCHOR)[0].rstrip(), self.front["content"])
         self.assertNotIn("执行模板速查", self.front["content"])
         self.assertEqual(sync.sync(self.sources, True), len(self.new_paths))
         self.assertEqual(sync.sync(self.sources), 0)
         self.assertEqual([v for v, _ in self.changes].count("create"), len(self.new_paths))
         self.assertEqual(self.front["content"].count("mention://doc/"), len(self.sources))
-        self.assertIn("凡人音频作业手册", self.front["content"])
-        self.assertIn("凡人音频执行模板", self.front["content"])
+        self.assertIn("example-a", self.front["content"])
+        self.assertIn("example-b", self.front["content"])
         for src in self.sources:
             page, = [row for row in self.docs.values() if row["title"] == src.title]
             self.assertEqual(page["folder_id"], sync.FOLDERS[src.category][1 if src.path.startswith("docs/v3/") else 2])

@@ -13,13 +13,13 @@ do
             ;;
     esac
     if ! changes=$(git diff --no-ext-diff --no-textconv --no-renames --name-status \
-                         "$base" "$local_oid" -- docs/v3/contracts/ docs/v3/manuals/ docs/v3/templates/ 2>/dev/null)
+                         "$base" "$local_oid" -- docs/v3/contracts/ 2>/dev/null)
     then
-        printf >&2 '[交付契约、作业手册、执行模板] %s 缺少可比较的提交。推送后请运行 python3 -B scripts/sync_contracts.py --check。\n' "$remote_ref"
+        printf >&2 '[交付契约] %s 缺少可比较的提交。推送后请运行 python3 -B scripts/sync_contracts.py --check。\n' "$remote_ref"
         continue
     fi
     [ -n "$changes" ] || continue
-    printf >&2 '[交付契约、作业手册、执行模板] %s 有变化（A 新增、M 修改、D 删除）\n%s\n' "$remote_ref" "$changes"
+    printf >&2 '[交付契约] %s 有变化（A 新增、M 修改、D 删除）\n%s\n' "$remote_ref" "$changes"
     if [ "$remote_ref" = refs/heads/main ] && [ "$1" = origin ]; then
         printf >&2 '推送成功后运行 python3 -B scripts/sync_contracts.py --manual。\n'
     else

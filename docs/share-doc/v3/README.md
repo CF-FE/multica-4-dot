@@ -2,7 +2,7 @@
 
 **先确认谁能提供关键输入，再决定由谁接手。** 正常交接优先用 Multica 原生依赖、工作流和唤醒。只有原路无法可靠接回时，才补一次提醒或升级。跨端执行仍须核实际权限、原账和结果。
 
-[五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md) · [复盘与四张清单](../../v3/project-collaboration-retrospective.md)
+[历史五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md) · [复盘与四张清单](../../v3/project-collaboration-retrospective.md)
 
 ## 01　逻辑视图 · 谁对结果负责
 
@@ -14,15 +14,15 @@
 
 [可编辑 SVG](multica-logical.svg) · [拆分判据](../../v3/project-collaboration-proposal.md#负责人如何确认拆分到位) · [通用交付契约](../../v3/contracts/delivery.md)
 
-## 02　开发视图 · 契约、作业手册和执行模板分别管什么
+## 02　开发视图 · 契约、项目 Skill 与原卡
 
-![交付契约约定结果，作业手册说明方法，执行模板帮助建卡](multica-development.png)
+[旧版开发图](multica-development.png)仅供追溯。
 
 | 要回答的问题 | 依据 |
 |---|---|
 | 交什么，谁来验 | [交付契约](../../v3/contracts/delivery.md)定结果、范围与验收条件。项目有专业差异时引用项目契约 |
-| 怎么做，遇阻从哪里继续 | [作业手册](../../v3/manuals/leaf-task.md)给出前置、步骤、自检、恢复和交接方法。制作、审核和运维各取所需 |
-| 这次有什么不同 | [执行模板](../../v3/templates/leaf-task.md)只用于建卡。原生字段和定版材料已有的信息直接引用，不重复填写 |
+| 怎么做，遇阻从哪里继续 | [项目 Skill](../../v3/project-collaboration-upgrade.md)给出前置、步骤、自检、恢复和交接方法。制作、审核和运维各取所需 |
+| 这次有什么不同 | 本次差异留在原卡。原生字段和定版材料已有的信息直接引用，不重复填写 |
 
 简单事项一句交办，探索任务只约定下一验证点。共享页供查阅，在途任务沿用原卡指定的提交或获准同版附件。候选方法经自然交付核收后再据实复用。
 
@@ -37,7 +37,7 @@
 
 只确认有证据的层次，无需新增四次签收。经提醒才采用的方法可以证明用过，自主接续仍待自然样本验证。
 
-[可编辑 SVG](multica-development.svg) · [ADR-011](../../v3/decisions/011-delivery-contracts.md) · [共享资料发布](../../v3/contract-sync.md)
+[历史 SVG](multica-development.svg) · [ADR-011](../../v3/decisions/011-delivery-contracts.md) · [共享资料发布](../../v3/contract-sync.md)
 
 ## 03　进程视图 · 如何推进与恢复
 
@@ -71,7 +71,7 @@
 
 ![单集负责人撤下旧候选，核收新音轨，复核字幕，再交装配并回到篇章](multica-scenario.png)
 
-音轨换成 v2，字幕行仍可能显示就绪。负责人先撤下旧装配候选，核新音轨可用后查字幕岗有无在途。原卡引用的手册版本证明选版，字幕岗交回的音轨摘要、校时记录和独审证据用于核对实际执行。原封面未变就沿用原结论，装配后再核成品同步。此图为流程推演，实际验收以项目原卡为准。
+音轨换成 v2，字幕行仍可能显示就绪。负责人先撤下旧装配候选，核新音轨可用后查字幕岗有无在途。原卡引用的 Skill 版本证明选版，字幕岗交回的音轨摘要、校时记录和独审证据用于核对实际执行。原封面未变就沿用原结论，装配后再核成品同步。此图为流程推演，实际验收以项目原卡为准。
 
 [可编辑 SVG](multica-scenario.svg) · [单集示例与清单](../../v3/project-collaboration-proposal.md#4-单集示例与清单)
 
