@@ -14,6 +14,10 @@
 
 ### v3 交接与责任复查
 
+2026-12-22，[私有插件 1.0.46](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 明确无额外调用费的自有本地资源按需使用，原有限额照办。发行 `splugrel_6b2a4a2fb2648191b9bd5477cb9fedb3` 六件读回一致，App 绑定、私有范围不变。目标会话实载另核。
+
+2026-12-22，[私有插件 1.0.45](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 区分资料共享、写入和执行授权。发行 `splugrel_6b2a4053978481918c13c9d67a0f6121` 六件逐一读回，原 App 绑定与私有范围不变。目标会话实载另核。
+
 2026-12-22，[私有插件 1.0.44](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 明确定时只查漏、承接人及时交件和无有效回程时当轮解阻。发行 `splugrel_6b29ec9b9a0081918a36b6afecc5e4ec` 六件读回相符，App 绑定和受众不变。目标会话实载另验。
 
 2026-12-22，原 [私有插件 1.0.43](https://chatgpt.com/plugins/plugin_asdk_app_6b1625ca1a1881918aee399bd9a134e4) 统一作业手册定义和执行模板称谓。发行 `splugrel_6b29e37a861c819182bc8180b3d2c8a5` 六件读回一致，受众、绑定、权限和私聊核证未改。

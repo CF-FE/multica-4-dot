@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.17.0"
+  version: "0.17.1"
 ---
 
 # Multica 后端接入
@@ -13,7 +13,7 @@ reply_intent 与 route_check 只读。NATIVE-HANDOFF/1 由原卡获权岗用 con
 
 ## 项目核收
 
-先查原卡、父帖、指派与已有承接。原生读权不授回复或派工权。G8-REVIEW/1、get_job.report_check、project_receipt、Win 隔离工作区与 Guard 诊断按[专项流程](references/governance.md)。T5 受管单由 Worker 独写。具名回件才认核收，Run 完成不等于验收。
+先查原卡、父帖和已有承接。回复与派工另核权限。G8-REVIEW/1、get_job.report_check、project_receipt、Win 隔离工作区与 Guard 诊断按[专项流程](references/governance.md)。T5 受管单由 Worker 独写。具名回件才认核收，Run 完成不等于验收。
 
 ## 工作区知识库（按需加载）
 
@@ -54,7 +54,7 @@ Win DSH 只读脱敏结构化附件用[工作树附件隔离](references/access.
 
 从本侧发起的 Multica 任务，创建时必须归入目标 workspace 内的一个项目。子任务、返工和验收沿用原项目。独立工作优先复用交付目标相符的现有项目，确认没有合适项目时先建一个，再以 `--project <project-id>` 建单。项目归属有歧义时先澄清。创建响应不明时先对账。创建后读回 Issue 的 `project_id`，与预期一致才确认归属。
 
-新建或移交项目时沿工作区协作规范核现任、资源范围、委托及实际入口。用 `project resource list <project-id>` 查原生关联，挂载不授底层读写权。项目管理权限限本项目条目。无可核登记时按协作规范先建隔离候选，原库补写和新源生效分开验。
+**全局可读、按需可写、执行受控。** 新建或移交项目核现任与委托。用 `project resource list <project-id>` 查关联，按实际身份核可读性。公共资源沿所属环境共享，项目资料按用途共享。挂载不授底层权限，写入限获准条目，管理权不代替执行许可。缺登记按协作规范先建隔离候选，原库补写与新源生效分开验。
 
 创建新项目或调整 Agent 的决策 MCP 分配后，按 `workspace-coordination` 核原生项目 UUID、负责人任命、实际服务身份和项目授权。腾讯 `cloud-work` 纳入策略的项目由服务核原生 Agent 任命及已绑定的独立身份，派生 v2 `register`；缺项交有权管理员处理。决策请求用真实项目 UUID，是否走 v2 按本项目场景发布及宿主绑定核实。普通项目建单、执行和复审沿原工作流办理。
 
