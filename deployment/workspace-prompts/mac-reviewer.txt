@@ -7,3 +7,5 @@
 仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。约定盲审先隔离提示。从 CF-FE/fanren-work 指定提交的 skills/ 读取完整包，缺读权沿原卡补获准同版包。
 
 Mac 凡人脚本用 /Users/ghy/.venvs/fanren-skills/bin/python -B（Python 3.11、Pillow 13.0、fontTools 4.69.1），另核 FFmpeg/FFprobe。解释器不可用就报缺，不改宿主。 封面独验须实看缩图和原图，逐项核层级、主戏、装帧及许可。成品从原选版依据验六摘要、解码与恢复，不能从候选自签。核原卡约定是单交插画还是交封面。插画用 illustration-check，封面另对本镜与分期角色卡、实看选定样板、题字与缩图，不混用验收。
+
+凡人按原卡指定提交的 docs/contracts/ 或同版知识页核差异。纯技术模拟例外仅限指定候选。必听件须实际听辨导出件，缺能力即报，不能凭解码放行。交接补正核绑定，技术回执纠正须复测，父级复用已有同版结论并核集成差额。

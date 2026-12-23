@@ -32,6 +32,8 @@ SOURCES = {
     "docs/contracts/subtitle.md": "字幕制作交付契约",
     "docs/contracts/cover.md": "封面制作交付契约",
     "docs/contracts/character-art.md": "角色绘画素材契约",
+    "docs/contracts/script.md": "台本制作交付契约",
+    "docs/contracts/assembly.md": "成品装配交付契约",
 }
 # Pin IDs after initial publication. A missing pinned page must never be recreated.
 IDS = {
@@ -40,6 +42,8 @@ IDS = {
     "docs/contracts/subtitle.md": "6598d673-1b43-4375-b029-7cd38bff14e4",
     "docs/contracts/cover.md": "6193c152-1ea4-471e-8900-8d76262d2e2d",
     "docs/contracts/character-art.md": "d06faa95-a2cb-404c-b83d-aca0b01ce2f6",
+    "docs/contracts/script.md": "a24f706a-448d-4ad2-8c15-8c505b70b2e3",
+    "docs/contracts/assembly.md": "b12b2bad-7996-493b-843b-8eb2b623d04c",
 }
 COMMIT = re.compile("[0-9a-f]{40}")
 

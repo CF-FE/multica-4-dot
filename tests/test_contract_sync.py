@@ -183,7 +183,8 @@ class Publication(unittest.TestCase):
             self.assertEqual(sync.sync(self.sources, manual=True), 0)
 
     def test_retired_sources_stay_out_of_publication(self):
-        self.assertEqual(len(self.sources), 5)
+        self.assertEqual({Path(s.path).stem for s in self.sources},
+                         {"delivery", "script", "audio", "subtitle", "cover", "character-art", "assembly"})
         self.assertEqual({src.category for src in self.sources}, {"contracts"})
         self.assertEqual(set(sync.FOLDERS), {"contracts"})
         for title in ("作业手册", "执行模板"):
