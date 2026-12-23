@@ -1,44 +1,57 @@
 # Multica Backend MCP 部署、配置与升级手册
 
-适用于维护 Vultr MCP、腾讯云 Multica 和云端 Dot 连接的人。Dot 经公网 HTTPS 进入 Vultr。Vultr 按 `instance_id` 选择实例，经 EasyTier 调腾讯云的 Multica API。工作区协调员使用 Multica 原生运行时。跨端任务的原件、结果与签收由 Task Mailbox 保存。[组件分工](../../docs/decisions/001-dot-multica-gateway.md)
+自 2026-12-23 起，云端 Dot 沿用 Vultr 的 HTTPS 域名、OAuth 回调和 MCP 路径。Vultr 只处理公网入口和转发。网关、信箱及其项目归属查询套接字运行在 jp-vps。网关按 `instance_id` 选择实例，经 EasyTier 调腾讯云 Multica。[组件分工](../../docs/decisions/001-dot-multica-gateway.md)
 
 | 您要做的事 | 从哪里开始 |
 |---|---|
 | 查看正在运行的发行、入口与服务状态 | [现网速查](#现网速查) |
 | 首次在新 VPS 安装服务或接入 Dot | [首次部署](#首次部署)，按第 1–5 屏执行 |
 | 换腾讯云地址、轮换 PAT、新增实例或工作区 | [维护现网配置](#维护现网配置) |
-| 更新 Vultr 上的 MCP，或切回上一发行 | [升级与回退](#升级与回退) |
+| 更新 jp-vps 上的 MCP，或切回上一发行 | [升级与回退](#升级与回退) |
 | 跟进一周多次的上游发版，或升级腾讯云 Web、API、数据库迁移 | [跟进上游 Multica](#跟进上游-multica) |
 | 定位授权、派发和回程故障 | [故障定位](#故障定位) |
-| 部署受管原生唤醒、恢复未知回执 | [腾讯及 Vultr 发布顺序与验收](../../docs/native-wakeup-cloud.md) |
+| 部署受管原生唤醒、恢复未知回执 | [腾讯及 jp-vps 发布顺序与验收](../../docs/native-wakeup-cloud.md) |
 
 ## 现网速查
 
-腾讯实例已启用 9 项 Docs 写操作，工作区权限由 Multica 原生校验。Vultr 的 `current` 指向实际运行发行，主线构建的 `SOURCE-REVISION` 记录完整提交。[v0.14.2 兼容回执](#2026-12-09-v0142-网关兼容回执) · [Docs 维护工具回执](#2026-12-03-docs-维护工具回执) · [Docs 读取工具回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
+写操作以已加载的 `enabled_writes` 为准，工作区权限由 Multica 原生校验。jp-vps 的 `current` 指向实际运行发行，主线构建的 `SOURCE-REVISION` 记录完整提交。[v0.14.2 兼容回执](#2026-12-09-v0142-网关兼容回执) · [Docs 维护工具回执](#2026-12-03-docs-维护工具回执) · [Docs 读取工具回执](#2026-12-03-docs-网关换版回执) · [Decision Service v2 网关换版回执](#2026-12-01-decision-service-v2-网关换版回执) · [单笔接单部署回执](#单笔接单部署回执)
 
-在已配置 SSH 别名的工作机执行。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
+在已配置 SSH 别名的工作机执行。前两条分别核对 Vultr 转发和 JP 生产单元。最后一条只输出 Multica API 地址。仓库内用示例域名，现场地址从配置取。
 
 ```sh
-ssh vps-herdr 'systemctl show multica-backend.service -p ActiveState -p UnitFileState; readlink -f /opt/multica-backend/current'
-ssh vps-herdr 'test ! -f /opt/multica-backend/current/SOURCE-REVISION || cat /opt/multica-backend/current/SOURCE-REVISION'
-ssh vps-herdr 'systemctl show multica-backend-recover.timer -p LoadState -p ActiveState'
-ssh vps-herdr sudo /opt/multica-backend/enroll-pat --check
-ssh vps-herdr "sudo python3 -c 'import json; print(json.load(open(\"/etc/multica-backend/config.json\"))[\"instances\"][\"tencent\"][\"origin\"])'"
+ssh vps-herdr 'systemctl show migration-forward@8770.socket multica-backend.service multica-mailbox-project.socket -p Id -p ActiveState -p UnitFileState'
+ssh jp-vps 'systemctl show multica-backend.service multica-mailbox-project.socket migration-forward@8770.socket -p Id -p ActiveState -p UnitFileState; readlink -f /opt/multica-backend/current'
+ssh jp-vps 'test ! -f /opt/multica-backend/current/SOURCE-REVISION || cat /opt/multica-backend/current/SOURCE-REVISION'
+ssh jp-vps 'systemctl show multica-backend-recover.timer -p LoadState -p ActiveState'
+ssh jp-vps sudo /opt/multica-backend/enroll-pat --check
+ssh jp-vps "sudo python3 -c 'import json; print(json.load(open(\"/etc/multica-backend/config.json\"))[\"instances\"][\"tencent\"][\"origin\"])'"
 ```
 
-运行中的公网基址记录在 `/etc/multica-backend/oauth.env` 的 `MULTICA_MCP_PUBLIC_BASE_URL`，Dot 连接 URL 为该值加 `/mcp`。Vultr 本机监听 `127.0.0.1:8770`。持久状态位于 `/var/lib/multica-backend/`，包括派发账本和 OAuth 状态。私有配置与凭据位于 `/etc/multica-backend/`。版本化程序位于 `/opt/multica-backend/releases/`。
+在 jp-vps 读取 `/etc/multica-backend/oauth.env` 的 `MULTICA_MCP_PUBLIC_BASE_URL`，Dot 连接 URL 为该值加 `/mcp`。程序位于 `/opt/multica-backend/releases/`，私有配置与凭据位于 `/etc/multica-backend/`。生产状态目录 `/var/lib/multica-backend/` 包含 `actions.sqlite3`、`delivery.sqlite3` 和 OAuth 状态。
+
+| 位置 | 运行方式与预期 |
+| --- | --- |
+| Vultr | `headscale-ingress.service` 的 Caddy 指向 `127.0.0.1:8770`。该端口由 `migration-forward@8770.socket` 接收，配套服务经 EasyTier 转到 JP 私网端口。旧网关和项目归属 socket 均应为 `inactive/disabled`。 |
+| jp-vps | 同名转发 socket 只接收 Vultr，转到 JP 回环 `127.0.0.1:8770`。网关、项目归属 socket 及两机转发 socket 均应为 `active/enabled`。转发进程按连接激活。恢复定时器不随迁移启用。 |
+| 腾讯 | 原生 API、Guard 及唤醒门控留在腾讯。JP 发起[唤醒查询](../../docs/native-wakeup-cloud.md#发布与回退)，腾讯反向从 JP [读取任命](../unblock/appointment-ssh.md)。两条 SSH 通道各用独立身份。 |
+
+### 2026-12-23 跨机切换回执
+
+北京时间 14:02:45，jp-vps 已运行 `0.1.0-check-fd68c2143604`，源码提交 `fd68c21436043c8f1789d026d6b4781b176d72c7`。先用一致性副本和独立回环端口演练，停旧写入后封存生产状态，在 JP 校验归档摘要并恢复。两库完整性通过，动作 198 条 `confirmed`、6 条 `unknown`，派发 1 条 `accepted`、3 条 `confirmed`，均未重放。内外网 OAuth 发现、PKCE 及匿名 401 挑战通过，原云端连接读回实例。信箱身份查原项目返回 200，非项目路径返回 404。未演练真实写入或重新授权。
+
+**跨机回退**需先冻结写入、停相关定时器并核在途，从 JP 取得最新账本与 OAuth 状态。对账后再恢复到目标宿主，协调信箱项目查询、任命读取、唤醒及 [Guard 引用](../../authorization/docs/decision-service.md#部署与回退)。恢复 Vultr 原服务前先释放其回环转发端口，避免同时启用两套写者。旧主机凭据、账本和专用权限仍保留，未执行撤销。不能用切换前快照覆盖后续进展。
 
 ## 首次部署
 
-第 1–5 屏适用于一台新主机。已有服务直接进入现网配置或升级章节。工作机命令从仓库根目录执行。Vultr 安装和切换命令使用 Bash 的 root 终端。
+第 1–5 屏适用于新环境。已有服务直接进入现网配置或升级章节。工作机命令从仓库根目录执行。服务安装和切换使用 jp-vps 的 Bash root 终端。第 5 屏的 Caddy 配置在 Vultr 处理。
 
 ## 第 1 屏 · 核对公开入口和两种身份
 
-首次安装时实测 Vultr 使用 Python `3.14.4`、systemd `259`。ngrok 的 HTTPS 隧道指向 `headscale-ingress.service` 的 `127.0.0.1:19080`，Caddy `2.11.7` 使用 `/etc/headscale-ingress/Caddyfile`。信箱、Decision 与 Multica 的精确路由共用一个 `route`，旧 gateway 在末尾兜底。新主机先核已有路由、端口与 Caddy 启动方式。当前主机使用 `run --config`、`admin off` 和信号重载。
+首次安装时的 ngrok 隧道仅供历史追溯。现网在 Vultr 使用 `headscale-ingress.service` 和 `/etc/headscale-ingress/Caddyfile`。新环境先核公网监听、Caddy 启动方式、两端转发单元和实际私网 ACL。只允许 Vultr 到 JP 的服务端口及回包，勿将应用直接监听在公网。
 
 | 由谁操作 | 屏幕上需确认的值 |
 | --- | --- |
-| Vultr 入口维护者 | 从现有 ngrok 入口回读获准的 HTTPS origin。`PUBLIC_BASE` 为该 origin 加 `/multica-backend`。沿用同一域名和隧道时没有新 DNS 记录。若需改域名，域名所有者先核对 DNS、隧道绑定及证书，后续两种回调也按新地址重核。 |
+| Vultr 入口维护者 | 从现有 Caddy 入口回读获准的 HTTPS origin。`PUBLIC_BASE` 为该 origin 加 `/multica-backend`。沿用同一域名和入口时没有新 DNS 记录。若需改域名，域名所有者先核对 DNS、隧道绑定及证书，后续两种回调也按新地址重核。 |
 | GitHub OAuth App 所有者 | 核现有 App 是否获准复用。追加 `${PUBLIC_BASE}/auth/callback` 为精确回调并保留原回调。现行 GitHub 支持同 App 最多十条回调，此拓扑无须为多一个回调而新建 App。若现有 App 不获准共享、没有可用回调额度或所有者要求独立密钥与撤销边界，则为 Multica 另建 App。无需扩大通配范围。用实际登录者的 GitHub **数字用户 ID** 做准入，认证请求为 `read:user`。 |
 | Multica 实例所有者 | 确认已登记的专属 Multica 账号及其原生 `user_id`。没有专属账号才新建。为该账号签发有效期受控的 `mul_` PAT，按试点实例、工作区和项目配置原生权限，核对工作区与现任协调员 UUID。私有项目需具备实际项目资格。GitHub 登录身份和 Multica 写入主体各自独立核对。 |
 
@@ -52,7 +65,7 @@ GitHub 管理页上的 **Authorization callback URL** 是 GitHub 回向本 MCP �
 rtk proxy bash deployment/multica-backend/build-release.sh /absolute/path/to/new-release
 ```
 
-由维护者将整个发布目录复制到 Vultr 的私有暂存路径。另从同一份已核源码复制 [scripts/enroll_multica_pat.py](../../scripts/enroll_multica_pat.py) 到暂存目录，供第 3 屏安装。它单独交付。保留本次发行包中的 `verify-route.py`、unit 和模板，后续换版与回退会使用。到 Vultr root 终端执行。以下以 `0.1.0-r1` 为示例，每次发行使用唯一标签。
+由维护者将整个发布目录复制到 jp-vps 的私有暂存路径。另从同一份已核源码复制 [scripts/enroll_multica_pat.py](../../scripts/enroll_multica_pat.py) 到暂存目录，供第 3 屏安装。它单独交付。保留本次发行包中的 `verify-route.py`、unit 和模板，后续换版与回退会使用。到 jp-vps root 终端执行。以下以 `0.1.0-r1` 为示例，每次发行使用唯一标签。
 
 ```bash
 cd /absolute/path/to/uploaded-release
@@ -63,9 +76,9 @@ bash install-release.sh "/opt/multica-backend/releases/$RELEASE_ID"
 
 准备脚本校验文件哈希，在新目录创建独立 `.venv`，从 PyPI 安装与锁中哈希匹配的 wheel，并验证依赖及服务模块导入。脚本使用独立 pip 配置，不继承个人镜像与凭据。失败时该目录保留供诊断，重试使用新的发行目录。可在隔离机用同一脚本将发行装到 `/tmp` 下的新绝对路径。切换 `current`、安装 unit 和启动由第四屏执行。
 
-## 第 3 屏 · 在 Vultr 私密终端录入配置
+## 第 3 屏 · 在 jp-vps 私密终端录入配置
 
-首次配置在上传的发行目录、Vultr root 终端执行。目录权限为 `0700`，私有文件归 `root:root`、`0600`。以下初始化命令要求配置目录尚不存在。已有安装使用后面的现网维护步骤。GitHub 凭据可复用已获准的 App，签名材料和 OAuth 状态归新服务独立持有。
+首次配置在上传的发行目录、jp-vps root 终端执行。目录权限为 `0700`，私有文件归 `root:root`、`0600`。以下初始化命令要求配置目录尚不存在。已有安装使用后面的现网维护步骤。GitHub 凭据可复用已获准的 App，签名材料和 OAuth 状态归新服务独立持有。
 
 ```bash
 (
@@ -94,7 +107,7 @@ bash install-release.sh "/opt/multica-backend/releases/$RELEASE_ID"
 
 若新 ChatGPT 连接的专属 redirect URI 尚未生成，以团队控制的精确 loopback 测试 URI 做启动探测，例如本机测试客户端的 `http://127.0.0.1:18770/callback`。先完成下一屏的无需登录探测，再在 ChatGPT 创建原生连接，抄回该连接显示的精确 URI，用它替换测试 URI 并重启本服务，随后在同一连接做 OAuth。平台若在展示 URI 前阻断注册，保留拒绝回执，由连接管理方从该连接取值再继续。
 
-在 Multica 专属账号的 **设置 → API Token** 生成 PAT。根据上表填好两个配置文件，再在 Vultr 的私密交互终端运行下列命令。录入工具按指定实例请求 `GET /api/me`，确认原生用户 UUID 匹配后才保存 PAT，校验结果只显示状态。
+在 Multica 专属账号的 **设置 → API Token** 生成 PAT。根据上表填好两个配置文件，再在 jp-vps 的私密交互终端运行下列命令。录入工具按指定实例请求 `GET /api/me`，确认原生用户 UUID 匹配后才保存 PAT，校验结果只显示状态。
 
 ```bash
 sudoedit /etc/multica-backend/config.json /etc/multica-backend/oauth.env
@@ -107,13 +120,13 @@ G8 的写入同时使用 OAuth 的 `write`、实例的 `enabled_writes` 和专�
 
 回程查询获准后，在同一 `oauth.env` 加 `MULTICA_BACKEND_MAILBOX_URL` 与 `MULTICA_BACKEND_MAILBOX_SUBJECT`，向主服务与按需启用的恢复 unit 增加 `LoadCredential=mailbox-token:/etc/multica-backend/mailbox-token`，用本服务专用且已核准的信箱读取令牌及后续换证方式。包装器从 unit 凭据读取令牌。其他 Multica 实例需给运行该实例的 unit 配同名 `pat_credential`，每实例使用自己的凭据文件。
 
-Vultr 的接单身份是 `service:multica-mailbox-reader`。主服务从 `40-task-mailbox-reader.conf` 加载上述凭据，并从 `/etc/multica-backend/mailbox-intake.env` 读取 HTTPS 信箱入口与预期主体。信箱只开放 `whoami` 和按原 `job_id` 调用的 `get_job`。每次读取都核对腾讯实例、`cloud-work`、收件人、回报路由及项目的原生归属，覆盖现有和今后新增的项目。此身份无法读取结果版本或事件列表。结果已读仍沿获准的结果收件方查询。
+jp-vps 的接单身份是 `service:multica-mailbox-reader`。主服务从 `40-task-mailbox-reader.conf` 加载上述凭据，并从 `/etc/multica-backend/mailbox-intake.env` 读取 HTTPS 信箱入口与预期主体。信箱只开放 `whoami` 和按原 `job_id` 调用的 `get_job`。每次读取都核对腾讯实例、`cloud-work`、收件人、回报路由及项目的原生归属，覆盖现有和今后新增的项目。此身份无法读取结果版本或事件列表。结果已读仍沿获准的结果收件方查询。
 
 ### 校验信箱原单的项目归属
 
-Vultr 同主机部署的 Task Mailbox 通过 `/run/multica-mailbox-project.sock` 读取项目归属。这个 Unix socket 归 `root:task-mailbox`，权限为 `0660`。Task Mailbox 的受限读取身份先核目标与收件人，再调用 `GET /api/projects/{规范小写 UUID}`。独立进程从 systemd 读取现有腾讯实例配置与网关专属凭据，向 Multica 核对专属账号身份以及项目的真实工作区。查询成功时仅返回 `id` 和 `workspace_id`。新增项目通过下一次原生查询验证，沿用同一工作区。原生账号看不到的项目、工作区不符或暂时无法读回时，信箱保留拒绝状态。
+jp-vps 上的 Task Mailbox 通过 `/run/multica-mailbox-project.sock` 读取项目归属。这个 Unix socket 归 `root:task-mailbox`，权限为 `0660`。Task Mailbox 的受限读取身份先核目标与收件人，再调用 `GET /api/projects/{规范小写 UUID}`。独立进程从 systemd 读取现有腾讯实例配置与网关专属凭据，向 Multica 核对专属账号身份以及项目的真实工作区。查询成功时仅返回 `id` 和 `workspace_id`。新增项目通过下一次原生查询验证，沿用同一工作区。原生账号看不到的项目、工作区不符或暂时无法读回时，信箱保留拒绝状态。
 
-首次安装在 Vultr root 终端执行。先核对 Task Mailbox 的组名为 `task-mailbox`、网关当前发行可运行，以及腾讯配置下已登记 cloud-work。将下列三个文件从已核源码复制到私有暂存目录，再从暂存目录执行。
+首次安装在 jp-vps root 终端执行。先核对 Task Mailbox 的组名为 `task-mailbox`、网关当前发行可运行，以及腾讯配置下已登记 cloud-work。将下列三个文件从已核源码复制到私有暂存目录，再从暂存目录执行。
 
 ```sh
 install -m 0644 project-scope.py /opt/multica-backend/project-scope.py
@@ -135,13 +148,13 @@ runuser -u task-mailbox -- curl --noproxy '*' --fail --silent --show-error \
 
 ## 第 4 屏 · 启动回环服务，核验 OAuth 发现
 
-从私有暂存发布目录执行首次安装。先确认 `8770` 无监听。`current` 初次用 `ln -s` 建立，已存在时走后文换版操作。独立 unit 用 `LoadCredential` 注入配置和 PAT，应用 OAuth 值由包装器从 unit 凭据读取。journal 和 state 按本服务保管。
+从私有暂存发布目录执行首次安装。确认 JP 回环端口空闲，并核实同端口的私网监听仅为预期转发 socket。`current` 初次用 `ln -s` 建立，已存在时走后文换版操作。独立 unit 用 `LoadCredential` 注入配置和 PAT，应用 OAuth 值由包装器从 unit 凭据读取。journal 和 state 按本服务保管。
 
 ```bash
 read -r -p 'Verified public base ending /multica-backend: ' PUBLIC_BASE
 (
     set -eu
-    listeners=$(ss -H -ltn 'sport = :8770')
+    listeners=$(ss -H -ltn 'sport = :8770 and src 127.0.0.1')
     test -z "$listeners"
     test ! -e /etc/systemd/system/multica-backend.service
     systemd-sysusers "$PWD/multica-backend.sysusers.conf"
@@ -159,7 +172,7 @@ read -r -p 'Verified public base ending /multica-backend: ' PUBLIC_BASE
 
 ## 第 5 屏 · 公布精确路由，再授权 Dot
 
-入口维护者获准操作共享 Caddy 后，在现有 `route` 内、旧 gateway 兜底之前插入 `caddy-route.example`。工作副本和回退副本都放在 root 可控的原配置目录。对比只增加此片段，匹配精确 MCP / OAuth 路径，保留 well-known 路径、Host、查询及 Cookie。当前共享 Caddy 未启用访问日志，若现场开过日志，先屏蔽本服务路由的访问日志以保护 OAuth 查询参数。
+先在 JP 核应用回环，再从 Vultr 核同一回环端口经过两端转发后可用。现网已有路由，无需重复插入。首次公开时，Vultr 入口维护者在获准操作共享 Caddy 后，将 `caddy-route.example` 插入现有 `route` 内、旧 gateway 兜底之前。工作副本和回退副本都放在 root 可控的原配置目录。对比只增加此片段，匹配精确 MCP / OAuth 路径，保留 well-known 路径、Host、查询及 Cookie。当前共享 Caddy 未启用访问日志，若现场开过日志，先屏蔽本服务路由的访问日志以保护 OAuth 查询参数。
 
 ```bash
 LIVE=/etc/headscale-ingress/Caddyfile
@@ -176,6 +189,7 @@ sudoedit "$CANDIDATE"  # 将 caddy-route.example 的片段放入现有 route 的
     mv -T -- "$CANDIDATE" "$LIVE"
     systemctl kill --kill-whom=main --signal=SIGUSR1 headscale-ingress.service
 )
+# 在 Vultr 的暂存目录准备同版 verify-route.py，并设置与 JP 一致的 PUBLIC_BASE。
 # 读回 Caddy 重载完成后执行探测。
 python3 verify-route.py "$PUBLIC_BASE"
 ```
@@ -186,7 +200,7 @@ python3 verify-route.py "$PUBLIC_BASE"
 
 ## 第 6 屏 · 按需启用原请求恢复
 
-只读试点可保持恢复定时器未安装。后续获准自动续办时，从同一发行安装 `multica-backend-recover.service` 和 `.timer`。oneshot 共享同一个 `current` venv、系统账号、实例配置与 SQLite 状态。它按当前授权处理原台账，`accepted` 可能续发，`unknown` 只核原生对象。案件从台账取得关联，未受理的信箱来件由既有流程处理。腾讯云的 Run 补报器有独立单元与职责。
+本节命令在 jp-vps 执行。本次迁移保留历史未决记录，恢复定时器未启用。后续获准自动续办时，从同一发行安装 `multica-backend-recover.service` 和 `.timer`。oneshot 共享同一个 `current` venv、系统账号、实例配置与 SQLite 状态。它按当前授权处理原台账，`accepted` 可能续发，`unknown` 只核原生对象。案件从台账取得关联，未受理的信箱来件由既有流程处理。腾讯云的 Run 补报器有独立单元与职责。
 
 ```bash
 (
@@ -206,12 +220,12 @@ journalctl -u multica-backend-recover.service -n 10 --no-pager
 
 | 变更 | 修改位置 | 生效和验收 |
 |---|---|---|
-| 同一套 Multica 更换 IP、域名或端口 | `/etc/multica-backend/config.json` → `instances.tencent.origin`。值为协议、主机和可选端口，例如 `https://multica.example.org`，路径留空 | 先从 Vultr 核实新主机的归属、TLS 或 EasyTier 路径，再按下方步骤验证账号和原项目。公网 MCP 的 issuer/resource 相同时，Dot 沿用现有连接 |
+| 同一套 Multica 更换 IP、域名或端口 | `/etc/multica-backend/config.json` → `instances.tencent.origin`。值为协议、主机和可选端口，例如 `https://multica.example.org`，路径留空 | 先从 jp-vps 核实新主机的归属、TLS 或 EasyTier 路径，再按下方步骤验证账号和原项目。公网 MCP 的 issuer/resource 相同时，Dot 沿用现有连接 |
 | 新增 VPS 或工作区 | 新的独立 Multica 设新 `instance_id`、专属 `pat_credential` 与 `expected_user_id`。同一实例只新增工作区时，在 `workspaces` 增加其 UUID、现任协调员及该工作区的关联属性 | 新凭据在主 unit 及已使用的恢复 unit 中分别加 `LoadCredential=<凭据名>:/etc/multica-backend/<凭据名>`，执行 `systemctl daemon-reload`。通过 Dot 的 `list_instances`、`get_workspace`、`get_coordinator` 查回正确实例和人员 |
 | 更换公网入口或 OAuth 回调 | `/etc/multica-backend/oauth.env`、相应隧道/Caddy 路由、GitHub App 的服务回调和 Dot 连接配置。GitHub 回调为 `${PUBLIC_BASE}/auth/callback`。ChatGPT 客户端回调使用管理页显示值 | 按新公网基址重跑探针，确认 issuer、资源和注册端点，随后在目标 Dot 上完成该资源的 OAuth 登录。复用 GitHub App 时保留其他服务仍在使用的回调 |
 | 调整某个写动作或信箱回程 | 改实例的 `enabled_writes` 或工作区的回程身份与关联属性 | 核对 OAuth scope、专属账号的项目及 Agent 访问权。新增授权动作按原 `request_id` 查 Issue 和实际 Run，带信箱的业务另核原 job 结果版本及读确认 |
 
-**更换后端地址。** 在 Vultr 私密 Bash 终端先把原 `config.json` 复制到 root 专用备份目录并记下路径，再执行下列命令。若格式检查或 `--check` 失败，恢复原配置再重试。主服务只在重启时取得新的 systemd 凭据快照。
+**更换后端地址。** 在 jp-vps 私密 Bash 终端先把原 `config.json` 复制到 root 专用备份目录并记下路径，再执行下列命令。若格式检查或 `--check` 失败，恢复原配置再重试。主服务只在重启时取得新的 systemd 凭据快照。
 
 ```bash
 (
@@ -224,21 +238,21 @@ journalctl -u multica-backend-recover.service -n 10 --no-pager
 )
 ```
 
-**轮换 PAT。** 在同一 Multica 专属账号生成新 PAT。在工作机执行下列命令。第一条通过 SSH 分配交互终端，输入无回显。第二条使服务重新加载 `/etc/multica-backend/multica-pat`。随后用 Dot 读取一个既有项目和指定 Run，验证成功再撤销旧 PAT。GitHub OAuth 和 MCP 签名密钥有各自的生命周期。[换证脚本](../../scripts/enroll_multica_pat.py)
+**轮换 PAT。** 在同一 Multica 专属账号生成新 PAT。在工作机执行下列命令。第一条通过 SSH 分配交互终端，输入无回显。第二条使服务重新加载 `/etc/multica-backend/multica-pat`。随后用 Dot 读取一个既有项目和指定 Run，验证成功后再按授权处理旧 PAT。该文件还由 Decision Service 及目录同步单元加载，轮换前先盘点全部消费者，协调更新并分别核对加载结果。GitHub OAuth 和 MCP 签名密钥有各自的生命周期。[换证脚本](../../scripts/enroll_multica_pat.py)
 
 ```sh
-ssh -t vps-herdr sudo /opt/multica-backend/enroll-pat --instance tencent --replace
-ssh vps-herdr 'sudo /opt/multica-backend/enroll-pat --check && sudo systemctl restart multica-backend.service && systemctl is-active multica-backend.service'
+ssh -t jp-vps sudo /opt/multica-backend/enroll-pat --instance tencent --replace
+ssh jp-vps 'sudo /opt/multica-backend/enroll-pat --check && sudo systemctl restart multica-backend.service && systemctl is-active multica-backend.service'
 ```
 
 ## 升级与回退
 
-Vultr 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thread`。本机在 systemd 内访问 OAuth 文件时，默认 io_uring 实现曾返回 `Cannot allocate memory`。在独立临时目录里复现故障并验证线程实现后，云端 OAuth 读取恢复。升版时保留该 drop-in，除了探测未登录路由，再从已授权的云端客户端读取一次项目。
+jp-vps 的 `30-oauth-file-io.conf` 为主服务设置 `Environment=CAIO_IMPL=thread`。本机在 systemd 内访问 OAuth 文件时，默认 io_uring 实现曾返回 `Cannot allocate memory`。在独立临时目录里复现故障并验证线程实现后，云端 OAuth 读取恢复。升版时保留该 drop-in，除了探测未登录路由，再从已授权的云端客户端读取一次项目。
 
-**升级 Vultr MCP。** 从第 2 屏开始，先构建、验证并安装到新的 `/opt/multica-backend/releases/<发行号>`。新发行在自己的 venv 安装和执行 `pip check`，期间旧发行继续服务。保留旧发行及对应的原发布包，比较新旧 unit、代理片段和状态库兼容性。
+**升级 jp-vps MCP。** 从第 2 屏开始，先构建、验证并安装到新的 `/opt/multica-backend/releases/<发行号>`。新发行在自己的 venv 安装和执行 `pip check`，期间旧发行继续服务。保留旧发行及对应的原发布包，比较新旧 unit、代理片段和状态库兼容性。
 
 1. 在维护窗口记录当前 `readlink -f /opt/multica-backend/current`、timer 的 active/enabled 状态及尚待确认的请求。暂停新的业务写入。如果恢复 timer 活跃，临时 `systemctl stop multica-backend-recover.timer`，等待已启动的 oneshot 完成。对已发出的请求按原键查 Multica，再停主服务。
-2. 在 Vultr root 终端做一致性备份。以下命令在两种写进程均停止后执行。备份目录会包含凭据、OAuth 状态和 SQLite 账本，留在受控存储。若备份失败，保持原 `current`，用原发行恢复服务和先前活跃的 timer。
+2. 在 jp-vps root 终端做一致性备份。以下命令在两种写进程均停止后执行。备份目录会包含凭据、OAuth 状态和 SQLite 账本，留在受控存储。若备份失败，保持原 `current`，用原发行恢复服务和先前活跃的 timer。
 
 ```bash
 (
@@ -298,13 +312,13 @@ Vultr 从 `0.1.0-wake-074fc5835666` 切换至 `0.1.0-thread-232b90daa34d`。发�
 1. **发现候选。** 在仓库根目录执行 `python3 scripts/check_multica_release.py`。报告列出上游正式版、部署比较基线和各候选的官方变更链接。[发行检查工作流](../../.github/workflows/check-multica-release.yml)在默认分支且 Actions 启用时，计划每天北京时间 09:23 检查，也支持手动运行。
 2. **验证影响。** 对比 [兼容清单](../../compatibility/candidate_versions.json) 和发布说明。在具备隔离 Docker 环境的工作机运行 `python3 scripts/check_multica_candidate.py --isolated`，或手动运行 [GitHub 候选版检查](../../.github/workflows/check-multica-candidate.yml)。看 JSON 的逐项结果及退出码，`2` 表示证据或前置条件不足。账号归属、跨工作区拒绝、静默评论与触发 Run 是关键回归项。源码比对、原生测试路由和实际发行镜像要分别留证。[候选版验证](../../docs/archive/插件与升级/multica-backend-candidate.md)
 3. **升级腾讯云。** 按[腾讯云升级手册](../../docs/tencent-upgrade.md)核镜像及 Compose，停写后备份 **Multica PG17 和上传卷**，验证可恢复后再执行目标版迁移。回切前核实数据库迁移兼容性。镜像切回无法撤销已执行的数据库迁移。Task Mailbox 使用的 win-work PostgreSQL 18.7 独立维护。
-4. **从调用方复验。** 从 Vultr 核专属 PAT、项目、Issue 与 Run。从 Dot 验工具和目标对象，再按影响范围核写动作、腾讯云补报和原信箱回程。将镜像版本、适配器发行号、时间及实际通过的能力记入对应回执。2026-11-20 的记录里，腾讯云镜像为 `v0.11.0`，`v0.11.1` 为已发现的候选。[已记录的版本差距](../../docs/multica-backend-tasks.md#当前发行差距)
+4. **从调用方复验。** 从 jp-vps 核专属 PAT、项目、Issue 与 Run。从 Dot 验工具和目标对象，再按影响范围核写动作、腾讯云补报和原信箱回程。将镜像版本、适配器发行号、时间及实际通过的能力记入对应回执。2026-11-20 的记录里，腾讯云镜像为 `v0.11.0`，`v0.11.1` 为已发现的候选。[已记录的版本差距](../../docs/multica-backend-tasks.md#当前发行差距)
 
 ## 故障定位
 
 | 现象 | 先查哪一层 | 恢复后的证据 |
 |---|---|---|
-| 公网 404/502 或 OAuth 发现失败 | 在 Vultr 从原发布包运行 `python3 verify-route.py "$PUBLIC_BASE" --local-only`。本机通过后查 Caddy 精确路径、Host、ngrok 和 HTTPS，再去掉 `--local-only` 重跑 | 回环 health 200，公网未认证 MCP 401，两个发现文档均 200，issuer 和资源与基址一致 |
+| 公网 404/502 或 OAuth 发现失败 | 先在 jp-vps 从原发布包运行 `python3 verify-route.py "$PUBLIC_BASE" --local-only`。JP 通过后在 Vultr 核回环健康和两端转发，最后查 Caddy 精确路径、Host 和 HTTPS，再去掉 `--local-only` 重跑 | 回环 health 200，公网未认证 MCP 401，两个发现文档均 200，issuer 和资源与基址一致 |
 | Dot 提示登录或回调不匹配 | 分别核 GitHub App 回向 MCP 的 `/auth/callback` 和 MCP 回向 ChatGPT 的精确 redirect URI。变更 issuer、域名或签名密钥后在目标连接重新授权 | Dot 实际发现工具，并读回 `tencent` 与工作区协调员 |
 | 工具返回上游 401、403 或目标不可见 | 运行 `enroll-pat --check` 核 Multica 用户 UUID，随后核注册的工作区、私有项目资格、Agent 访问范围及允许动作 | 用同一主体成功核到原对象。其他工作区对象依旧按原生权限处理 |
 | 写入超时、已建卡却缺结果 | 按原 `request_id`、原 Issue 和 Run 查派发账本，再查原 job 的结果版本及 ACK。`unknown` 保留作只读对账。恢复 timer 只处理本服务已受理的请求 | 原件、实际 Run 和结果关联可追溯。信箱不可用时原生内部任务仍可独立查询 |
@@ -372,7 +386,7 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 
 [独立复检](thread://01a233e9-152b-7840-9817-a3fc671acb94?hostId=local)读回修正版并复跑 103 项网关测试，确认子评论回执与历史查询范围两项关闭。复检会话仍发现 26 项工具。目标云端 Dot 待刷新后核对 41 项工具，并在首次获准的文档写入后读回同一页面的目录、修订号和正文。
 
-从 `main` 合入后重新构建时，将完整提交保存在发行目录的 `SOURCE-REVISION`，并将其纳入发行校验清单。按[现网速查](#现网速查)核对 Vultr 当前目录和实际提交。
+从 `main` 合入后重新构建时，将完整提交保存在发行目录的 `SOURCE-REVISION`，并将其纳入发行校验清单。按[现网速查](#现网速查)核对 jp-vps 当前目录和实际提交。
 
 ## 2026-12-09 v0.14.2 网关兼容回执
 
@@ -385,9 +399,9 @@ Vultr 从 `0.1.0-docs-816d9073ecf3` 切至 `0.1.0-docs-write-d94d00a1d93c`。whe
 
 ### Authorization Guard 只读接入
 
-腾讯先部署授权服务，代码目录含 `read_api.py` 和 `board.sql`。执行 `board_access.sql` 后执行 `read_api.sql`。将腾讯 `/etc/multica-guard/cert.pem` 的**公开证书**经已验证 SSH 通道安装到 Vultr `/opt/multica-backend/guard.pem`，属主 root、模式 0644，核两端 SHA-256 一致。切勿复制私钥。私网 10.207.56.3:18443 必须可达。换证时重新核对，证书不符时暂停查询。
+腾讯先部署授权服务，代码目录含 `read_api.py` 和 `board.sql`。执行 `board_access.sql` 后执行 `read_api.sql`。将腾讯 `/etc/multica-guard/cert.pem` 的**公开证书**经已验证 SSH 通道安装到 jp-vps `/opt/multica-backend/guard.pem`，属主 root、模式 0644，核两端 SHA-256 一致。切勿复制私钥。私网 10.207.56.3:18443 必须可达。换证时重新核对，证书不符时暂停查询。
 
-按原发行流程部署，原 OAuth 单主体、实例 PAT 和 enabled_writes 不变。六项只读工具均需 instance_id=tencent、workspace_id 和 project_id。仅启用凡人 CLOU-121，网关每次重读原生卡和身份，腾讯再次验证连接身份及原生可见性后以只读角色取同一看板投影。禁用时撤下 Vultr 证书并回退网关，撤销读取角色成员资格，保留审计与执行数据。
+按原发行流程部署，原 OAuth 单主体、实例 PAT 和 enabled_writes 不变。六项只读工具均需 instance_id=tencent、workspace_id 和 project_id。仅启用凡人 CLOU-121，网关每次重读原生卡和身份，腾讯再次验证连接身份及原生可见性后以只读角色取同一看板投影。证书也用于 [Guard 引用同步](../../authorization/docs/decision-service.md#部署与回退)。仅停网关读取时保留共享证书，按批准范围调整读取角色，保留审计与执行数据。
 
 - list_authorizations、list_authorization_events、list_authorization_policies 可选 issue_id、level、action、status、since、until（带时区，左闭右开）、limit、after。按最新活动排序，complete 仅表示本次投影分页已读完。换筛选或记录变化后从第一页重新核对。
 - get_authorization、check_authorization、get_authorization_receipt 另需 issue_id 与 从列表读回的当前 scope。check 再传 action=representative.register，仅诊断基线、期限、余额、当前独立核验是否缺失及是否存在待核范围的撤销信号。receipt 再传原 execution_id，未知先对账。

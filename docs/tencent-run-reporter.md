@@ -65,7 +65,9 @@ Multica v0.11.0 的普通账号 PAT 继承账号权限，workspace member 仍能
 
 ## 信箱与生产核验
 
-**信箱所有者**在 Vultr 的 `TASK_PLATFORM_ACCESS_FILE` 按前述最小范围登记专用来源和 `token_sha256`。该身份只使用 HTTP 来源认证，项目查看权按收件方原授权办理。策略由写端在进程启动时加载。[授权实现](https://github.com/CF-FE/task-mailbox-mcp/blob/main/platform_service/access.py)
+2026-12-23 起，腾讯补报器沿用原 HTTPS 地址，经 Vultr 转发至 jp-vps。信箱核心 SQLite 在 JP，平台观测仍由 Win-work PostgreSQL 保存。核对观测写入时要同时查 JP 的 `task-mailbox-pg-forward.service` 和原观测回执。
+
+**信箱所有者**在 jp-vps 的 `TASK_PLATFORM_ACCESS_FILE` 按前述最小范围登记专用来源和 `token_sha256`。该身份只使用 HTTP 来源认证，项目查看权按收件方原授权办理。策略由写端在进程启动时加载。[授权实现](https://github.com/CF-FE/task-mailbox-mcp/blob/main/platform_service/access.py)
 
 读取授权到位后，启用 timer，观察首次自然触发并核对原件与回执。默认轮询间隔为前一轮结束后一分钟。服务账户无登录 shell，unit 的 capability 集合为空；可写持久目录为 `/var/lib/multica-run-reporter`，权限 `0700`。
 

@@ -26,9 +26,9 @@
 
 ## 实例地址、授权与换证
 
-实例目录由服务端的 `MULTICA_MCP_CONFIG` 指向，systemd 从 Vultr 私有的 `/etc/multica-backend/config.json` 提供快照。`instances.<实例标识>.origin` 是 **Multica API 的 origin**，形如 `https://multica.example.org`，不带 `/api` 或自定义路径。工作区在所属实例的 `workspaces` 下登记。云端工具只接受 `instance_id`；将同一实例迁到另一个地址时修改 `origin`，核实专属账号与工作区在该实例的对应关系，然后重启本服务并读回。自托管 HTTP 私网只在固定内网 IP 和已核实的加密 overlay 上显式启用 `allow_private_http`。若是另一套独立实例，新增实例标识和独立凭据。云端的公网入口及 GitHub 服务回调由 `MULTICA_MCP_PUBLIC_BASE_URL` 单独配置。[配置样例](../deployment/multica-backend/config.example.json) · [OAuth 路由](AUTH.md)
+实例目录由服务端的 `MULTICA_MCP_CONFIG` 指向，systemd 从 jp-vps 私有的 `/etc/multica-backend/config.json` 提供快照。`instances.<实例标识>.origin` 是 **Multica API 的 origin**，形如 `https://multica.example.org`，不带 `/api` 或自定义路径。工作区在所属实例的 `workspaces` 下登记。云端工具只接受 `instance_id`；将同一实例迁到另一个地址时修改 `origin`，核实专属账号与工作区在该实例的对应关系，然后重启本服务并读回。自托管 HTTP 私网只在固定内网 IP 和已核实的加密 overlay 上显式启用 `allow_private_http`。若是另一套独立实例，新增实例标识和独立凭据。云端的公网入口及 GitHub 服务回调由 `MULTICA_MCP_PUBLIC_BASE_URL` 单独配置。[配置样例](../deployment/multica-backend/config.example.json) · [OAuth 路由](AUTH.md)
 
-在 Vultr 上执行 `sudo /opt/multica-backend/enroll-pat --replace`，无回显输入新的 Multica PAT。脚本先通过当前实例的 `/api/me` 对比预期用户 UUID，再原子替换配置指向的凭据文件。默认实例为 `tencent`，默认凭据源文件为 `/etc/multica-backend/multica-pat`。原服务在运行时执行 `sudo systemctl restart multica-backend.service`，使 systemd 加载新凭据；核读后可在 Multica 撤销旧 PAT。[换证工具源码](../scripts/enroll_multica_pat.py)
+在 jp-vps 上执行 `sudo /opt/multica-backend/enroll-pat --replace`，无回显输入新的 Multica PAT。脚本先通过当前实例的 `/api/me` 对比预期用户 UUID，再原子替换配置指向的凭据文件。默认实例为 `tencent`，默认凭据源文件为 `/etc/multica-backend/multica-pat`。原服务在运行时执行 `sudo systemctl restart multica-backend.service`，使 systemd 加载新凭据；共享凭据轮换前须核对 Decision Service 和目录同步等消费者，按[换证步骤](../deployment/multica-backend/README.md#维护现网配置)协调加载与复核。[换证工具源码](../scripts/enroll_multica_pat.py)
 
 在仓库根目录运行以下命令。服务端测试使用已安装 `./mcp[test]` 的 Python 3.11+ 独立环境；仓库级测试覆盖补报、读取及发行检查。
 

@@ -4,6 +4,8 @@
 
 每轮先从官方 Releases 选定已获准的 tag，解析到完整提交，记录各组件当前实际版本、目标版本、升级范围和维护窗口。核对这个版本的发布说明、适用平台、Compose、数据库迁移、API 与授权变化。服务端前后端和本轮纳入的宿主以同一 Multica 版本为目标。Skill、Backend MCP 和云端插件各自记录发行版本及验证范围。[官方发布](https://github.com/multica-ai/multica/releases) · [项目升级规范](../AGENTS.md#multica-升级规范)
 
+服务发布前核对[JP 异机备份和恢复演练](../deployment/jp-backup/README.md)及[旧身份盘点](deploy/jp-migration-inventory.md)。日常快照不能代替本次停写后备份。
+
 ## 通用执行清单
 
 开始前，定好本轮的官方版本，记下完整 Git 提交，把涉及的服务、机器和工作区列进[版本台账](#先建版本台账)。需要管理员或账号本人操作的步骤见[人工参与表](#哪些步骤需要人工参与)。
@@ -12,7 +14,7 @@
 2. [ ] **更新 Multica 源码仓库。** 在腾讯云 `/opt/multica` 拉取同一个官方 tag。先保存本机部署配置，再切换到该 tag 对应的提交，读回实际检出的提交。[源码更新步骤](tencent-upgrade.md#1-核对当前状态并准备目标版本)
 3. [ ] **运行脚本切换服务。** 前后端镜像和 `/opt/multica` 源码都准备好后，确认维护时间和在途任务，在腾讯云运行 `sudo /opt/upgrade-multica.sh "$target_tag"`。脚本负责备份和演练迁移。切换后，检查容器实际版本、数据库、API 和网页。[腾讯云服务端](#1-腾讯云服务端)
 4. [ ] **逐台更新 CLI 和 Daemon。** 列全机器，等该机的任务结束，按原安装方式更新 CLI 并重启 Daemon。两者都要读到目标版本，并确认机器重新上线、能连回原工作区。[宿主 CLI 和 Daemon](#2-宿主-cli-和-daemon)
-5. [ ] **更新 `multica-backend`。** 把仓库的 Skill 同步到各工作区，核对内容和 Agent 挂载。跑 MCP 的现有测试，再用它从新版 Multica 读取项目、任务和 Run。如果新版接口或权限变化影响现有功能，先在隔离环境验证修复，再发布 MCP。[Skill](#3-multica-backend-skill) · [Vultr Backend MCP](#4-vultr-multica-backend-mcp)
+5. [ ] **更新 `multica-backend`。** 把仓库的 Skill 同步到各工作区，核对内容和 Agent 挂载。跑 MCP 的现有测试，再用它从新版 Multica 读取项目、任务和 Run。如果新版接口或权限变化影响现有功能，先在隔离环境验证修复，再发布 MCP。[Skill](#3-multica-backend-skill) · [JP Backend MCP](#4-jp-multica-backend-mcp)
 6. [ ] **核对 Multica Backend Cloud 云端插件。** 读回云端发行、随包的 `multica-dot` Skill 和 App 绑定，在目标云端会话实际查询新版 Multica。包内容或绑定需要更新时，沿原插件发布新版。[云端插件](#5-multica-backend-cloud-云端插件)
 7. [ ] **按台账逐项核对。** 确认源码、运行中的镜像、CLI 和 Daemon 都到了目标版本，线上 Skill 跟仓库一致，MCP 和云端插件已在新版服务端验过。离线或推迟的项目记下当前版本、负责人和补齐时间。[升级回执](#升级回执)
 
@@ -39,7 +41,7 @@
 | 情况 | 谁需要参与，如何操作 | 执行人接回后核对 |
 |---|---|---|
 | 尚未确认生产切换范围或维护窗口，或在途 Run 需要强制处置 | 本轮负责人确认目标版本、窗口和影响范围。需强制切换时，由有权人明确决定如何处置在途 Run。 | 范围、时间及处置结果与现场状态一致。 |
-| 腾讯云、Vultr 或某台宿主只有管理员能操作 | 由对应管理员在目标机器按下方对应章节完成需特权的步骤。仅能本人登录的设备，由设备持有人执行安装或重启。 | 实际部署或进程版本、健康检查及原绑定。 |
+| 腾讯云、jp-vps、Vultr 或某台宿主只有管理员能操作 | 由对应管理员在目标机器按下方对应章节完成需特权的步骤。仅能本人登录的设备，由设备持有人执行安装或重启。 | 实际部署或进程版本、健康检查及原绑定。 |
 | CLI 登录失效、MCP 连接需要重新同意 OAuth，或确需轮换 PAT | 账号持有人在官方登录页完成登录或同意。换 PAT 时，由获准的维护者在目标主机的无回显提示中输入。 | 原身份、授权范围，以及项目、Issue 和 Run 的读取。 |
 | 线上 Skill 的管理权限仅在工作区管理员手中 | 管理员按原 Skill ID 和最新 revision 同步仓库内容。[平台同步步骤](../skills/multica-backend/references/access.md#管理员挂载技能) | 线上正文、引用文件及原有 Agent 挂载。 |
 | 需要实际领单或生产写入验收，当前授权仅覆盖只读检查 | 由有权人指定验证卡、允许的动作和业务验收人，或亲自执行限定动作。 | 原卡、Run、真实输出及回传，业务结论由指定验收人确认。 |
@@ -74,7 +76,9 @@
 - [ ] 在仓库更新 Skill 版本、上游命令与权限差异、部署基线和当前引用。记录官方发行、目标 CLI 检查和实际部署验收各自的证据，保留历史实测。
 - [ ] 在目标 Multica 工作区对照线上内容和原挂载。沿用原 Skill ID 和最新 revision，先同步变更的引用文件，再同步正文。读回线上版本、正文、所需参考文件和既有 Agent 挂载状态。[仓库 Skill](../skills/multica-backend/SKILL.md) · [平台同步步骤](../skills/multica-backend/references/access.md#管理员挂载技能)
 
-## 4. Vultr Multica Backend MCP
+## 4. JP Multica Backend MCP
+
+- [ ] 在 jp-vps 核应用、发行与账本。在 Vultr 核原 Caddy 入口和 `migration-forward@8770.socket`，不得在旧网关目录切版。按[现网速查](../deployment/multica-backend/README.md#现网速查)核两端状态。
 
 - [ ] 对照目标版涉及的 REST 路由、响应字段和权限语义，跑仓库契约测试，并在目标 Multica 部署上通过已部署 MCP 读回项目、Issue 和指定 Run。
 - [ ] 如果兼容性核对通过，记录现有 MCP 发行与已验证的 Multica 版本即可。如果契约变化或需支持已获准的新能力，先在隔离环境验证受影响的写入、对账和回执，再按手册换版。切换后读回 MCP 发行、入口及项目、Issue 和 Run。[候选版隔离验证](archive/插件与升级/multica-backend-candidate.md) · [MCP 升级与回退](../deployment/multica-backend/README.md#升级与回退)

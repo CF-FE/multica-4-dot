@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enroll or rotate a Multica PAT on Vultr, after verifying its native account."""
+"""Enroll or rotate a Multica PAT on the active Multica Backend host, after verifying its native account."""
 
 import argparse
 from contextlib import closing

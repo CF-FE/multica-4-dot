@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily JP collaboration archive collection
+
+[Timer]
+OnCalendar=*-*-* 00:20:00 UTC
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

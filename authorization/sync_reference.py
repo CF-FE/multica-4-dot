@@ -1,4 +1,4 @@
-"""Vultr-only pull. No write API on Guard. Reruns reconcile the same execution IDs."""
+"""Run on the active Decision Service ledger host. No write API on Guard. Reruns reconcile the same execution IDs."""
 from http.client import HTTPSConnection
 from pathlib import Path
 import json

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Restricted login shell for the Vultr wakeup writer."""
+"""Restricted login shell for the Multica Backend wakeup writer."""
 
 import os
 import re

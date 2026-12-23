@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily JP collaboration snapshot
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

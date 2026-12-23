@@ -2,7 +2,7 @@
 
 本目录提供云端 Dot（G8）连接 Multica 的装配素材。Vultr 的真实 HTTPS MCP 入口、OAuth 挑战和发现文档已于 2026-11-20 核验。云端连接管理页的注册、目标 Dot 登录以及原生调用回执分别核对。[部署回执](../deployment/multica-backend/README.md)
 
-服务侧逐屏装配、授权与读回见 [Vultr 部署指南](../deployment/multica-backend/README.md)。
+服务侧逐屏装配、授权与读回见 [JP 服务与 Vultr 转发部署指南](../deployment/multica-backend/README.md)。
 
 | 素材 | 用途 |
 | --- | --- |

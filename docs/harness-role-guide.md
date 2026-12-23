@@ -16,7 +16,7 @@ G8 向各工作区协调员交办的统一约定见[职责与协作规范](../sk
 
 项目负责人有独立的任命、项目权限和验收要求。新建或换任时见[项目负责人怎么配](#项目负责人怎么配)。
 
-Decision Service 部署在外网 Vultr VPS，由 `decision-service.service` 监听回环端口 8768，对外服务路径为 `/decision-service/mcp`。2026-11-20 已核对生产单元运行状态和云端决定读回。[服务部署说明](https://github.com/CF-FE/decision-service/blob/main/docs/deployment.md)
+Decision Service 由 jp-vps 的 `decision-service.service` 监听回环端口 8768。云端仍走 Vultr 的 `/decision-service/mcp`，Win-work 的本地隧道直连 JP。排查时分别核对 JP 应用、Vultr 转发和调用端身份。[服务部署说明](https://github.com/CF-FE/decision-service/blob/main/docs/deployment.md)
 
 **找人入口**　进入 `cloud-work → 智能体 → Mike`。Mike 可在工作区内查现任负责人、按能力与权限找适配角色、汇总进度和转交工作。目标明确、归属清楚时可直达项目负责人。查人或查进度时直接答复，受托转交时沿原卡跟到接手；执行和验收由各自的责任人办理。需留存的事项从所属项目的原 Issue 交办，验收人仍以原任务约定为准。按 `system_key=mika` 可识别内置岗位，显示名、绑定和可调用范围以工作区智能体详情为准。
 
