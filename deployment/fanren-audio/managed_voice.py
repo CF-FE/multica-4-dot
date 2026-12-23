@@ -284,8 +284,16 @@ class Job:
         grant, = [r for r in rules if r["action"] == "recording.claim" and execution in r["executions"]]
         receipt = guard["request"](token, dict(task=actor["task"], scope=grant["id"], mode="receipt",
                                                execution=execution))
+        expected_task=actor["task"]
+        if self.ticket.get("previous_claim") is not None:
+            import t001_carry as old
+            require(self.ticket["previous_claim"]==old.LINK and self.ticket["run_id"]==actor["task"]
+                    and old.target(self.ticket) and slot==old.SLOT and self.operation=="recording.produce",
+                    "different retained claim")
+            old.check_parent(receipt,actor["task"])
+            expected_task=old.RUN
         require(receipt["status"] == "writer_returned" and receipt["execution"] == execution
-                and receipt["scope"] == grant["id"] and receipt["task"] == actor["task"]
+                and receipt["scope"] == grant["id"] and receipt["task"] == expected_task
                 and receipt["action"] == "recording.claim" and receipt["decision"] == grant["decision_id"],
                 "unconfirmed parent claim")
         return guard, actor
@@ -323,20 +331,16 @@ class Job:
                 "generation not confirmed")
         return dict(version=reply["version"], ticket=reply["ticket"])
 
-    def launch(self, ctx, slot, run, session, nvml, resources):
+    def prepare_local(self, ctx, slot, run, session, resources, actor):
+        """Freeze the same request and environment before creating the suspended launcher."""
         require(ctx.base_files_verified if getattr(ctx,"base",None) is not None else ctx.customvoice_files_verified == 13, "model handles required")
-        _, actor, *_ = self.preflight(slot)
+        require(actor["task"] == run and ctx.controls.token_session()["Windows_session_id"] == session,
+                "different local worker")
         request = self.request_binding(ctx, slot, self.output)
-        ctx.controls.plain(self.output.parent)
-        self.output.mkdir()
         nonce = secrets.token_hex()
-        path = self.output / "request.json"
-        write_new(path, dict(request,run_id=run,api_action=self.action,session=session,
-                             nonce_sha256=sha256(nonce.encode()).hexdigest(),utc=ctx.controls.utc()))
-        digest = ctx.runtime.digest(path)
-        cache = self.output / "cache"
-        cache.mkdir()
         budget = resources["budget_bytes"]
+        require(type(budget) is int and budget > 0, "missing budget")
+        cache = self.output / "cache"
         ctx.controls.GPU_ADMISSION = dict(baseline_used=resources["gpu"]["used"], B=budget)
         env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HOME=str(cache),
                    NUMBA_CACHE_DIR=str(cache/"numba"), PYTHONNOUSERSITE="1")
@@ -344,6 +348,28 @@ class Job:
                     "MULTICA_TASK_ID":actor["task"],"MULTICA_AGENT_ID":actor["agent"]})
         if env.get("MULTICA_TASK_ENV_FILE"):
             env.pop("MULTICA_TOKEN",None)
+        # Only env stays with the original native launcher, never in the request.
+        body = dict(request,run_id=run,api_action=self.action,session=session,
+                    nonce_sha256=sha256(nonce.encode()).hexdigest())
+        return json.dumps(body,ensure_ascii=True),env
+
+    def publish_local(self, ctx, slot, frozen):
+        body = json.loads(frozen)
+        expected = self.request_binding(ctx, slot, self.output)
+        require(body == dict(expected,run_id=body["run_id"],api_action=self.action,
+                             session=ctx.controls.token_session()["Windows_session_id"],
+                             nonce_sha256=body["nonce_sha256"]), "staged input changed")
+        ctx.controls.plain(self.output.parent)
+        self.output.mkdir()
+        path = self.output / "request.json"
+        write_new(path,dict(body,utc=ctx.controls.utc()))
+        (self.output / "cache").mkdir()
+        return ctx.runtime.digest(path)
+
+    def launch(self, ctx, slot, run, session, nvml, resources):
+        _, actor, *_ = self.preflight(slot)
+        frozen,env = self.prepare_local(ctx,slot,run,session,resources,actor)
+        digest = self.publish_local(ctx,slot,frozen)
         job = ctx.controls.supervise([],env,self.entry.parent,self.output,[self.output],nvml,
                                      WALL_SECONDS,PRIVATE_LIMIT,self.output/"stop.txt","qwen")
         return self.output, dict(run_id=run, api_action=self.action, request_sha256=digest, resources=resources, job=job)

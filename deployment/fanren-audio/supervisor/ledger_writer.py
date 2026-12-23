@@ -53,7 +53,14 @@ def _run(request, mode):
                 and proof["receipt_id"] == doc["receipt_id"], "wrong ledger binding")
         ws._ledger(path, scope, doc, history=True)
         require(digest(path.read_bytes()) == proof["reconciled_sha256"], "unreconciled ledger")
-        intent = dict(binding=b, execution=proof["coordinates"], subject=first_pair.claim_only(b))
+        prior=proof.get("transfer")
+        execution=proof["coordinates"]
+        if prior is not None:
+            import t001_carry as old
+            require(prior==old.LINK and old.target(identity) and mode in ("read","complete")
+                    and proof["reconciled_sha256"]==old.LEDGER,"invalid debit transfer")
+            execution=old.PREVIOUS
+        intent = dict(binding=b, execution=execution, subject=first_pair.claim_only(b))
         # Enumeration errors must not hide stop markers or pending writes.
         names = {entry.name.casefold() for entry in folder.iterdir()}
         exists = pending.name in names
@@ -74,7 +81,7 @@ def _run(request, mode):
             return dict(key=request,binding_sha256=digest(canonical(b)),pending=intent if exists else None,
                         debited=debited,latest=not exists and rows==expected)
 
-        coords = intent["execution"]
+        coords = proof["coordinates"]
         require(identity["owner_id"] == scope["writer"] and
                 all(identity[k]==coords[k] for k in ("run_id","window_id")), "different run")
         if mode != "read":

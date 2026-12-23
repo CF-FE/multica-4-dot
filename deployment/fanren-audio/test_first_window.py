@@ -25,6 +25,8 @@ class Handoff(TestCase):
         self.allow=Mock(return_value=True)
 
     def read(self,*a):
+        if a==("issue","comment","list",w.FIRST_ISSUE,"--full"):
+            return self.proof
         if "--roots-only" in a:
             return [dict(self.native.rows[0],reply_count=len(self.native.rows)-1)]
         rows=self.native.read(*a)
@@ -44,6 +46,90 @@ class Handoff(TestCase):
 
     def recover(self):
         return engine.recover(self.read,self.coords,supervisor=self.valid)
+
+    def failed_attempt(self):
+        self.coords["slot_id"]="T001_000_089"
+        ident=self.send()["window_id"]
+        self.native.clock+=w.WINDOW
+        self.proof=[self.native.comment(i,None,"confirmed",issue_id=w.FIRST_ISSUE) for i in w.FAILED_REFS]
+        data=[[q["id"],q["author_id"],q["source_task_id"],w.sha256(b"confirmed").hexdigest()] for q in self.proof]
+        digest=w.sha256(engine.json.dumps(data,separators=(",",":")).encode()).hexdigest()
+        self.enterContext(patch.multiple(w,FAILED_OWNER=self.coords["owner_id"],
+            FAILED_WINDOW=ident,FAILED_PROOF=digest,
+            FAILED_GRANT_SHA=w.sha256(self.native.rows[-1]["content"].encode()).hexdigest()))
+        def post(req):
+            self.native.rows.append(self.native.comment(uid(311),req["parent"],req["content"],
+                author_type="member",author_id=w.FAILED_MEMBER,source_task_id=None))
+            if self.native.lost:
+                raise TimeoutError("ack lost")
+            return uid(311)
+        self.operator=Mock(side_effect=post)
+
+    def settle(self):
+        return engine.settle_failed_plan(self.read,self.operator,self.coords,
+            supervisor=self.valid,progress=None,recheck=self.allow)
+
+    def test_failed_plan_lost_ack_and_archive(self):
+        self.failed_attempt()
+        self.native.lost=True
+        with self.assertRaises(TimeoutError):
+            self.settle()
+        self.assertEqual(self.recover()["status"],"failed_plan")
+        self.assertEqual(self.settle()["failure_id"],uid(311))
+        self.operator.assert_called_once()
+        pending,closed=engine._paths(self.coords)
+        self.assertFalse(pending.exists())
+        self.assertFalse((closed/"return.json").exists())
+        self.assertTrue((closed/"failure.json").exists())
+        self.native.rows.append(dict(self.native.rows[-1],id=uid(312)))
+        with self.assertRaises(ValueError):
+            self.recover()
+
+    def test_failed_plan_requires_exact_clearance(self):
+        self.failed_attempt()
+        self.allow.return_value=False
+        with self.assertRaises(ValueError):
+            self.settle()
+        self.allow.return_value=True
+        with patch.dict(self.proof[1],content="changed"),self.assertRaises(ValueError):
+            self.settle()
+        for change in (dict(FAILED_WINDOW=uid(155)),dict(FAILED_GRANT_SHA="0"*64),dict(FAILED_PROOF="")):
+            with patch.multiple(w,**change),self.assertRaises(ValueError):
+                self.settle()
+        self.operator.assert_not_called()
+        self.assertEqual(self.settle()["status"],"failed_plan")
+        row=self.native.rows[-1]
+        for change in (dict(author_id=uid(71)),dict(parent_id=w.ROOT),dict(revision=2),
+                       dict(content=row["content"]+"!"),dict(source_task_id=uid(9))):
+            with patch.dict(row,change),self.assertRaises(ValueError):
+                self.recover()
+
+    def test_failed_plan_no_receipt_never_reposts(self):
+        self.failed_attempt()
+        self.operator.side_effect=TimeoutError("no ack")
+        with self.assertRaises(TimeoutError):
+            self.settle()
+        with self.assertRaises(ValueError):
+            self.settle()
+        self.operator.assert_called_once()
+        self.assertTrue(engine._paths(self.coords)[0].exists())
+
+    def test_planning_only_needs_its_own_proof(self):
+        self.coords["slot_id"]="T001_000_089"
+        window=self.send()["window_id"]
+        result=dict(status="planned",window_id=window,supervisor_sha256="a"*64,
+                    **{k:self.coords[k] for k in ("slot_id","registration_id","run_id")})
+        with self.assertRaises(ValueError):
+            self.send(dict(result,wav_sha256="f"*64))
+        self.valid.return_value=False
+        with self.assertRaises(ValueError):
+            self.send(result)
+        self.assertEqual(self.relay.call_count,1)
+        self.valid.return_value=True
+        self.assertEqual(self.send(result)["status"],"returned")
+        self.valid.return_value=False
+        with self.assertRaises(ValueError):
+            self.recover()
 
     def test_lost_ack_blocks_legacy_and_does_not_repeat(self):
         self.native.lost=True

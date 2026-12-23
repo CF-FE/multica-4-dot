@@ -158,7 +158,8 @@ WITH RECURSIVE t AS (
 )
 SELECT json_build_object('total',count(*),'progress',count(*) FILTER(WHERE type='progress_update'),
  'unsafe',count(*) FILTER(WHERE deleted_at IS NOT NULL OR type IS NULL OR content IS NULL
-     OR (type='progress_update' AND strpos(content,'FANREN-GPU-WINDOW-V1')>0)),
+     OR (type='progress_update' AND (strpos(content,'FANREN-GPU-WINDOW-V1')>0
+                                    OR strpos(content,'FANREN-179-PLAN-FAILED/1')>0))),
  'visible_sha256',encode(sha256(convert_to(string_agg(id::text||':'||coalesce(parent_id::text,'')||
      ':'||revision::text||':'||encode(sha256(convert_to(content,'UTF8')),'hex'),',' ORDER BY id)
      FILTER(WHERE type<>'progress_update'),'UTF8')),'hex')) FROM t;

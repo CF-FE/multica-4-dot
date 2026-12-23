@@ -1,6 +1,7 @@
 """Claim and return one GPU0 window through the original 11-05 schedule."""
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,27 @@ JOB_TIME = timedelta(seconds=185)
 COORDS = ("issue_id", "slot_id", "run_id", "registration_id")
 STOP = ("returned", "revoked", "cancelled")
 FIRST_ISSUE = "01a29102-9ef6-7976-830f-79c2f0d475af"
+
+# One failed planning attempt. Never accept this as a worker return or a recording.
+FAILED_WINDOW = "01a29cb0-6947-72c9-b722-319c56a340b1"
+FAILED_OWNER = "5e95d31e-f625-4197-be12-71920608e4ed"
+FAILED_MEMBER = "e4bbeb4b-52ec-44bd-94c1-0795c376ed05"
+FAILED_GRANT_SHA = "b82a04d3cc6e52ce5dd64df961fda84c0205148a08e18b3d8cde472bc28fbe91"
+FAILED_MARKER = "FANREN-179-PLAN-FAILED/1"
+# SHA256 of canonical [comment, author, source Run, content SHA256] rows on 179,
+# in order: locked observation, independent review, project lead's acceptance.
+FAILED_REFS = ("01a29cce-17b3-721a-b81e-f34e81f5de38", "01a29cce-d734-7706-b0ba-74fe05e257a5",
+               "01a29ccf-22e9-7987-8d66-73c92a9e0292")
+FAILED_PROOF = "eb30df00f9572f9c45e0da65fcbdd59be88687b8550801878ad75fc55d7edfe9"
+
+
+def failure_note():
+    require(re.fullmatch("[0-9a-f]{64}", FAILED_PROOF), "missing reviewed failure evidence")
+    return ("/note\n\n" + FAILED_MARKER + "\n"
+            "T001_000_089 规划失败，已耗 1/1，退出码未知。历史脱离后代未完全排除。"
+            "按当前无相关占用且无法续跑解除本次预约，不授权录音。\n"
+            f"window={FAILED_WINDOW} grant_sha256={FAILED_GRANT_SHA} evidence_sha256={FAILED_PROOF}\n"
+            f"CLOU-179 {' '.join(FAILED_REFS)}")
 
 
 def require(condition, reason):
@@ -95,7 +117,14 @@ def _terminal(document, original, run, owner, supervisor):
             and all(document.get(k) == original[k] for k in ("issue_id","run_id","registration_id"))
             and original["slots"] == [document.get("slot_id")], "unconfirmed original GPU coordinates")
     fields = {*COORDS,"window_id","resource","status","result"}
-    if document.get("result") == "complete":
+    if document.get("result") == "planned":
+        require(document["issue_id"]==FIRST_ISSUE and document["slot_id"]=="T001_000_089"
+                and document.keys()==fields | {"supervisor_sha256","generation_calls"}
+                and type(document["generation_calls"]) is int and document["generation_calls"]==0
+                and re.fullmatch("[0-9a-f]{64}",document["supervisor_sha256"])
+                and callable(supervisor) and supervisor(owner,dict(document)) is True,
+                "missing independent plan closure")
+    elif document.get("result") == "complete":
         require(document.keys() == fields | {"job_pid","job_exit","job_active_after","wav_sha256","terminal_sha256"}
                 and all(type(document[k]) is int for k in ("job_pid","job_exit","job_active_after"))
                 and document["job_pid"] > 0 and document["job_exit"] == document["job_active_after"] == 0
@@ -135,6 +164,15 @@ def owner_history(read, binding, *, supervisor=None):
     owner = binding["owner_id"]
     events, grants, endings = [], {}, {}
     for row in rows:
+        if owner == FAILED_OWNER and FAILED_MARKER in (row.get("content") or ""):
+            require(row["parent_id"] == FAILED_WINDOW and immutable(row)
+                    and row["author_type"] == "member" and row["author_id"] == FAILED_MEMBER
+                    and not row.get("source_task_id") and row["content"] == failure_note(),
+                    "invalid planning failure receipt")
+            stamp = instant(row["created_at"])
+            require(stamp <= now(), "future failure receipt")
+            events.append((stamp, uuid(row["id"]), row, None))
+            continue
         if (row["author_type"], row["author_id"]) != ("agent", owner):
             continue
         document = payload(row["content"])
@@ -146,6 +184,16 @@ def owner_history(read, binding, *, supervisor=None):
         events.append((stamp, uuid(row["id"]), row, document))
 
     for stamp, identifier, row, document in sorted(events):
+        if document is None:
+            original = grants.get(FAILED_WINDOW)
+            require(original and original["issue_id"] == FIRST_ISSUE
+                    and index[FAILED_WINDOW]["parent_id"] == ROOT
+                    and not original.get("stopped") and not original["conflicts"]
+                    and stamp >= original["ends_at"] and grants.keys()-endings.keys() == {FAILED_WINDOW}
+                    and sha256(index[FAILED_WINDOW]["content"].encode()).hexdigest() == FAILED_GRANT_SHA,
+                    "unverified failed planning grant")
+            endings[FAILED_WINDOW] = (identifier, dict(status="failed_plan", evidence=FAILED_PROOF))
+            continue
         status = document["status"]
         if status in ("granted", "open"):
             coordinate = {key: uuid(document[key]) for key in ("issue_id", "run_id")}
@@ -168,6 +216,12 @@ def owner_history(read, binding, *, supervisor=None):
                 coordinate["target_revision"] = document["target_revision"]
                 start, end = (instant(document[k]) for k in ("not_before", "expires_at"))
             require(start < end and stamp < end, "invalid GPU window interval")
+            if "carry" in document:
+                from t001_carry import WINDOW as prior, verify_source
+                verify_source(index,grants,endings,owner,document,start)
+                # A single signed record holds the successor and retires the
+                # expired slot together. Never a successful old worker return.
+                endings[prior]=(identifier,dict(status="transferred",to=identifier))
             occupied = bool(grants.keys() - endings.keys())
             grants[identifier] = dict(coordinate, id=identifier, slots=slots, starts_at=start, ends_at=end,
                                       conflicts=occupied, source_run=row.get("source_task_id"))
@@ -436,9 +490,14 @@ def return_document(binding, result):
     if binding["issue_id"] == FIRST_ISSUE:
         # A historical Job still belongs to its own recording window, even if
         # this Run holds a later join-only window for the same registration.
-        require(status in ("complete","unclaimed") and all(
+        require(status in ("complete","unclaimed","planned") and all(
             result.get(k)==binding[k] for k in ("run_id","window_id","slot_id","registration_id")),
             "unconfirmed first-take window coordinates")
+        if status == "planned":
+            require(binding["slot_id"]=="T001_000_089" and result.keys()==
+                    {"status","run_id","window_id","slot_id","registration_id","supervisor_sha256"},
+                    "wrong planning return")
+            return dict(document,generation_calls=0,supervisor_sha256=result["supervisor_sha256"])
         if status == "unclaimed":
             # Only a verified supervisor observation may describe no work.
             # A local absence, an old WAV or a join receipt is insufficient.

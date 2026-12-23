@@ -10,7 +10,7 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using System.Threading;
 
-sealed class RoleService : ServiceBase {
+sealed partial class RoleService : ServiceBase {
     const string Service = "Multica179Supervisor";
     const string Audience = "multica.supervisor.identity/v1";
     const string Pipe = "Multica179.Identity.v1";
@@ -71,6 +71,9 @@ sealed class RoleService : ServiceBase {
         DateTime until=Epoch.AddSeconds(expiry), now=DateTime.UtcNow;
         Require(now<until && until<=now.AddSeconds(60) && until<=End && now<deadline && !stop.WaitOne(0));
         string hash=Hash(message);
+#if T001
+        ObservePlan(a,hash,until);
+#else
         byte[] receipt=Encoding.ASCII.GetBytes(String.Join(" ",a[7],a[5],a[8],a[9],hash,"identity-only"));
         var acl=new FileSecurity();
         acl.SetAccessRuleProtection(true,false);
@@ -86,6 +89,7 @@ sealed class RoleService : ServiceBase {
         using(var wait=ack.AsyncWaitHandle) {
             if(WaitHandle.WaitAny(new WaitHandle[]{stop,wait},2000)==1) server.EndRead(ack);
         }
+#endif
     }
     NamedPipeServerStream Listener() {
         var acl=new PipeSecurity();
@@ -125,6 +129,9 @@ sealed class RoleService : ServiceBase {
         byte[] cert=File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"dispatch.cer"));
         Require(Hash(cert)==Cert);
         certificate=new X509Certificate2(cert);
+#if T001
+        ArmPlan();
+#endif
         server=Listener();
         loop=new Thread(Listen);loop.IsBackground=true;loop.Start();
     }

@@ -158,7 +158,23 @@ def role_group(spec, rows, turns, ref, contract, cast):
                                            spec["pilot_turns"],spec.get("reference_index")])),anchor=ref)
 
 
-def _compile_inputs(spec, folder):
+T001_RELEASE = "1a290e4b932ed967210d466daf5469043b350aae2df4b1a327524495336094f9"
+T001_SLOT = "T001_000_089"
+
+
+def narrator_profile(spec, folder, slot, retry):
+    """Only the first narrator slot can use the single-role material check."""
+    require(digest(canonical(spec)) == T001_RELEASE and spec["enabled"] is True
+            and slot == T001_SLOT and retry == 0, "not the reviewed narrator release")
+    profile, scope, roles = _compile_inputs(spec, folder, narrator_only=True)
+    require(scope["cast"]["001"]["character_id"]=="NARRATOR"
+            and profile["groups"]["NARRATOR"]["first"]==slot
+            and slot in profile["pilot_slots"], "different narrator slot")
+    profile["grant"] = {"id":uuid(spec["grant_id"])}
+    return profile,scope,roles
+
+
+def _compile_inputs(spec, folder, *, narrator_only=False):
     require("reference_index" in spec, "missing project input index")
     rows, speakers = compile_turns(spec, folder)
     require(set(speakers) == set(spec["contracts"]), "missing approved contracts")
@@ -194,6 +210,20 @@ def _compile_inputs(spec, folder):
                 "unverified role, model or anchor")
         entry = dict(approval_id=contract["approval_id"], revision=contract["revision"],
                      character_id=role, contract_sha256=ref["sha256"])
+        if narrator_only and role == "C001":
+            # Only the independently signed roster is needed for the other
+            # speaker. Never construct a usable role or fetch its private pair.
+            approval = spec["base_approvals"][role]
+            proof = load(asset(folder,approval))
+            entry.update(base_approval_sha256=approval["sha256"],
+                         reference_sha256=contract["reference"]["sha256"])
+            require(proof["approved"] is True and proof["role"] == role
+                    and proof["wav_sha"]==entry["reference_sha256"]
+                    and proof["contract_sha"]==contract["original"]["sha256"]
+                    and registry["references"][contract["registry_id"]]==entry,
+                    "unconfirmed roster entry")
+            groups[role] = role_group(spec,rows,turns,ref,contract,cast)
+            continue
         if speaker in presets:
             require(contract["model"] == managed_voice.MODEL_ID
                     and contract["preset"] in BUILTINS and presets[speaker] == contract["preset"]
@@ -237,7 +267,10 @@ def _compile_inputs(spec, folder):
             entry["base_approval_sha256"] = approval["sha256"]
         require(registry["references"][contract["registry_id"]] == entry, "unbound registry entry")
         groups[role] = role_group(spec,rows,turns,ref,contract,cast)
-    require(set(spec.get("base_approvals", {})) ==
+    if narrator_only:
+        require("C001" in groups and "NARRATOR" in groups, "missing narrator roster")
+        roles = {k:v for k,v in roles.items() if v["character_id"]=="NARRATOR"}
+    require(set(spec.get("base_approvals", {})) - ({"C001"} if narrator_only else set()) ==
             {r["character_id"] for r in roles.values() if "base" in r}, "base approval coverage")
     pilots = tuple(cast[key[1:]]["source_slot"]["id"] for key in spec["pilot_turns"])
     # All pilot dependencies must remain inside the pilot set, otherwise

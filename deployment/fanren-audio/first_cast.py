@@ -75,7 +75,15 @@ def input_window(spec,slot,retry,execution):
     require(execution is not None,"current dispatch and window required for input access")
     run,window,dispatch = (uuid(execution[key]) for key in role_cast.EXECUTION)
     first_join._actor(spec,run)
-    coords = first_join._window(spec,run,window,dispatch)
+    import first_bridge
+    worker_read=getattr(first_bridge.SCHEDULER,"worker_window",None)
+    if callable(worker_read) and spec["issue_id"]==role_window.FIRST_ISSUE:
+        coords=dispatch_fields(spec,slot,retry,run,window)
+        verified=worker_read(spec,execution)
+        require(verified["id"]==window and verified["run_id"]==run and verified["slot_id"]==slot,
+                "different checked parent window")
+    else:
+        coords = first_join._window(spec,run,window,dispatch)
     if "dispatch_pins" in spec:
         require(canonical(coords)==canonical(dispatch_fields(spec,slot,retry,run,window)),
                 "different approved dispatch")
@@ -325,10 +333,19 @@ class EpisodeCast(role_cast.Cast):
             dispatch = input_window(spec,target,attempt,execution)
         require(not managed_workspace(spec) or dispatch is not None,"missing supervised input window")
         root = work_root(spec)
-        inputs = role_cast.local(root/spec["directory"]/"inputs",root)
+        from first_episode import T001_RELEASE,T001_SLOT,narrator_profile
+        self.narrator_only = digest(canonical(spec)) == T001_RELEASE
+        if self.narrator_only:
+            require(slot==T001_SLOT and retry==0 and prerequisite_for is None,
+                    "single narrator take only")
+            inputs=role_cast.local(root/("first-supply-"+issue+"-v2"),root)
+        else:
+            inputs=role_cast.local(root/spec["directory"]/"inputs",root)
+        self.inputs=inputs
         if spec.get("base_approvals"):
             first_registry.binding(spec, inputs)
-        profile, self.scope, self.roles = compile_profile(spec, inputs)
+        profile, self.scope, self.roles = (narrator_profile(spec,inputs,slot,retry)
+             if self.narrator_only else compile_profile(spec,inputs))
         config = dict(workspace_id=spec["workspace_id"],project_id=spec["project_id"],
                       owner=uuid(spec["writer"]),episodes={issue:profile})
         require(len({uuid(spec["reviewer"]),config["owner"],uuid(spec["lead"])})==3,
@@ -355,6 +372,15 @@ class EpisodeCast(role_cast.Cast):
         self.retry = retry
         super().__init__(frozen,root=root,entry=ENTRY,profiles=config)
         require(not hasattr(self,"original_claim"), "legacy resume not allowed")
+        import first_bridge
+        self.retained = self.narrator_only and getattr(first_bridge.SCHEDULER,"retained",False)
+        if self.retained:
+            import t001_carry as old
+            require(execution and old.target(dict(self.binding,**execution,owner_id=spec["writer"]))
+                    and self.retry==0 and slot==old.SLOT,"bad carry")
+            ledger = self.folder/role_cast.LEDGER/("carry-"+execution["run_id"])
+            self.claim = role_cast.local(ledger/"claims"/slot,root)
+            self.output = role_cast.local(ledger/"native"/slot,root)
         if retry:
             self.job_purpose = "episode_defect_retake"
             self.recording_action = first_quota.REWORK
@@ -378,6 +404,8 @@ class EpisodeCast(role_cast.Cast):
 
     def voice_anchor(self):
         ref = self.group["anchor"]
+        if getattr(self,"narrator_only",False):
+            return str(self.inputs.relative_to(self.root)/ref["file"]),ref["sha256"]
         return self.profile["directory"]+"/inputs/"+ref["file"], ref["sha256"]
 
     def pace_context(self):
@@ -397,8 +425,11 @@ class EpisodeCast(role_cast.Cast):
         spec = installed(self.binding["issue_id"])
         require(self.root==work_root(spec), "recording workspace changed")
         if spec.get("base_approvals"):
-            first_registry.binding(spec, self.folder/"inputs")
-        require(spec == self.spec and compile_profile(spec,self.folder/"inputs") ==
+            first_registry.binding(spec, self.inputs)
+        from first_episode import narrator_profile
+        current = (narrator_profile(spec,self.inputs,self.slot,self.retry)
+                   if self.narrator_only else compile_profile(spec,self.inputs))
+        require(spec == self.spec and current ==
                 (self.profile,self.scope,self.roles), "release or evidence changed")
         episode = SimpleNamespace(SCOPE=self.scope, FIRST_SHA=self.profile["freeze_sha256"],
                                   ROLES=self.roles, engine=role_source)
@@ -406,7 +437,7 @@ class EpisodeCast(role_cast.Cast):
         options = {}
         if "base" in role:
             from first_reference import runtime_input
-            options["base"] = runtime_input(self.folder/"inputs", role["base"])
+            options["base"] = runtime_input(self.inputs, role["base"])
         return episode, managed_voice.load_context(self.scope["rows"],
                     digest(Path(managed_voice.__file__).read_bytes()),held,**options)
 
@@ -444,7 +475,8 @@ class EpisodeCast(role_cast.Cast):
             generation=result[1].subject(self.slot)
             if managed_workspace(self.spec):
                 import first_pair
-                first_pair.require_subjects(self,guard_writer,self.claim_subject(),generation)
+                first_pair.require_subjects(self,guard_writer,self.claim_subject(),generation,
+                                            claim_prepared=getattr(self,"retained",False))
                 self._generation=dict(generation)
             else:
                 check_pair(guard_writer,self.spec,self.execution["run_id"],self.clock(),
@@ -483,7 +515,7 @@ class EpisodeCast(role_cast.Cast):
                     and writer["runtime_id"] == self.spec["writer_runtime"] and not writer.get("archived_at")
                     and writer["permission_mode"] == "private" and not writer.get("invocation_targets")
                     and writer["max_concurrent_tasks"] == 1, "writer scope drift")
-            first_registry.binding(self.spec, self.folder/"inputs")
+            first_registry.binding(self.spec, self.inputs)
         card = current_project(self.spec, self.read)
         require(card["identifier"]=="CLOU-"+str(self.spec["issue_number"])
                 and card["assignee_type"]=="agent" and card["assignee_id"]==self.spec["writer"]
@@ -512,7 +544,7 @@ class EpisodeCast(role_cast.Cast):
 
         attest(self.spec,evidence)
         from voice_catalog import check_release
-        check_release(self.spec, self.folder/"inputs", evidence)
+        check_release(self.spec, getattr(self,"inputs",self.folder/"inputs"), evidence)
         if self.retry:
             self.prior(self.slot,self.retry-1,"defect",evidence)
         needed = prerequisites(self.group,self.slot,self.profile["pilot_slots"])
@@ -533,6 +565,9 @@ class EpisodeCast(role_cast.Cast):
                 and note["content"]=="/note\nFANREN-ROLE-DISPATCH/1 "+json.dumps(expected,sort_keys=True),
                 "missing exact Win dispatch")
         projection=expected if "dispatch_pins" in self.spec else coords
+        if getattr(self,"retained",False):
+            import t001_carry as old
+            coords["previous_claim"]=old.LINK
         return dict(coords,window=shared_window(self.read,projection),
                     verified_at=self.clock().isoformat())
 
@@ -552,6 +587,10 @@ class EpisodeCast(role_cast.Cast):
         require(callable(getattr(provider,"ledger_transition",None))
                 and callable(getattr(provider,"ledger_readback",None)), "missing ledger provider")
         intent = dict(binding=self.binding, execution=self.execution, subject=self.claim_subject())
+        if getattr(self,"retained",False):
+            import t001_carry as old
+            require(phase=="complete" or (phase=="debited" and not transition),"no further debits")
+            intent["execution"]=old.PREVIOUS
         require(self._ledger_key(intent)==key, "changed claim identity")
         expected = dict(key=key,phase=phase)
         if transition:
@@ -559,6 +598,59 @@ class EpisodeCast(role_cast.Cast):
                     "unknown ledger transition; reconcile original")
         require(provider.ledger_readback(load(canonical(key)))==expected,
                 "unconfirmed ledger state; reconcile original")
+
+    def submit_retained(self):
+        """Only the one already-debited claim. Never re-enter the first-claim flow."""
+        import t001_carry as old
+        require(self.retained and self.retry==0 and self.slot==old.SLOT and
+                self.recording_action==first_quota.PRODUCE and self.observed()["status"]=="unclaimed",
+                "occupied continuation")
+        self.check_slot()
+        result=role_cast.Cast.submit(self,self.live)
+        require(result["status"]=="complete" and result["run_id"]==self.execution["run_id"],
+                "unsettled generation")
+        self._ledger_check(self._debit_key,"complete",transition=True)
+        return result
+
+    def retain_claim(self,reserve,ctx,serial,session,resources,claim):
+        import first_supervision,t001_carry as old
+        _,actor,_,_,subject,execution=serial.preflight(self.slot)
+        require(execution==old.PRODUCE and subject==self._generation and actor["task"]==self.execution["run_id"]
+                and actor["task"]!=old.RUN and not hasattr(self,"_launch_inputs"),"wrong retained claim")
+        self._debit_key=self._ledger_key(dict(binding=self.binding,execution=old.PREVIOUS,subject=self.claim_subject()))
+        self._launch_inputs=ctx,serial,session,resources,canonical(claim)
+        try:
+            self._launch_once=first_supervision.claim_start(self)
+        finally:
+            del self._launch_inputs
+        self._ledger_check(self._debit_key,"debited")
+        # This local callback only creates the new attempt metadata; it
+        # contains no Guard, ledger reservation or first-claim call.
+        reserve()
+
+    def reserve_claim(self,reserve,ctx,serial,session,resources,claim):
+        if getattr(self,"retained",False):
+            return self.retain_claim(reserve,ctx,serial,session,resources,claim)
+        import first_supervision
+        if (self.spec["issue_id"] != role_window.FIRST_ISSUE
+                or not first_supervision.attended(first_supervision.start_identity(self))):
+            return super().reserve_claim(reserve,ctx,serial,session,resources,claim)
+        require(not hasattr(self,"_launch_inputs"),"already staging")
+        self._launch_inputs = ctx,serial,session,resources,canonical(claim)
+        try:
+            self.protected("recording.claim",reserve)
+        finally:
+            del self._launch_inputs
+
+    def stage_worker(self,stage,identity):
+        import guard_writer
+        ctx,serial,session,resources,claim = self._launch_inputs
+        actor,_,_ = guard_writer.resolve("recording.claim")
+        first_identity.verify(self.spec,actor,identity["run_id"],self.clock(),managed_voice.WALL_SECONDS+5)
+        frozen,env = serial.prepare_local(ctx,self.slot,identity["run_id"],session,resources,actor)
+        # This callback runs in the writer. The service never receives env or the request.
+        stage(self,identity,self.command(ctx,str(self.entry)),env,self.entry.parent)
+        self._staged = frozen,claim
 
     def protected(self,action,effect):
         require(action=="recording.claim","unexpected claim")
@@ -600,6 +692,10 @@ class EpisodeCast(role_cast.Cast):
                 else:
                     require(load(pending.read_bytes())==intent,"changed pending claim")
                 first_pair.require_subjects(self,guard_writer,intent["subject"],generation,claim_prepared=prepared)
+                if remote and first_supervision.attended(key["identity"]):
+                    stage = "prepared" if prepared else "preparing"
+                    require(provider.before_claim(dict(key["identity"]),stage)==
+                            dict(identity=key["identity"],stage=stage), "unverified suspended worker")
                 prepared=True
             result=guard_writer._execute(action,intent["subject"],None,debit,recheck=recheck)
         else:
@@ -648,7 +744,20 @@ class EpisodeCast(role_cast.Cast):
                 "changed job ticket")
         role_cast.check_window(ticket, self.clock(), managed_voice.WALL_SECONDS+5)
         self._ledger_check(self._debit_key,"debited")
-        terminal = first_supervision.source().launch(identity)
+        if first_supervision.attended(identity):
+            frozen,claim = self.__dict__.pop("_staged")
+            actual = load(role_cast.local(self.claim/"attempt.json",self.root).read_bytes())
+            require(canonical(actual)==claim and actual["ticket"]==ticket,"different staged attempt")
+            _,actor,_,_,subject,_ = serial.preflight(self.slot)
+            require(actor["task"]==identity["run_id"] and subject==self._generation
+                    and load(frozen.encode())["run_id"]==identity["run_id"],"staged operation drift")
+            request_pin=serial.publish_local(ctx,self.slot,frozen)
+            import first_bridge
+            terminal=first_bridge.SCHEDULER.await_exit(identity,ctx,nvml)
+        else:
+            terminal = first_supervision.source().launch(identity)
+        if first_supervision.attended(identity):
+            require(terminal["request_sha256"]==request_pin,"different admitted request")
         require(terminal["run_id"] == identity["run_id"] and terminal["api_action"] == self.action_key(),
                 "different service response")
         return self.output, terminal
@@ -659,7 +768,12 @@ class EpisodeCast(role_cast.Cast):
             first_supervision.check_start(self)
         require("continuation" not in ticket,"wrong path")
         self.check_actor(self.recording_action)
-        require(self.live()["window"]==ticket["window"],"GPU window changed")
+        import first_bridge
+        worker_read=getattr(first_bridge.SCHEDULER,"worker_window",None)
+        if callable(worker_read) and self.spec["issue_id"]==role_window.FIRST_ISSUE:
+            require(worker_read(self.spec,self.execution)==ticket["window"],"parent window changed")
+        else:
+            require(self.live()["window"]==ticket["window"],"GPU window changed")
         super().check_worker(ticket)
 
     def command(self,ctx,worker_entry,*,historical=False,ticket=None):
@@ -700,6 +814,7 @@ class EpisodeCast(role_cast.Cast):
                     routes="observed_eligible", reserved=False, execution_permitted=False)
 
     def submit(self):
+        require(not getattr(self,"retained",False),"use retained claim only")
         previous = self.observed()
         if previous["status"]!="unclaimed":
             return previous
@@ -784,6 +899,14 @@ def pilot_plan(issue, first_slot, task, *coordinates):
 
 def worker(issue,slot,grant,retry,execution=None):
     require(os.environ.get(role_cast.NONCE),"supervised worker required")
+    if issue==role_window.FIRST_ISSUE and slot=="T001_000_089" and retry==0:
+        # The constructor reads the approved inputs. Check the actual pipe
+        # client against the admitted venv child before opening those files.
+        import first_bridge
+        admit=getattr(first_bridge.SCHEDULER,"admit_worker",None)
+        require(callable(admit) and execution and admit(issue,slot,dict(execution))==
+                dict(run_id=execution["run_id"],window_id=execution["window_id"],pid=os.getpid()),
+                "unconfirmed venv child")
     obj=EpisodeCast(issue,slot,retry,execution)
     attempt=load(role_cast.local(obj.claim/"attempt.json",obj.root).read_bytes())
     ticket=attempt["ticket"]
@@ -799,6 +922,10 @@ def worker(issue,slot,grant,retry,execution=None):
 if __name__=="__main__":
     require(os.name=="nt" and sys.flags.isolated and sys.dont_write_bytecode,"managed Windows only")
     mode,issue,slot,*rest=sys.argv[1:]
+    if mode=="_worker" and issue==role_window.FIRST_ISSUE and slot=="T001_000_089":
+        import t001_native
+        t001_native.child_entry(issue,slot,rest)
+        sys.exit(0)
     if mode=="_worker":
         grant,attempt,*coords=rest
         worker(issue,slot,grant,int(attempt),dict(zip(role_cast.EXECUTION,coords,strict=True)) if coords else None)

@@ -450,6 +450,9 @@ class Cast:
         finally:
             ctx.controls.supervise = original
 
+    def reserve_claim(self, reserve, ctx, serial, session, resources, claim):
+        self.protected("recording.claim", reserve)
+
     def submit(self, read_live_ticket, *, continuation=None):
         require(self.execution, "submit requires the original Run, window and dispatch")
         result = self.observed()
@@ -489,7 +492,7 @@ class Cast:
                         self.claim.mkdir()  # The directory spends the attempt even after an interrupted write.
                         core.write_new(self.claim / "attempt.json", claim)
                     if continuation is None:
-                        self.protected("recording.claim", reserve)
+                        self.reserve_claim(reserve,ctx,serial,token["Windows_session_id"],resources,claim)
                     else:
                         continuation.reserve(self, reserve)
                     self.output.parent.mkdir(parents=True, exist_ok=True)

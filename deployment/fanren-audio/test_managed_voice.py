@@ -10,6 +10,24 @@ import managed_voice as voice
 
 
 class Managed(unittest.TestCase):
+    def test_original_writer_stage_signature(self):
+        from unittest.mock import create_autospec,Mock
+        import sys
+        import first_cast, t001_native
+        serial=Mock()
+        serial.prepare_local.return_value=("frozen",{})
+        item=SimpleNamespace(_launch_inputs=(self.ctx,serial,7,{},b"claim"),spec={},
+                slot="slot",entry=Path("release/first_cast.py"),clock=lambda:None,
+                command=lambda ctx,path:[path])
+        writer=create_autospec(t001_native.Writer,instance=True)
+        guard=Mock()
+        guard.resolve.return_value=({},None,None)
+        with patch.dict(sys.modules,guard_writer=guard),patch.object(first_cast.first_identity,"verify"):
+            first_cast.EpisodeCast.stage_worker(item,writer.stage_suspended,{"run_id":"run"})
+        writer.stage_suspended.assert_called_once_with(item,{"run_id":"run"},
+                    [str(item.entry)],{},item.entry.parent)
+        self.assertEqual(item._staged,("frozen",b"claim"))
+
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.output = root / "slot"
@@ -46,6 +64,27 @@ class Managed(unittest.TestCase):
         with patch.dict("os.environ", TEST_NONCE="x", TEST_BUDGET="1"), \
                 patch.object(self.job, "read_request", return_value=(request,"digest")):
             self.job.worker("slot",lambda:None)
+
+    def test_stage_in_memory_then_publish_original(self):
+        import json
+        request=dict(phrase="test")
+        self.ctx.controls.plain=lambda _:None
+        self.ctx.controls.utc=lambda:"now"
+        self.ctx.runtime=SimpleNamespace(digest=lambda p:sha256(p.read_bytes()).hexdigest())
+        with patch.object(self.job,"request_binding",return_value=request),patch.dict(
+                voice.os.environ,MULTICA_TASK_ENV_FILE="fixture",MULTICA_TOKEN="fixture"):
+            frozen,env=self.job.prepare_local(self.ctx,"slot","run",7,
+                             dict(budget_bytes=50,gpu=dict(used=1)),dict(agent="a",task="run"))
+            self.assertNotIn("MULTICA_TOKEN",env)
+            self.assertEqual(sha256(env["TEST_NONCE"].encode()).hexdigest(),json.loads(frozen)["nonce_sha256"])
+            self.assertEqual(env["TEST_BUDGET"],"50")
+            with patch.dict(request,phrase="changed"),self.assertRaises(ValueError):
+                self.job.publish_local(self.ctx,"slot",frozen)
+            self.assertFalse(self.output.exists())
+            self.job.publish_local(self.ctx,"slot",frozen)
+            self.assertEqual(json.loads((self.output/"request.json").read_bytes()),dict(json.loads(frozen),utc="now"))
+            with self.assertRaises(FileExistsError):
+                self.job.publish_local(self.ctx,"slot",frozen)
 
     def test_no_direct_launch_or_worker_without_confirmed_parent(self):
         for field in self.receipt:

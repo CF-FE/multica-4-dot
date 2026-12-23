@@ -9,6 +9,7 @@ import json
 import re
 import os
 import stat
+from hashlib import sha256
 
 import role_window as w
 from role_window import require, uuid
@@ -72,7 +73,7 @@ def _resolve(read, coords, supervisor, progress, ack=None, *, readonly=False):
     _check_folder(folder)
     rows, history=w.snapshot(read,coords,supervisor=supervisor,progress=progress)
     result=_match(rows,history,coords,folder,done,ack)
-    if not done and not readonly and result["status"]=="returned":
+    if not done and not readonly and result["status"] in ("returned", "failed_plan"):
         pending.rename(closed)
         _sync(closed.parent)
     return result
@@ -83,18 +84,31 @@ def _check_folder(folder):
             and folder.stat().st_uid==os.getuid() and not folder.stat().st_mode & 0o077,"unsafe handoff")
 
 
+def _grant(folder):
+    if os.path.lexists(folder/"transfer.json"):
+        import t001_carry as old
+        original=old.old_grant(folder)
+        request=_load(folder/"transfer.json")
+        require(w.payload(request["content"])["carry"]==old.LINK and
+                dict(original["coords"],run_id=request["coords"]["run_id"])==request["coords"],
+                "wrong continuation intent")
+        return request
+    return _load(folder/"grant.json")
+
+
 def _match(rows,history,coords,folder,done,ack):
     """Compare original bytes with a single verified snapshot, never settle a pending return."""
     owner=coords["owner_id"]
     grants,endings=history[owner]
     held=[key for issued,returned in history.values() for key in issued.keys()-returned.keys()]
-    grant=_load(folder/"grant.json")
+    grant=_grant(folder)
     require(grant["coords"]==coords,"different pending operation")
     matches=[key for key,value in grants.items() if w.matches(coords,value)]
     require(len(matches)==1, "unconfirmed or duplicate grant; do not resend")
     window=matches[0]
     closing=os.path.lexists(folder/"return.json")
-    require(not done or closing, "incomplete closed handoff")
+    failed=os.path.lexists(folder/"failure.json")
+    require(not (failed and closing) and (not done or closing or failed), "incomplete or conflicting handoff")
     def verify(key,request,kind,parent):
         row,=[r for r in rows if r["id"]==key]
         if kind=="grant":
@@ -108,7 +122,19 @@ def _match(rows,history,coords,folder,done,ack):
                 and request==_request(coords,kind,parent,w.payload(row["content"])),
                 "mismatched scheduler receipt")
     verify(window,grant,"grant",w.ROOT)
+    if "carry" in w.payload(grant["content"]):
+        import t001_carry as old
+        require(endings.get(old.WINDOW)==(window,dict(status="transferred",to=window)),
+                "unconfirmed transfer")
     result=dict(window_id=window,grant=grant["operation"],execution_permitted=False)
+    if failed:
+        require(window == w.FAILED_WINDOW and owner == w.FAILED_OWNER and window in endings
+                and _load(folder/"failure.json") == _failure_request(coords),
+                "unconfirmed planning failure; reconcile only")
+        ident,doc=endings[window]
+        require(doc == dict(status="failed_plan", evidence=w.FAILED_PROOF)
+                and ack in (None,ident), "conflicting planning failure")
+        return dict(result,status="failed_plan",failure_id=ident)
     if not closing:
         require(window not in endings and held==[window] and ack in (None,window),
                 "unknown return or conflicting scheduler")
@@ -121,6 +147,44 @@ def _match(rows,history,coords,folder,done,ack):
     verify(ident,return_intent,"return",window)
     require(ack in (None,ident),"different return acknowledgement")
     return dict(result,status="returned",return_id=ident)
+
+
+def _failure_request(coords):
+    return dict(schedule=w.SCHEDULE,parent=w.FAILED_WINDOW,content=w.failure_note(),
+                operation=w.operation("failed_plan",coords,w.FAILED_WINDOW))
+
+
+def settle_failed_plan(read, post, coords, *, supervisor, progress, recheck):
+    """One operator note after locked verification. A lost ACK only permits recovery."""
+    values=_coords(coords)
+    pending,closed=_paths(values)
+    with w.claim_lock(wait=False):
+        if os.path.lexists(closed) or os.path.lexists(pending/"failure.json"):
+            previous=_resolve(read,values,supervisor,progress)
+            require(previous["status"]=="failed_plan", "different original disposition")
+            return previous
+        prior=_resolve(read,values,supervisor,progress,readonly=True)
+        grant=_load(pending/"grant.json")
+        require(values["owner_id"] == w.FAILED_OWNER and prior["window_id"] == w.FAILED_WINDOW
+                and prior["status"] == "reconcile"
+                and sha256(grant["content"].encode()).hexdigest() == w.FAILED_GRANT_SHA
+                and w.instant(w.payload(grant["content"])["ends_at"]) <= w.now(),
+                "not the expired planning attempt")
+        request=_failure_request(values)
+        evidence=read("issue","comment","list",w.FIRST_ISSUE,"--full")
+        proof=[]
+        for ident in w.FAILED_REFS:
+            row,=[r for r in evidence if r["id"]==ident]
+            require(row["issue_id"]==w.FIRST_ISSUE and row["revision"]==1 and not row.get("deleted_at")
+                    and not row.get("restricted") and not row.get("content_truncated"), "changed clearance")
+            proof.append([ident,row["author_id"],row.get("source_task_id"),sha256(row["content"].encode()).hexdigest()])
+        require(sha256(json.dumps(proof,separators=(",",":")).encode()).hexdigest()==w.FAILED_PROOF,
+                "different failure evidence")
+        require(recheck(dict(values),w.FAILED_PROOF) is True, "failed planning clearance unavailable")
+        require(_resolve(read,values,supervisor,progress,readonly=True)==prior, "changed planning grant")
+        _save(pending/"failure.json",request)
+        ack=uuid(post(dict(request)))
+        return _resolve(read,values,supervisor,progress,ack)
 
 
 def recover(read,coords,*,supervisor,progress=None):
@@ -145,7 +209,7 @@ def current(read,spec,coords,operation,*,supervisor,authorize):
     with w.claim_lock(wait=False):
         pending,_=_paths(values)
         require(not os.path.lexists(pending/"return.json"),"return already initiated")
-        request=_load(pending/"grant.json")
+        request=_grant(pending)
         require(request["operation"]==operation and authorize("read",dict(coords)) is True,
                 "schedule is no longer current")
         # Cache only within this call. Re-read the board and original Guard on
@@ -162,19 +226,19 @@ def current(read,spec,coords,operation,*,supervisor,authorize):
                 and not run.get("trigger_comment_id") and not run.get("restricted"),"inactive direct Run")
         record=_resolve(read,values,supervisor,first_guard.schedule_index,readonly=True)
         require(record["window_id"]==ident and record["status"]=="observed"
-                and _load(pending/"grant.json")==request,"window no longer active")
+                and _grant(pending)==request,"window no longer active")
         first_guard.confirm(spec,posted)
         return digest(request["content"].encode())
 
 
-def exchange(read,relay,coords,*,runtime,authorize,supervisor,result=None,progress=None):
+def exchange(read,relay,coords,*,runtime,authorize,supervisor,result=None,progress=None,transfer=False):
     values=_coords(coords)
     pending,closed=_paths(values)
     kind="grant" if result is None else "return"
     with w.claim_lock():
         require(not os.path.lexists(closed),"closed operation; use recover")
         if kind=="grant":
-            require("window_id" not in coords and not os.path.lexists(pending),"existing handoff; use recover")
+            require("window_id" not in coords and (transfer or not os.path.lexists(pending)),"existing handoff; use recover")
         else:
             prior=_resolve(read,values,supervisor,progress)
             require(prior["window_id"]==uuid(coords["window_id"]) and prior["status"]!="returned","wrong window")
@@ -193,7 +257,10 @@ def exchange(read,relay,coords,*,runtime,authorize,supervisor,result=None,progre
         _,history=w.snapshot(read,values,supervisor=supervisor,progress=progress)
         held=[key for grants,endings in history.values() for key in grants.keys()-endings.keys()]
         if kind=="grant":
-            require(not held and not any(w.matches(values,g) for grants,_ in history.values() for g in grants.values()),
+            if transfer:
+                import t001_carry as old
+                old.pre_transfer(pending,history,values)
+            require((transfer or not held) and not any(w.matches(values,g) for grants,_ in history.values() for g in grants.values()),
                     "occupied or existing operation")
             parent=w.ROOT
             start=w.now().replace(microsecond=0)
@@ -201,14 +268,17 @@ def exchange(read,relay,coords,*,runtime,authorize,supervisor,result=None,progre
                      operation_id=w.operation("grant",values),grant_id=values["grant_id"],
                      binding_sha256=values["binding_sha256"],freeze_sha256=values["freeze_sha256"],
                      **{k:values[k] for k in w.COORDS})
-            pending.mkdir(mode=0o700)
-            _sync(pending.parent)
+            if transfer:
+                doc["carry"]=old.LINK
+            else:
+                pending.mkdir(mode=0o700)
+                _sync(pending.parent)
         else:
             parent=coords["window_id"]
             require(held==[parent],"ambiguous window")
             doc=w.return_document(coords,result)
             w._terminal(doc,history[values["owner_id"]][0][parent],values["run_id"],values["owner_id"],supervisor)
         request=_request(values,kind,parent,doc)
-        _save(pending/(kind+".json"),request)
+        _save(pending/("transfer.json" if transfer and kind=="grant" else kind+".json"),request)
         ack=uuid(relay(request))
         return _resolve(read,values,supervisor,progress,ack)

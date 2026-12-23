@@ -39,9 +39,17 @@ def supervisor(lookup):
                     "different supervised job")
             receipts=proof["guard"]
             claim,production=receipts
+            claim_task=identity["run_id"]
+            if "transfer" in proof:
+                import t001_carry as old
+                require(proof["transfer"]==old.LINK and old.target(identity)
+                        and claim["execution"]==old.CLAIM and production["execution"]==old.PRODUCE
+                        and production["action"]=="recording.produce","different continuation")
+                claim_task=old.RUN
             require(claim["action"]=="recording.claim" and production["action"] in
                     ("recording.produce","recording.rework") and len({uuid(r["execution"]) for r in receipts})==2
-                    and all(r["task"]==identity["run_id"] and r["status"]=="writer_returned"
+                    and claim["task"]==claim_task and production["task"]==identity["run_id"]
+                    and all(r["status"]=="writer_returned"
                             and r["registration_id"]==identity["registration_id"] and r["used"] for r in receipts),
                     "unconfirmed original spends")
         else:
@@ -78,11 +86,16 @@ def relay(request,expected,*,runtime,read,post,authorize,confirm,clock=w.now):
     require(document and document["resource"]==w.RESOURCE and
             all(document[k]==coords[k] for k in w.COORDS),"wrong window coordinates")
     if kind=="grant":
+        extra=set()
+        if "carry" in document:
+            import t001_carry as old
+            require(old.target(coords) and document["carry"]==old.LINK,"foreign transfer")
+            extra.add("carry")
         parent=w.ROOT
         start,end=w.instant(document["starts_at"]),w.instant(document["ends_at"])
         now=clock()
         require("window_id" not in expected and document["status"]=="granted"
-                and set(document)=={*w.COORDS,"starts_at","ends_at","resource","status","operation_id",
+                and set(document)==extra|{*w.COORDS,"starts_at","ends_at","resource","status","operation_id",
                                      "grant_id","binding_sha256","freeze_sha256"}
                 and document["operation_id"]==w.operation(kind,coords)
                 and all(document[k]==coords[k] for k in ("binding_sha256","grant_id","freeze_sha256"))

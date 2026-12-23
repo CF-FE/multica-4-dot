@@ -9,6 +9,23 @@ import managed_voice
 from first_episode import canonical, require, uuid
 
 
+# CLOU-179 initial take, reviewed candidates in 01a29cca-8d0e-706a-8dd4-58cbed998688.
+# These constrain live inputs. They are never credentials or evidence of consumption.
+T001_CANDIDATES = {
+    "recording.claim": ("26fc3545-3233-57d6-b6f6-716004b6a751",
+                        "2a204aa9f166d13a6300f86f4732903e671cae9b49ad7b56c591c3359e7f2033"),
+    "recording.produce": ("d2e8b55f-2d08-535c-a14b-9b45dd60ca53",
+                          "5e718c6c130b18dcdd1edbc6172ddb15ab2a3e9568eb5d255f46ad7a1c8a1bb3"),
+}
+
+
+def _check_candidates(guard, project, claim, generate):
+    for op, subject in (("recording.claim",claim), ("recording.produce",generate)):
+        execution = guard.operation(op,subject,project)
+        require((execution,sha256(canonical([execution])).hexdigest()) == T001_CANDIDATES[op],
+                "T001 live subject differs from reviewed candidate: "+op)
+
+
 def pilot_index(spec,slots,*,guard=None):
     """Stable lookup references for original pilot claims. No generation identity is inferred."""
     require({k:first_cast.slot_pin(v) for k,v in slots.items()}==spec["dispatch_pins"],
@@ -115,6 +132,17 @@ def inspect(item, guard):
     action = item.recording_action
     require(action in ("recording.produce","recording.rework") and plan["execution_permitted"] is False,
             "not a recording plan")
+    result = observe_subjects(item, guard, plan)
+    item.live()  # Recheck stops after the two route reads.
+    item.ensure_ready()
+    return result
+
+
+def observe_subjects(item, guard, plan):
+    """Observation only. The caller owns window checks. No ticket operations."""
+    action = item.recording_action
+    require(action in ("recording.produce","recording.rework") and plan["execution_permitted"] is False,
+            "not a recording plan")
     claim, = plan["recording.claim"]
     generate, = plan[action]
     require(claim==claim_only(item.binding) and all(claim[k]==generate[k] for k in
@@ -134,8 +162,6 @@ def inspect(item, guard):
             routes = "observed_eligible"
             for row in records.values():
                 row["status"] = routes
-    item.live()  # Recheck stops after the two route reads.
-    item.ensure_ready()
     return dict(slot=item.slot,registration=item.binding["registration_id"],records=records,
                 routes=routes,execution_permitted=False,retry_permitted=False,reserved=False)
 
@@ -173,6 +199,10 @@ def require_subjects(item, guard, claim, generate, *, claim_prepared=False):
             and re.fullmatch("[0-9a-f]{64}",generate["version"])
             and all(generate[k]==claim[k] for k in claim if k!="version"),
             "different planned operation")
+    first_take = (spec["issue_id"] == first_cast.role_window.FIRST_ISSUE
+                  and item.slot == "T001_000_089" and action == "recording.produce")
+    if first_take:
+        _check_candidates(guard,spec["project_id"],claim,generate)
     first_cast.role_cast.check_ticket(item.live(),expected,spec["writer"],item.clock(),managed_voice.WALL_SECONDS)
     pinned = {}
     for op,subject in (("recording.claim",claim),(action,generate)):
@@ -180,6 +210,12 @@ def require_subjects(item, guard, claim, generate, *, claim_prepared=False):
             continue
         record = _read(item,guard,op,subject,pinned=pinned)
         require(record["status"]=="route_unverified","unverified pair: "+record["status"])
+        if first_take:
+            rule, = pinned[op][2]
+            require(rule["executions"] == [T001_CANDIDATES[op][0]]
+                    and rule["candidate"] == T001_CANDIDATES[op][1]
+                    and rule["purpose"] == "episode_first_take" and rule["max_uses"] == 1,
+                    "wrong T001 scope: "+op)
     # Reuse only these newly resolved rules; check their precise scopes against
     # the service. The real writer still revalidates and consumes.
     view = SimpleNamespace(resolve=pinned.__getitem__,request=guard.request,operation=guard.operation)

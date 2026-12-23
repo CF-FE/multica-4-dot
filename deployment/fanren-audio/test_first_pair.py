@@ -13,6 +13,27 @@ def uid():
 
 
 class ReadPair(TestCase):
+    def test_t001_requires_both_reviewed_subjects_before_reservation(self):
+        from types import ModuleType
+        import first_release
+        guard=ModuleType("client")
+        guard.__file__=__file__
+        exec(compile(first_release.recording_client(),"guard_writer.py","exec"),vars(guard))
+        claim=dict(workspace_id="e25be43b-82b6-419d-9085-bb5c5700b1af",
+                   project_id="be3d81b3-9bbd-4b58-98f6-6180911cea96",
+                   issue_id="01a29102-9ef6-7976-830f-79c2f0d475af",
+                   grant_id="01a2918a-9da3-7108-a738-62455f384c02",
+                   operation_id="8de1d7bf-e68c-50f0-a4c6-b01f7c79b41f/T001_000_089/generate_voice_clone/1",
+                   resource="T001_000_089",
+                   version="6aa647bd4a5ea2868f2fb057d8ff8ac0c6e63647d9e8cb5d0df633f689ec54d7")
+        generate=dict(claim,version="c6adfe38d72f70ab3e20083d8a6a62ba5481a141a1ab463576976ba20330a003")
+        pair._check_candidates(guard,claim["project_id"],claim,generate)
+        for subject in (claim,generate):
+            with self.subTest(version=subject["version"]),self.assertRaises(ValueError):
+                pair._check_candidates(guard,claim["project_id"],
+                    dict(claim,version="0"*64) if subject is claim else claim,
+                    dict(generate,version="0"*64) if subject is generate else generate)
+
     def test_pilot_index_is_keyed_by_input_not_a_generation_grant(self):
         original=self.item.binding
         slot="T001_000_080"

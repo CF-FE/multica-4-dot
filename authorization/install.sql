@@ -407,11 +407,173 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION release_guard.spent_clarified(release_guard.journal) FROM PUBLIC;
 
+-- CLOU-179: two independent, single-use scopes. A decision on one cannot
+-- settle the other. These historical facts never enable the retired route.
+CREATE OR REPLACE FUNCTION release_guard.t001_boundary(j release_guard.journal)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog SET timezone='UTC' AS $$
+DECLARE
+ board constant uuid := '01a29102-9ef6-7976-830f-79c2f0d475af';
+ ws constant uuid := 'e25be43b-82b6-419d-9085-bb5c5700b1af';
+ writer constant uuid := '5e95d31e-f625-4197-be12-71920608e4ed';
+ approver constant uuid := 'e4bbeb4b-52ec-44bd-94c1-0795c376ed05';
+ reviewer constant uuid := '93625c68-ff37-4f69-bc21-5d1c093b9581';
+ qid uuid; aid uuid; op text; execution_id uuid; question_sha text;
+ process_note constant uuid := '01a29d37-29dc-7289-9662-7e518cec357b';
+ process_time constant timestamptz := timestamptz '2026-12-22 10:06:07.836209+00';
+ coverage boolean := false; boundary_time timestamptz := process_time;
+ asked timestamptz; answered timestamptz; manifest text; header text;
+BEGIN
+ IF j.after_image ? 'stop_kind'
+    OR j.after_image->'signals' IS DISTINCT FROM '["all"]'::jsonb THEN RETURN false; END IF;
+ CASE j.scope
+ WHEN 'native_01a29cd901f47700b24cf8abd0c80326' THEN
+   qid:='01a29ccf-e83d-76c0-948b-545644402466'; aid:='01a29cd9-01f4-7700-b24c-f8abd0c80326';
+   op:='recording.claim'; execution_id:='26fc3545-3233-57d6-b6f6-716004b6a751';
+   question_sha:='1761095b6ead2ba10d93e0e0e0ec92a14d0ea33f1d2f10b68c17a8c85cde2a8e';
+ WHEN 'native_01a29cd903b87b9397c9bbb2728d3221' THEN
+   qid:='01a29ccf-eb29-7f15-b381-bc48aa58836a'; aid:='01a29cd9-03b8-7b93-97c9-bbb2728d3221';
+   op:='recording.produce'; execution_id:='d2e8b55f-2d08-535c-a14b-9b45dd60ca53';
+   question_sha:='508a17224aaa172117915f01ac18c01a25feed9517ee38059e3dda8ebfe2d571';
+ ELSE RETURN false;
+ END CASE;
+ SELECT q.created_at,a.created_at INTO asked,answered
+ FROM release_guard.origin o JOIN public.comment q ON q.id=qid JOIN public.comment a ON a.id=aid
+ WHERE o.scope=j.scope AND o.issue_id=board AND o.intact AND NOT o.suspended
+   AND o.config @> jsonb_build_object('id',j.scope,'action',op,'authorization_source',aid,'question',qid,
+       'workspace',ws,'project','be3d81b3-9bbd-4b58-98f6-6180911cea96','issue',board,'agent',writer,
+       'approver',approver,'reviewer',reviewer,'purpose','episode_first_take','max_uses',1,'level',2,
+       'adapter','external_effect','auto_bound',true,'valid_from','2026-12-21T14:08:08Z',
+       'valid_until','2027-01-03T03:41:00Z')
+   AND o.config->'executions'=jsonb_build_array(execution_id)
+   AND o.config->>'candidate'=encode(sha256(convert_to(jsonb_build_array(execution_id)::text,'UTF8')),'hex')
+   AND q.issue_id=board AND a.issue_id=board AND q.workspace_id=ws AND a.workspace_id=ws
+   AND q.author_type='member' AND a.author_type='member' AND q.author_id=approver AND a.author_id=approver
+   AND q.type='comment' AND a.type='comment' AND q.parent_id IS NULL AND a.parent_id=qid
+   AND q.source_task_id IS NULL AND a.source_task_id IS NULL AND q.revision=1 AND a.revision=1
+   AND q.deleted_at IS NULL AND a.deleted_at IS NULL AND q.created_at<a.created_at AND a.created_at<=o.started
+   AND encode(sha256(convert_to(q.content,'UTF8')),'hex')=question_sha AND a.content='同意'
+   AND release_guard.native_authority(o.config);
+ IF NOT FOUND THEN RETURN false; END IF;
+
+ -- A later, completed review closes only its own prior coverage hold.
+ -- The two native scopes have separate, immutable INSERT events.
+ IF j.seq=(CASE WHEN op='recording.claim' THEN 3812 ELSE 3813 END)
+    AND j.comment_id='01a29ddd-8c39-756b-bbbf-5a1119f6a589' AND j.event='INSERT' THEN
+   WITH pins(base,id,parent,run,author,sha) AS (VALUES
+     (3812,'01a29ddd-8c39-756b-bbbf-5a1119f6a589'::uuid,'01a29ddd-061c-7774-93ea-49b512c315f2'::uuid,'01a29ddd-0639-7e25-a9a1-e7b0b7830525'::uuid,
+      '93625c68-ff37-4f69-bc21-5d1c093b9581'::uuid,'cd30dac781ed0c522e4de4e04f8272f8f6cbdc69ff889a8be2817c6b90f8799b'),
+     (3816,'01a29dde-9ae7-7eae-ae24-b17375423a85'::uuid,'01a29dde-04e1-787e-919b-153e3fad7016'::uuid,'01a29dde-050e-72a1-9a9a-750f0fa8a99f'::uuid,
+      '93625c68-ff37-4f69-bc21-5d1c093b9581'::uuid,'2de7fe24a4c9341b8ca5dd91380aeffed77eb7d50658e26b6ecd15d4d62b3ca8'),
+     (3818,'01a29ddf-076a-7e94-84a5-f648bb08096d'::uuid,'01a29dde-9ae7-7eae-ae24-b17375423a85'::uuid,'01a29dde-9b18-7c96-b836-f069c268e884'::uuid,
+      '24b84d8a-54b6-4a42-8bf1-221ee61930cd'::uuid,'1520406abc627e95f2a9a376bb60b94cb86edbd1cec7e93b98811b37cd0adbef'),
+     (3824,'01a29de0-2736-77f5-90cf-b9d020131de7'::uuid,'01a29ddf-9bfc-7f1e-bb45-9f02fa800557'::uuid,'01a29ddf-9c27-7de0-8b84-e524a171b3fb'::uuid,
+      '93625c68-ff37-4f69-bc21-5d1c093b9581'::uuid,'59edd381af731a44ad6847fcc5362a702c58897d29cb35712710b0d7b8c327fd'),
+     (3826,'01a29de0-67cd-7395-9694-d0bc97644661'::uuid,'01a29de0-2736-77f5-90cf-b9d020131de7'::uuid,'01a29de0-274e-77ba-a9e3-1b472e144e5e'::uuid,
+      '24b84d8a-54b6-4a42-8bf1-221ee61930cd'::uuid,'7e75d7665b4b1671be2bf75a106e7ea015a6423a48b6c14c355d39fafcfbc6ae')),
+   checked AS (
+     SELECT p.base,c.created_at,lag(c.created_at) OVER (ORDER BY p.base) AS previous_at
+     FROM pins p JOIN public.comment c ON c.id=p.id
+     JOIN public.agent_task_queue t ON t.id=p.run AND t.agent_id=p.author AND t.issue_id=board
+     JOIN release_guard.journal h ON h.scope=j.scope AND h.comment_id=p.id
+     WHERE c.issue_id=board AND c.workspace_id=ws AND c.type='comment' AND c.revision=1
+       AND c.author_type='agent' AND c.author_id=p.author AND c.source_task_id=p.run AND c.parent_id=p.parent
+       AND c.deleted_at IS NULL AND c.created_at=c.updated_at AND c.created_at>answered
+       AND t.status='completed' AND c.created_at BETWEEN t.started_at AND t.completed_at
+       AND encode(sha256(convert_to(c.content,'UTF8')),'hex')=p.sha
+       AND h.event='INSERT' AND h.seq=p.base+(CASE WHEN op='recording.claim' THEN 0 ELSE 1 END)
+       AND (p.base<>3812 OR h.after_image=j.after_image)
+       AND h.after_image IS NOT DISTINCT FROM jsonb_build_object(
+         'id',c.id,'workspace',c.workspace_id,'parent',c.parent_id,'revision',c.revision,
+         'deleted',c.deleted_at,'source',c.source_task_id,'author',c.author_id,'kind',c.author_type,
+         'type',c.type,'created',c.created_at,'updated',c.updated_at,'sha',p.sha,
+         'signals',CASE WHEN p.base=3812 THEN '["all"]'::jsonb END)
+       AND NOT EXISTS(SELECT FROM release_guard.journal x WHERE x.scope=h.scope AND x.comment_id=p.id AND x.seq<>h.seq))
+   SELECT max(created_at) INTO boundary_time FROM checked
+    HAVING count(*)=5 AND count(DISTINCT base)=5 AND bool_and(previous_at IS NULL OR previous_at<created_at);
+   IF boundary_time IS NULL THEN RETURN false; END IF;
+   coverage:=true;
+   manifest:=$coverage$受托逐项核证 T001_000_089，限8915907753f78772版原交接各至多一次。原审 01a29ddd-8c39-756b-bbbf-5a1119f6a589 cd30dac781ed0c522e4de4e04f8272f8f6cbdc69ff889a8be2817c6b90f8799b 当时审查未完，条件当时有效。后续同版已补齐，仅解除该项审查未完条件。其余限制及实耗不变。
+01a29dde-9ae7-7eae-ae24-b17375423a85 01a29ddf-076a-7e94-84a5-f648bb08096d 01a29de0-2736-77f5-90cf-b9d020131de7 01a29de0-67cd-7395-9694-d0bc97644661
+3812 recording.claim native_01a29cd901f47700b24cf8abd0c80326 26fc3545-3233-57d6-b6f6-716004b6a751
+3813 recording.produce native_01a29cd903b87b9397c9bbb2728d3221 d2e8b55f-2d08-535c-a14b-9b45dd60ca53$coverage$;
+ ELSE
+ -- Require the entire four-item set in this scope, including the original
+ -- parent and native source identities. Do not infer coverage from a seq range.
+ WITH pins(id,parent,author,run,sha,meaning) AS (VALUES
+   ('01a2981e-282e-721b-bfcf-7ec7e0a6b442'::uuid,'01a2981b-a140-73bc-881e-fb1d49bc5a7a'::uuid,
+    writer,'01a2981d-91de-72eb-86a6-f482aeb09517'::uuid,
+    'eb2c200b317173f14a4d676cd13086d7ca21a4a1568193f07dc836da5e8b2424','prior-command-failed'),
+   ('01a29bca-4faf-7462-9f56-ab454634f22d','01a29bc7-f348-78ad-a7b6-c2bc13607fa8',
+    approver,NULL,'1d0ea80f97c71ab664f3878c7810726ac80405889a2564c3b6f19ffc15fbedb3','B-and-legacy-remain-disabled'),
+   ('01a29bfe-a147-7c76-96a1-b2158a2eb70c','01a29bfe-3b9e-70d4-94c1-4c799a779531',
+    reviewer,'01a29bfe-3bca-7651-89d8-d9edc97bf2bc',
+    'ea27897d028d5e26f8a825d4944d63477709cb78ddef83a6c7360f4ae9e8ff43','service-lifecycle-description'),
+   (process_note,'01a29d2f-74ea-77e3-98e9-229cddc37b7c',approver,NULL,
+    '13a0f07714cf7a81e8962bd4bdc0ab02654246941402973f7a757d1583162013','simulation-prerequisite-only'))
+ SELECT string_agg(p.id::text||' '||p.sha||' '||p.meaning,chr(10) ORDER BY p.id) INTO manifest
+ FROM pins p JOIN public.comment c ON c.id=p.id
+ JOIN release_guard.journal h ON h.scope=j.scope AND h.comment_id=p.id
+ WHERE c.issue_id=board AND c.workspace_id=ws AND c.type='comment' AND c.parent_id=p.parent
+   AND c.revision=1 AND c.created_at=c.updated_at AND c.deleted_at IS NULL
+   AND CASE WHEN p.id=process_note THEN
+         c.created_at=process_time AND process_time>answered
+         AND CASE op WHEN 'recording.claim' THEN h.seq=3434 AND h.event='INSERT'
+                     WHEN 'recording.produce' THEN h.event='baseline' ELSE false END
+       ELSE c.created_at<asked AND h.event='baseline' END
+   AND c.author_id=p.author AND c.source_task_id IS NOT DISTINCT FROM p.run
+   AND ((p.run IS NULL AND c.author_type='member') OR (c.author_type='agent' AND EXISTS (
+     SELECT FROM public.agent_task_queue t WHERE t.id=p.run AND t.issue_id=board
+       AND t.agent_id=p.author AND t.status='completed' AND t.completed_at<asked
+       -- Only this archived command report was stored after its Run completed.
+       -- Pin the exact three UTC timestamps, never grant a general grace period.
+       AND CASE WHEN p.author=writer THEN
+         t.started_at=timestamptz '2026-12-21 10:20:05.975841+00'
+         AND t.completed_at=timestamptz '2026-12-21 10:20:42.919369+00'
+         AND c.created_at=timestamptz '2026-12-21 10:20:42.926310+00'
+       ELSE c.created_at BETWEEN t.started_at AND t.completed_at END)))
+   -- The snapshot owner can read only the enumerated comment columns.
+   AND encode(sha256(convert_to(c.content,'UTF8')),'hex')=p.sha
+   AND h.after_image IS NOT DISTINCT FROM jsonb_build_object(
+       'id',c.id,'workspace',c.workspace_id,'parent',c.parent_id,'revision',c.revision,
+       'deleted',c.deleted_at,'source',c.source_task_id,'author',c.author_id,'kind',c.author_type,
+       'type',c.type,'created',c.created_at,'updated',c.updated_at,'sha',p.sha,'signals','["all"]'::jsonb)
+   AND NOT EXISTS(SELECT FROM release_guard.journal x WHERE x.scope=h.scope AND x.comment_id=p.id AND x.seq<>h.seq)
+ HAVING count(*)=4 AND count(DISTINCT p.id)=4 AND bool_or(h.event=j.event AND h.seq=j.seq AND h.comment_id=j.comment_id AND h.after_image=j.after_image);
+ IF manifest IS NULL THEN RETURN false; END IF;
+ header:=j.scope||' '||execution_id||' T001_000_089 new-route-only';
+ END IF;
+ RETURN (SELECT count(*)=1 FROM public.comment n
+   JOIN public.comment r ON r.parent_id=n.id
+   JOIN public.agent_task_queue t ON t.id=r.source_task_id AND t.agent_id=reviewer AND t.issue_id=board
+   WHERE n.issue_id=board AND r.issue_id=board AND n.workspace_id=ws AND r.workspace_id=ws
+     AND n.parent_id IS NULL AND n.author_type='member' AND n.author_id=approver AND n.source_task_id IS NULL
+     AND r.author_type='agent' AND r.author_id=reviewer AND t.status='completed'
+     AND n.type='comment' AND r.type='comment' AND n.revision=1 AND r.revision=1
+     AND n.deleted_at IS NULL AND r.deleted_at IS NULL AND n.created_at=n.updated_at AND r.created_at=r.updated_at
+     AND n.created_at>boundary_time AND t.started_at>n.created_at AND r.created_at BETWEEN t.started_at AND t.completed_at
+     AND CASE WHEN coverage THEN
+       n.content=E'/note\n\nT001-COVERAGE/1\n'||manifest
+       AND r.content=E'/note\n\nT001-COVERAGE-REVIEW/1 '||n.id||chr(10)||replace(manifest,'受托逐项','独立逐项')
+     ELSE n.content=E'/note\n\nT001-BOUNDARY/1 '||header||chr(10)||manifest
+     AND r.content=E'/note\n\nT001-BOUNDARY-REVIEW/1 '||header||' '||n.id||chr(10)||manifest END
+     AND (SELECT count(*)=2 AND count(DISTINCT x.comment_id)=2
+            AND bool_and(x.event IN ('baseline','INSERT') AND (NOT coverage OR x.event='INSERT') AND x.after_image IS NOT DISTINCT FROM
+              jsonb_build_object('id',z.id,'workspace',z.workspace_id,'parent',z.parent_id,'revision',z.revision,
+               'deleted',z.deleted_at,'source',z.source_task_id,'author',z.author_id,'kind',z.author_type,
+               'type',z.type,'created',z.created_at,'updated',z.updated_at,
+               'sha',encode(sha256(convert_to(z.content,'UTF8')),'hex'),'signals',NULL))
+          FROM release_guard.journal x JOIN public.comment z ON z.id=x.comment_id
+          WHERE x.scope=j.scope AND x.comment_id IN (n.id,r.id)));
+END $$;
+REVOKE ALL ON FUNCTION release_guard.t001_boundary(release_guard.journal) FROM PUBLIC;
+
 -- Keep every raw signal. The existing reviewer-only exception is limited to
 -- a descriptive coverage disclaimer, never an instruction, edit or owner stop.
 CREATE OR REPLACE FUNCTION release_guard.signal_pending(j release_guard.journal)
 RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog SET jit=off AS $$
 BEGIN
+ IF j.scope IN ('native_01a29cd901f47700b24cf8abd0c80326','native_01a29cd903b87b9397c9bbb2728d3221')
+    AND release_guard.t001_boundary(j) THEN RETURN false; END IF;
  -- Check a pinned event before scanning the historical reviewer-only chain.
  IF release_guard.spent_clarified(j) OR release_guard.scope_clarified(j) THEN RETURN false; END IF;
  RETURN NOT EXISTS (

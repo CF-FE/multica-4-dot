@@ -64,12 +64,26 @@ def source():
     return provider
 
 
+def attended(identity):
+    return (identity["issue_id"]==FIRST_ISSUE and identity["slot_id"]=="T001_000_089"
+            and identity["registration_id"]=="8de1d7bf-e68c-50f0-a4c6-b01f7c79b41f")
+
+
 def claim_start(item):
     # Under the original GPU mutex, before claim prepare. No reissue on a lost reply.
     identity = start_identity(item)
     provider = source()
+    if attended(identity):
+        import first_bridge
+        stage = getattr(first_bridge.SCHEDULER,"stage_suspended",None)
+        require(callable(stage) and callable(getattr(provider,"before_claim",None)),
+                "missing attended writer or supervisor")
     require(provider.reserve_start(dict(identity)) == identity, "unknown start reservation")
     check_start(item)
+    if attended(identity):
+        # Only the Run which received the fresh durable reservation may create.
+        # A disconnect here leaves the start pending, never eligible for sealing.
+        item.stage_worker(stage,dict(identity))
     return canonical(identity)
 
 

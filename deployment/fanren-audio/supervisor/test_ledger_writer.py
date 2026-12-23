@@ -71,6 +71,30 @@ class ServiceLedger(TestCase):
         self.p.update(identity=self.history)
         self.assertTrue(w.ledger_history(self.history)["latest"])
 
+    def test_generation_joins_previous_pending_without_spend(self):
+        import t001_carry as old
+        from unittest.mock import patch
+        w.ledger_transition(self.key,"preparing")
+        self.p.update(claim_used=True)
+        w.ledger_transition(self.key,"debited")
+        original=self.path.read_bytes()
+        before=self.p["coordinates"]
+        new=dict(run_id=uid(),window_id=uid(),dispatch_id=uid())
+        key=dict(self.id,run_id=new["run_id"],window_id=new["window_id"])
+        self.key.update(identity=key)
+        self.p.update(reconciled_sha256=w.digest(original),phase="debited",transfer=old.LINK,identity=key,
+            terminal_identity=key,coordinates=new,job_complete=True,generation_used=True,settled=True)
+        with patch.object(old,"KEY",self.id),patch.object(old,"LEDGER",w.digest(original)),patch.object(old,"PREVIOUS",before):
+            with self.assertRaises(ValueError):
+                w.ledger_transition(self.key,"debited")
+            with patch.dict(before,dispatch_id=uid()),self.assertRaises(ValueError):
+                w.ledger_readback(self.key)
+            self.assertEqual(w.ledger_readback(self.key)["phase"],"debited")
+            w.ledger_transition(self.key,"complete")
+            self.p.update(phase="complete")
+            self.assertEqual(w.ledger_readback(self.key)["phase"],"complete")
+            self.assertEqual(self.path.read_bytes(),original)
+
     def test_block(self):
         for flag in ("active_window","capacity_checked","generation_eligible","exclusive","service_acl"):
             with patch.dict(self.p,{flag:False}), self.assertRaises(ValueError):
