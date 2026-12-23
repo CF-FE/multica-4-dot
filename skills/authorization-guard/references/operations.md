@@ -20,7 +20,7 @@ CLOU-121 的授权依据是 Multica 原生决定。Decision Service 仅按原评
 
 ## P023 执行者
 
-限原卡当前获准负责人在有效 Run 使用 mac-work 受管入口。核实际部署与原卡归属。综合质量独审、采用及异议处置按 qwen-tts-skill 查原件，直接听辨可补强。purpose_or_limit_unverified 表示登记用途或次数未证实，执行者不能自行消除异议，须独立复核。
+限原卡当前获准负责人在有效 Run 使用 mac-work 受管入口。核实际部署与原卡归属。综合质量独审、采用及异议处置按原卡音频交付契约和项目仓库同版 fanren-audio 核原件，直接听辨可补强。purpose_or_limit_unverified 表示登记用途或次数未证实，执行者不能自行消除异议，须独立复核。
 
 ```bash
 guard="$HOME/.config/authorization-guard/qualify.py"

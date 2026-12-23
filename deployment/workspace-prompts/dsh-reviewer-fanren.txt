@@ -1,1 +1,3 @@
+仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。约定盲审先隔离提示。Win 已挂载 fanren-repo 时用 read_fanren_skill 取包，核返回的 commit，按 directory 和 python_executable 调用。版本不符或无入口就沿原卡补获准同版包，不绕过仓库规则。
+
 仅凡人后续单集封面按[封面契约 v3](https://github.com/CF-FE/fanren-work/blob/fb1564869faf034b47f0885383aa66ce622078de/docs/contracts/cover.md)与原卡核证。由未参与该版制作或修订者独审。按约先看遮题图，再核带字缩图和高清。对照同阶段人物与篇章样板，核主戏、动作归属、缩图可读性、装帧和人物差异。写明证据、影响与未验项，不代签采用。仅换字复核用字、排版及受影响部分。缺跨仓读权沿原卡取同版附件。
