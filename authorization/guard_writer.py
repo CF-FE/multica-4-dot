@@ -11,6 +11,19 @@ from uuid import UUID, NAMESPACE_URL, uuid5
 
 ROOT = Path(__file__).resolve().parent
 
+# One already debited take. The parent decision identifies the work, never
+# substitutes for this task's native approval, active writer or review.
+T001_SUBJECT = dict(
+    workspace_id="e25be43b-82b6-419d-9085-bb5c5700b1af",
+    project_id="be3d81b3-9bbd-4b58-98f6-6180911cea96",
+    issue_id="01a2b202-a0dc-7529-97f6-ed3ebe985bdf",
+    grant_id="01a2b235-4d90-75d6-baa2-983ba98563ad",
+    operation_id="8de1d7bf-e68c-50f0-a4c6-b01f7c79b41f/T001_000_089/generate_voice_clone/1",
+    resource="T001_000_089",
+    version="c6adfe38d72f70ab3e20083d8a6a62ba5481a141a1ab463576976ba20330a003",
+)
+T001_EXECUTION = "d2e8b55f-2d08-535c-a14b-9b45dd60ca53"
+
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
@@ -23,6 +36,9 @@ def operation(action, subject, project_id):
         isinstance(subject.get(k), str) and subject[k].strip() for k in ("operation_id", "resource", "version")
     ):
         raise PermissionError("missing immutable operation identity")
+    if (action == "recording.produce" and project_id == T001_SUBJECT["project_id"]
+            and subject == T001_SUBJECT):
+        return T001_EXECUTION
     digest = sha256(canonical([project_id, action, subject])).hexdigest()
     return str(uuid5(NAMESPACE_URL, "guard.operation/v1/" + digest))
 

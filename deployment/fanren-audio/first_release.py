@@ -11,7 +11,7 @@ if __name__ == "__main__":
 from first_episode import canonical, compile_profile, digest, load, require, uuid
 
 HERE=Path(__file__).resolve().parent
-RECORDING_CLIENT="3be2f0e142284e3daab9c4fa37c7bebd545eecd4443713d9aba3f1dc6bdd6403"
+RECORDING_CLIENT="5481113ae6f343baacbb023659a91c2644d3ee43485bb3cf0b8fa24e10d23b02"
 
 
 def recording_client():

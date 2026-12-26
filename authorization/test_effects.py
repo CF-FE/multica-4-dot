@@ -55,6 +55,44 @@ def seed():
 
 
 class Effects(unittest.TestCase):
+    def test_same_take_independent_task(self):
+        take = writer.T001_SUBJECT
+        old = dict(take, issue_id="01a29102-9ef6-7976-830f-79c2f0d475af",
+                   grant_id="01a2918a-9da3-7108-a738-62455f384c02")
+        def op(s):
+            return writer.operation("recording.produce", s, take["project_id"])
+        self.assertEqual(op(old), op(take))
+        self.assertEqual(protocol.digest(writer.canonical([op(take)])),
+                         "5e718c6c130b18dcdd1edbc6172ddb15ab2a3e9568eb5d255f46ad7a1c8a1bb3")
+        cfg = dict(auto_bound=True, action="recording.produce", max_uses=1,
+                   purpose="episode_first_take", valid_until="2027-01-03T03:41:00Z",
+                   agent="956acca2-b8a6-4c52-92fa-3718de77abb7", subjects=[take],
+                   executions=[op(take)], issue=take["issue_id"],
+                   project=take["project_id"], workspace=take["workspace_id"])
+        a.check_first_take(cfg, op(take))
+        for altered in (dict(old,resource="other"), dict(take,operation_id="different")):
+            with self.assertRaises(ValueError):
+                a.check_first_take(dict(cfg,issue=TASK,subjects=[altered]), op(altered))
+        other = dict(take,issue_id=TASK,operation_id="other",version="other")
+        a.check_first_take(dict(cfg,issue=TASK,subjects=[other]), op(other))
+        for change in [dict(agent=TASK), dict(issue=old["issue_id"], subjects=[old]),
+                       dict(valid_until=None), dict(valid_until="2027-01-03T03:41:01Z"),
+                       dict(max_uses=2), dict(auto_bound=False), dict(purpose="other")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                a.check_first_take(dict(cfg, **change), op(take))
+        for key in take:
+            altered = dict(take, **{key:"different"})
+            self.assertNotEqual(op(altered), op(take))
+            with self.assertRaises(ValueError):
+                a.check_first_take(dict(cfg, subjects=[altered]), op(take))
+        for mode in ("prepare", "consume"):
+            for action, execution in (("recording.claim","26fc3545-3233-57d6-b6f6-716004b6a751"),
+                                      ("recording.claim",TASK), ("recording.produce",TASK)):
+                with patch.object(a.p,"parse",return_value=(dict(cfg,action=action),[])), \
+                     patch.object(a.native,"query") as query, self.assertRaises(ValueError):
+                    a.authorize(dict(mode=mode,scope=next(iter(a.p.RULES)),execution=execution),"synthetic")
+                query.assert_not_called()
+
     def test_missing_binding(self):
         for action in (*ACTIONS, "issue.read", "untrusted"):
             with self.assertRaises(PermissionError):

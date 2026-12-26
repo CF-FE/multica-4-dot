@@ -179,6 +179,35 @@ def decide(record, req, asset, *, extra=None):
     )
 
 
+T001_WRITER = "956acca2-b8a6-4c52-92fa-3718de77abb7"
+T001_UNTIL = "2027-01-03T03:41:00Z"
+
+
+def check_first_take(cfg, execution):
+    """Keep history readable. Only the exact replacement may spend the one take."""
+    from guard_writer import T001_EXECUTION, T001_SUBJECT as take
+    if execution == "26fc3545-3233-57d6-b6f6-716004b6a751":
+        raise ValueError("first take already claimed")
+    if execution != T001_EXECUTION:
+        if cfg["project"] == take["project_id"] and cfg["action"] in ("recording.claim", "recording.produce"):
+            # Slot labels repeat between episodes. Follow the debit or the frozen
+            # input across tasks, without blocking an unrelated episode's T001.
+            registration = take["operation_id"].split("/", 1)[0]
+            for s in cfg.get("subjects", []):
+                if (s["operation_id"].split("/", 1)[0] == registration
+                        or s["version"] in (take["version"], "6aa647bd4a5ea2868f2fb057d8ff8ac0c6e63647d9e8cb5d0df633f689ec54d7")
+                        or (cfg["issue"] == take["issue_id"] and s["resource"] == take["resource"])):
+                    raise ValueError("first take must use its original execution")
+        return
+    p.require(cfg.get("auto_bound") is True and cfg["action"] == "recording.produce"
+              and cfg["agent"] == T001_WRITER
+              and all(cfg[k] == take[k+"_id"] for k in ("workspace", "project", "issue"))
+              and cfg["purpose"] == "episode_first_take" and cfg["max_uses"] == 1
+              and cfg["subjects"] == [take] and cfg["executions"] == [execution]
+              and cfg["valid_until"] and cfg["valid_until"] <= T001_UNTIL,
+              "wrong first take binding")
+
+
 def enrolled(token, task, scope, action=None):
     p.require(p.uuid(task) and (scope=="*" or re.fullmatch("native_[0-9a-f]{32}",scope)), "bad lookup")
     rows = native.query([p.digest(token.encode("ascii")),task,scope])
@@ -299,6 +328,8 @@ def authorize(req, token):
         if req["scope"] not in extra:
             return None
     cfg, ids = p.parse(req, extra=extra)
+    if req["mode"] in ("prepare", "consume"):
+        check_first_take(cfg, req["execution"])
     if not native.allowed(token, cfg):
         return None
     args = [p.digest(token.encode("ascii")), req["task"], cfg["id"], ",".join(ids)]

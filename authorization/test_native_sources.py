@@ -241,6 +241,51 @@ class Enrollment(unittest.TestCase):
             self.assertEqual(assess.call_count,2)
             self.assertEqual(sql(f"SELECT count(*) FROM release_guard.origin WHERE issue_id='{self.card}'"),"0")
 
+    def test_first_take_without_prior_issue(self):
+        self.first_take(revoke=False)
+
+    def test_first_take_lost_run(self):
+        self.first_take(revoke=True)
+
+    def first_take(self, revoke):
+        # Only synthetic actors, one issue and a historical business identifier.
+        take = dict(cli.client.T001_SUBJECT, workspace_id=self.ws, project_id=self.proj,
+                    issue_id=self.card, grant_id=uid())
+        execution = uid() if revoke else cli.client.T001_EXECUTION
+        with patch.object(cli.client, "T001_SUBJECT", take), \
+             patch.object(cli.client, "T001_EXECUTION", execution), \
+             patch.object(guard, "T001_WRITER", self.agent), \
+             patch.object(guard, "T001_UNTIL", self.payload["valid_until"]):
+            action = "recording.produce"
+            self.assertEqual(cli.client.operation(action, take, self.proj), execution)
+            self.request.update(action=action, purpose="episode_first_take",
+                                candidate=digest(json.dumps([execution])))
+            doc = dict(self.payload, max_uses=1, subjects=[take], executions=[execution])
+            for k in ("action","purpose","candidate"):
+                doc[k] = self.request[k]
+            q, answer = uid(), uid()
+            sql(f"""INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,source_task_id,created_at)
+                     VALUES ('{q}','{self.ws}','{self.card}','agent','{self.agent}',$q${question(doc)}$q$,'{self.task}',now()-interval '1 minute');
+                     INSERT INTO comment(id,workspace_id,issue_id,author_type,author_id,content,parent_id)
+                     VALUES ('{answer}','{self.ws}','{self.card}','member','{self.owner}','同意','{q}');""")
+            bound = self.bind()
+            self.assertEqual(bound["status"], "bound", bound)
+            req = dict(self.prepare_request(self.review(bound["review_digest"])),
+                       scope=bound["scope"], execution=execution)
+            once = self.prepare(req)
+            if revoke:
+                sql(f"UPDATE agent_task_queue SET status='completed',completed_at=now() WHERE id='{self.task}'")
+                self.assertIsNone(self.call(once))
+                self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE execution='{execution}'"), "0")
+                return
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(lambda _: self.call(once), range(2)))
+            self.assertCountEqual([r["result"] for r in results], ["committed", "blocked"])
+            receipt = self.call(dict(mode="receipt", scope=bound["scope"], task=self.task, execution=execution))
+            self.assertEqual((receipt["status"], receipt["remaining"]), ("unknown", 0))
+            self.assertEqual(self.call(req)["result"], "blocked")
+            self.assertEqual(sql(f"SELECT count(*) FROM release_guard.execution WHERE execution='{execution}'"), "1")
+
     def test_native_effects(self):
         subject = dict(resource="sample-B", version="v1", operation_id="intent")
         actor = dict(MULTICA_AGENT_ID=self.agent)
