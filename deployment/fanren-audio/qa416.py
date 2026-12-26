@@ -107,6 +107,14 @@ class Job(voice.Job):
         self.current()
         ctx = super().preflight(slot)
         _, actor, _, rule, subject, op = ctx
+        # Native resolve exposes coordinates, not the full enrollment.
+        # host.snapshot/current independently joins the enrollment to route_check.
+        if "subjects" not in rule:
+            origin = self.host.spec.origin
+            require(origin["id"] == rule["id"] and origin["executions"] == rule["executions"]
+                    and origin["subjects"] == [subject] and origin["auto_bound"] is True)
+            for key in ("subjects","auto_bound","valid_until"):
+                rule[key] = origin[key]
         require(op == self.identity["execution"] and digest(subject) == self.identity["subject_sha256"]
                 and all(actor[k] == S[k] for k in ("workspace","project","agent","issue"))
                 and actor["task"] == self.ticket["run_id"] and rule["executions"] == [op]
@@ -206,7 +214,8 @@ def launch(job):
                 job.current()
                 cmd = [str(ctx.runtime.PYTHON), "-I", "-B", str(job.entry), "_worker"]
                 require(not argv and job.host.arm(job.identity, cmd, observe) is True)
-                return original(cmd, *args)
+                job.host.controls = controls
+                return job.host.supervise(cmd, *args)
 
             controls.supervise = supervise
             try:
@@ -232,7 +241,8 @@ def terminal(job):
     require(proof["request_sha256"] == digest(job.binding))
     actor, token, rules = guard.resolve(job.operation)
     require(actor["task"] == key["run"] and all(actor[k] == S[k] for k in ("workspace","project","agent","issue")))
-    rule, = [r for r in rules if r["executions"] == [key["execution"]] and r["subjects"] == [job.subject(job.slot)]]
+    rule, = [r for r in rules if r["executions"] == [key["execution"]]
+             and (r["subjects"] if "subjects" in r else job.host.spec.origin["subjects"]) == [job.subject(job.slot)]]
     receipt = guard.request(token, dict(mode="receipt", scope=rule["id"], execution=key["execution"], task=key["run"]))
     require(receipt["status"] == "writer_returned" and receipt["used"] is True
             and receipt["decision"] == rule["decision_id"] and receipt["scope"] == rule["id"]
