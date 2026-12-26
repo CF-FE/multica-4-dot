@@ -28,7 +28,7 @@ def installation(role):
     need(cfg["scope"] == S and cfg["supervisor"] not in (S["agent"],S["reviewer"]))
     b.qa.identifier(cfg["supervisor"])
     for name in ("cert.pem","endpoint.json","guard_writer.py","managed_voice.py","job_observer.py",
-                 "qa_contract.py","state416.py","trusted_take.py","owner416.py","acl416.ps1"):
+                 "qa_contract.py","state416.py","trusted_take.py","owner416.py","route416.py","acl416.ps1"):
         b.checked(b.HERE/name,b.qa.digest(cfg["pins"][name]))
     for name in ("interpreter","launcher","bridge_python"):
         b.checked(Path(cfg[name]),b.qa.digest(cfg["pins"][name]))
@@ -100,7 +100,10 @@ def load(op, cfg):
     key = dict(execution=op,run=b.qa.identifier(ticket["run"]),job=b.qa.identifier(ticket["job"]),
                supervisor=cfg["supervisor"],expires=expires,subject_sha256=b.digest(subject))
     expected = dict(binding, **{k:v for k,v in key.items() if k!="execution"})
-    return Assignment(n,key,expected,native,review,claim,contract,manifest,unit)
+    spec = Assignment(n,key,expected,native,review,claim,contract,manifest,unit)
+    spec.lead_run = b.qa.identifier(ticket["lead_run"])
+    need(spec.lead_run != key["run"])
+    return spec
 
 
 class Assignment:
@@ -193,7 +196,7 @@ class Host:
     def current(self,key):
         self.live(key)
         lookup(self.spec)
-        return True
+        return self.live(key)
 
     def available(self,key):
         return self.live(key) and lookup(self.spec)=="eligible" and not self.spec.work.exists()

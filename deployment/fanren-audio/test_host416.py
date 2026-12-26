@@ -176,7 +176,7 @@ class TestHost(unittest.TestCase):
         _,unit = b.material(dict(request=req,scope=b.S,action="recording.produce",direction="自然提议"))
         st.save(directory/"ticket.json",dict(slot=0,manifest_sha256=b.digest(m),issue=st.ISSUE,
                 agent=b.S["agent"],supervisor=cfg["supervisor"],grant=grant,params_sha256=b.digest(unit),
-                run=str(uuid4()),job=str(uuid4()),expires=int(b.qa.DEADLINE)))
+                lead_run=str(uuid4()),run=str(uuid4()),job=str(uuid4()),expires=int(b.qa.DEADLINE)))
         s = h.load(self.op,cfg)
         self.assertEqual(s.binding["request"],req)
         with self.assertRaises(PermissionError):

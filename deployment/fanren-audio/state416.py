@@ -156,12 +156,12 @@ def reserve(home,n,key):
         save(home/"owner"/f"{n}.intent",key)
 
 
-def pulse(path,key):
+def pulse(path,key,until):
     tmp = path.with_suffix(".writing")
-    save(tmp,dict(identity=key,at=time.time()))
+    save(tmp,dict(identity=key,at=time.time(),until=until))
     tmp.replace(path)
 
 
 def alive(path,key):
     row = read(path)
-    need(row["identity"]==key and 0 <= time.time()-row["at"] < 8)
+    need(row["identity"]==key and 0 <= time.time()-row["at"] < 4 and 0 < row["until"]-time.monotonic() <= 4)

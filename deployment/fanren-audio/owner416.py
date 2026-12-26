@@ -14,6 +14,7 @@ import state416 as st
 import trusted_take as win
 from state416 import need, read, save
 from host416 import HOME, ROOT, OWNER, b
+from route416 import route, TTL
 
 
 def observe_attempt(spec):
@@ -26,25 +27,11 @@ def check_live(s):
     need(time.time()<s.key["expires"] and not any(p.exists() for p in
          (OWNER/"STOP", ROOT/"STOP", HOME/"inputs"/"REVOKED",ROOT/(s.key["execution"]+".stop"))))
 
-def route(s):
-    # No use of the worker token. Native route_actor permits the actual lead.
-    task,token = b.guard.native_identity()
-    need(task!=s.key["run"])
-    row = b.guard.request(token,dict(mode="route_check",task=task,scope=s.origin["id"],
-                                     execution=s.key["execution"]))
-    a = row["actor"]
-    need(a["agent"]==a["lead"]==s.key["supervisor"] and a["task"]==task
-         and a["specialist"]==h.S["agent"] and all(a[k]==h.S[k] for k in ("workspace","project","issue"))
-         and row["scope"]==s.origin["id"] and row["execution"]==s.key["execution"]
-         and all(row[k]==s.origin[k] for k in ("action","candidate","purpose"))
-         and row["review"]==s.review["id"] and row["review_sha"]==s.review["sha"])
-    return row["status"]
-
-
-def audit(s):
+def audit(s, *, explicit=False):
     result = dict(identity=s.key, retry=False, status="UNKNOWN")
     try:
-        result["guard"] = route(s)
+        if explicit:
+            result["guard"] = route(s)
         if (s.owner/"terminal").is_file():
             terminal = read(s.owner/"terminal")
             need(terminal["identity"]==s.key and terminal["processes_after"]==0)
@@ -63,6 +50,7 @@ class Watch:
     def refresh(self):
         s = self.spec
         check_live(s)
+        started = time.monotonic()
         status = route(s)
         allowed = {"eligible"}
         if (s.work/"prepare").exists():
@@ -70,7 +58,9 @@ class Watch:
         if (s.work/"consume").exists():
             allowed.update(("committed","writer_returned"))
         need(status in allowed)
-        self.good = time.monotonic()
+        # The integer issue time can be up to one second earlier than started.
+        need(time.monotonic()-started < TTL-1)
+        self.good = started
 
     def loop(self):
         try:
@@ -109,11 +99,11 @@ class Owner:
 
     def check(self):
         check_live(self.s)
-        need(time.monotonic()<self.deadline and time.monotonic()-self.watch.good<7)
+        need(time.monotonic()<self.deadline and time.monotonic()-self.watch.good<TTL-1)
         if self.parent:
             need(win.kernel("WaitForSingleObject",win.D,win.H,win.D)(self.parent,0)==258)
         if time.monotonic()>=self.next_pulse:
-            st.pulse(OWNER/"live",self.s.key)
+            st.pulse(OWNER/"live",self.s.key,self.watch.good+TTL-1)
             self.next_pulse = time.monotonic()+1
 
     def until(self,fn):
@@ -251,7 +241,7 @@ def main():
         s = h.load(op,cfg)
         if sys.argv[2:]==["--audit"]:
             need((OWNER/"STOP").exists())
-            print(b.json.dumps(audit(s)))
+            print(b.json.dumps(audit(s, explicit=True)))
         else:
             need(len(sys.argv)==2)
             import msvcrt
