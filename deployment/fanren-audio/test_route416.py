@@ -28,7 +28,9 @@ class Split(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         root = Path(cls.tmp.name).resolve()
-        install.stage(root/"program",CLIENT,INPUT,install.aggregate(install.package()))
+        install.stage(root/"program",CLIENT,install.aggregate(install.package()))
+        from fixture_audio import fixture
+        fixture(root,INPUT)
         sys.path.insert(0,str(root/"program"))
         global r,b
         import route416 as r
@@ -127,25 +129,52 @@ class Split(unittest.TestCase):
 
     def test_stop_revoke(self):
         import transport416 as tx
-        cfg = dict(side="mac",state=str(self.seen),assignment=vars(self.s),
-                   expires=self.s.key["expires"],context=r.context(self.s))
+        policy = dict(verified=True,restricted=True,mode="forced",server_policy="d"*64)
+        cfg = dict(side="mac",expires=self.s.key["expires"],channels={b.qa.PROFILE["channel"]:policy})
+        self.s.protocol = b.digest(policy)
+        session = dict(id=uid(),mode="forced",server_policy="d"*64,expires=cfg["expires"],
+                       context=r.context(self.s),assignment=vars(self.s))
+        (self.dir/"inputs").mkdir()
+        (self.dir/"contract.json").write_bytes((b.qa.HOME/"contract.json").read_bytes())
+        (self.dir/"owner"/session["id"]).mkdir(parents=True)
+        r.st.save(self.dir/"inputs/session.json",session)
         path = self.dir/"transport.json"
         r.st.save(path,cfg)
         with patch.object(tx,"BINDING",sha256(path.read_bytes()).hexdigest()), patch.object(
-                b,"HERE",self.dir), patch.object(tx,"mac") as start:
+                b,"HERE",self.dir), patch.object(b.qa,"HOME",self.dir), patch.object(
+                b,"SELECTION",dict(operation=self.s.key["execution"])), patch.object(tx,"mac") as start:
             for action in ("stop","stop","revoke","revoke"):
                 tx.run("mac",action)
             with self.assertRaises(PermissionError):
                 tx.run("mac","start")
             start.assert_not_called()
-            self.assertTrue((self.seen/"REVOKED").is_file())
+            self.assertTrue((self.dir/"owner"/session["id"]/"REVOKED").is_file())
+
+    def test_pinned_modes(self):
+        import transport416 as tx
+        for mode in ("forced","subsystem"):
+            policy = dict(verified=True,restricted=True,mode=mode,server_policy="d"*64)
+            if mode=="subsystem":
+                policy["subsystem"]="audio-test"
+            cfg = dict(channels={b.qa.PROFILE["channel"]:policy})
+            args = tx.command(self.dir/"dummy",tx.protocol(cfg,policy))
+            self.assertEqual("-s" in args,mode=="subsystem")
+            self.assertEqual(args[-1],policy.get("subsystem","fanren-audio-request-v1"))
+            for change in (dict(mode="other"),dict(server_policy="e"*64)):
+                with self.assertRaises(PermissionError):
+                    tx.protocol(cfg,dict(policy,**change))
+            with self.assertRaises(PermissionError):
+                tx.protocol(dict(channels={b.qa.PROFILE["channel"]:dict(policy,command="other")}),policy)
+            policy["verified"]=False
+            with self.assertRaises(PermissionError):
+                tx.protocol(cfg,policy)
 
     def test_disabled_transport(self):
         import transport416 as tx
         for side in ("mac","win"):
             with self.assertRaises(PermissionError):
                 tx.run(side,"start")
-        args = tx.command(self.dir/"dummy")
+        args = tx.command(self.dir/"dummy",dict(mode="forced",verified=True))
         for flag in ("-oIdentityAgent=none","-oPubkeyAuthentication=no","-oProxyCommand=/usr/bin/false"):
             self.assertIn(flag,args)
 

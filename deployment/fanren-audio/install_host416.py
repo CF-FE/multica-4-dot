@@ -11,7 +11,7 @@ import state416 as state
 
 EXTRA = ("transport416.py","route416.py","host416.py","state416.py","owner416.py","acl416.ps1",
          "trusted_take.py","first_episode.py","role_source.py")
-BRIDGE = "b38ce730da9a6b7a90d70f1868485d8be4373ee31f9cbcbe86590fd2455fc5a5"
+BRIDGE = "0a9cd54cbe1419165e33aa3294fbba08b393d5a974e60724d936aea8b86ef226"
 
 
 def inventory(path):
@@ -37,9 +37,9 @@ def verify(path,pin):
     return actual
 
 
-def stage(path,client,inputs,pin):
+def stage(path,client,pin):
     state.need(aggregate(package())==pin)
-    install416.stage(path,client,inputs,BRIDGE)
+    install416.stage(path,client,BRIDGE)
     for name in EXTRA:
         with (path/name).open("xb") as f:
             f.write((BASE/name).read_bytes())
@@ -62,12 +62,19 @@ def main(args):
     if args==["list"]:
         return dict(files=package(),sha256=aggregate(package()))
     if args[0]=="stage":
-        _,target,client,inputs,pin = args
-        return stage(Path(target),Path(client),Path(inputs),pin)
+        _,target,client,pin = args
+        return stage(Path(target),Path(client),pin)
     if args[0]=="verify":
         _,target,pin = args
         return verify(Path(target),pin)
     state.need(sys.platform=="win32")
+    state.bind(state.BASE)
+    if args==["sync"]:
+        # Invoked by the existing protected handoff, never by an audio request.
+        state.acl("init")
+        if not (state.HOME/"once").exists():
+            return state.initialize(state.HOME)
+        return state.verify(state.HOME)
     if args==["init"]:
         return state.initialize(state.HOME)
     if args==["status"]:

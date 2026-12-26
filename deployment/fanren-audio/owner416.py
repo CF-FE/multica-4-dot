@@ -26,6 +26,7 @@ def observe_attempt(spec):
 
 def check_live(s):
     if route416.CHANNEL is not None:
+        b.qa.current()
         route416.CHANNEL.link.live()
     need(time.time()<s.key["expires"] and not any(p.exists() for p in
          (OWNER/"STOP", ROOT/"STOP", HOME/"inputs"/"REVOKED",ROOT/(s.key["execution"]+".stop"))))

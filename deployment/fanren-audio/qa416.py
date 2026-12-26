@@ -1,4 +1,4 @@
-"""416-only bridge. Installed beside pinned managed_voice and client contract."""
+"""Managed voice bridge. Installed beside pinned managed_voice and client contract."""
 from contextlib import ExitStack, contextmanager, closing
 from datetime import datetime
 from hashlib import sha256
@@ -18,13 +18,10 @@ import guard_writer as guard
 from job_observer import JobObserver
 
 RELEASE = None  # independent host module SHA256, never supplied by the client
-INPUT = "9f2731d0c14b0023336c17a8fb8de0897ec2e3d8d9d00e8fa1fff60653e5d9db"
+SELECTION = qa.activate(HERE.parent) if (HERE.parent/"active.json").is_file() else None
+INPUT = qa.PROFILE.get("inputs")
 S = qa.SCOPE
 require = qa.require
-GEN = dict(do_sample=True, subtalker_dosample=True, temperature=0.7, top_k=50, top_p=0.9,
-           subtalker_temperature=0.7, subtalker_top_k=50, subtalker_top_p=0.9,
-           max_new_tokens=1024, repetition_penalty=1.05, non_streaming_mode=True)
-
 
 def digest(obj):
     return sha256(guard.canonical(obj)).hexdigest()
@@ -72,18 +69,30 @@ def material(binding):
     request = binding["request"]
     n = qa.parse(request)
     require(request["operation"] not in (guard.T001_EXECUTION, "26fc3545-3233-57d6-b6f6-716004b6a751"))
-    item = json.loads(checked(HERE/"416-inputs.json", INPUT))["items"][n]
+    item = json.loads(checked(qa.HOME/"inputs"/"content.json", INPUT))["items"][n]
     data = item["input"]
     require(item["input_sha256"] == digest(data) and binding["scope"] == S
             and binding["direction"] == data["direction"] and binding["action"] == data["action"]
             and request["action"] == data["command"] and data["model"] == voice.MODEL_REVISION
-            and sha256(data["text"].encode()).hexdigest() == qa.TEXT[min(n, 1)])
+            and sha256(data["text"].encode()).hexdigest() == qa.ITEMS[n]["text_sha256"]
+            and data["issue"]==S["issue"] and data["script_sha256"]==qa.SCRIPT
+            and data["plan_sha256"]==qa.PLAN and data["turn"]==data["id"]==qa.ITEMS[n]["turn_id"]
+            and data["preset_candidate"]==qa.ITEMS[n]["voice_version"]
+            and data["character_id"]==qa.ITEMS[n]["character_id"]
+            and data["language"]==S["language"]=="中文"
+            and data["prior_required"] is (qa.ITEMS[n]["prior"] is not None)
+            and data["variant"]==qa.ITEMS[n]["variant"] and data["max_uses"]==1)
     row, = request["turns"]
+    settings = qa.PROFILE["generation"]
+    voice.check_base_generation(settings)
+    for prefix in ("","subtalker_"):
+        require(type(settings[prefix+"top_k"]) is int and 0<settings[prefix+"top_k"]<=100
+                and 0<settings[prefix+"temperature"]<=2 and 0<settings[prefix+"top_p"]<=1)
     source = dict(id=data["id"], sha256=data["text_sha256"])
     unit = dict(source_slot=source, spoken_text=data["text"], character_id=data["character_id"],
                 phrases=[dict(source_slot=source, spoken_text=data["text"])],
                 preset=data["preset_candidate"], language="Chinese", instruct=data["direction"],
-                seed=(41601 if n == 0 else 41602), generation=GEN.copy(), variant=data["variant"],
+                seed=qa.ITEMS[n]["seed"], generation=settings.copy(), variant=data["variant"],
                 input_sha256=item["input_sha256"], contract_sha256=row["contract_sha256"],
                 prior_sha256=row["prior_sha256"], manifest_sha256=request["manifest_sha256"])
     return n, unit
@@ -94,8 +103,9 @@ class Job(voice.Job):
         require(not (self.root/"STOP").exists() and time.time() < self.identity["expires"] <= qa.DEADLINE)
         checked(self.contract, self.ctx.units[self.slot]["contract_sha256"])
         checked(self.manifest, self.binding["request"]["manifest_sha256"])
-        if self.folder.name == "2":
-            checked(self.root/"1"/"QA102"/"QA102.wav", self.ctx.units[self.slot]["prior_sha256"])
+        j = qa.ITEMS[int(self.folder.name)]["prior"]
+        if j is not None:
+            checked(self.root/str(j)/self.slot/(self.slot+".wav"), self.ctx.units[self.slot]["prior_sha256"])
         require(self.host.current(self.identity) is True)
 
     def read_request(self, ctx, slot, directory):
@@ -164,22 +174,23 @@ def rebuild(host, binding, evidence=False):
     checked(raw["contract"], unit["contract_sha256"])
     checked(raw["manifest"], request["manifest_sha256"])
     folder = host.root/str(n)
-    if n == 2:
-        prior = json.loads((host.root/"1"/"final").read_bytes())
+    j = qa.ITEMS[n]["prior"]
+    if j is not None:
+        prior = json.loads((host.root/str(j)/"final").read_bytes())
         require(prior["wav_sha256"] == unit["prior_sha256"]
                 and prior["binding"]["request"]["turns"][0]["contract_sha256"] == unit["contract_sha256"])
-        checked(host.root/"1"/"QA102"/"QA102.wav", unit["prior_sha256"])
+        checked(host.root/str(j)/unit["source_slot"]["id"]/(unit["source_slot"]["id"]+".wav"), unit["prior_sha256"])
     claim = raw["claim"]
     slot = unit["source_slot"]["id"]
     require(claim["resource"] == slot and all(claim[k] == ticket[k] for k in
             ("workspace_id","project_id","issue_id","grant_id")))
     qa.digest(claim["version"])
-    scope = dict(issue_id=S["issue"], episode=S["purpose"], text_version="v1",
+    scope = dict(issue_id=S["issue"], episode=qa.PROFILE["episode"], text_version=qa.PROFILE["version"],
                  source_sha256=qa.SCRIPT, freeze_sha256=qa.PLAN)
     episode = SimpleNamespace(SCOPE=scope, FIRST_SHA=INPUT)
     result = Job(SimpleNamespace(units={slot:unit}), episode=episode, entry=HERE/"qa416.py",
-                 output=folder/slot, trigger=grant, nonce_env="QA416_NONCE", budget_env="QA416_BUDGET",
-                 action_key=f"QA-AUDIO-01/{slot}/{unit['variant']}/generate_custom_voice",
+                 output=folder/slot, trigger=grant, nonce_env="FANREN_AUDIO_NONCE", budget_env="FANREN_AUDIO_BUDGET",
+                 action_key=f"{S['purpose']}/{slot}/{unit['variant']}/generate_custom_voice",
                  extra=dict(purpose=S["purpose"]), ticket=ticket, action=binding["action"], claim_subject=claim)
     result.contract, result.manifest = raw["contract"], raw["manifest"]
     result.identity = dict(execution=op, run=run, job=job, supervisor=qa.identifier(raw["supervisor"]),

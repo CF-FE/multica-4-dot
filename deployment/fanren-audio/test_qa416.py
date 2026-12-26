@@ -27,7 +27,9 @@ class Case(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.tree = Path(cls.tmp.name).resolve()/"disabled"
-        stage(cls.tree, CLIENT, INPUTS, BRIDGE)
+        stage(cls.tree, CLIENT, BRIDGE)
+        from fixture_audio import fixture
+        fixture(cls.tree.parent,INPUTS)
         sys.path.insert(0, str(cls.tree))
         global b, q
         import qa416 as b
@@ -53,12 +55,12 @@ class Case(unittest.TestCase):
     def request(self, n):
         i = min(n, 1)
         turn = dict(turn_id=("QA101","QA102")[i], character_id=("QA-A","QA-B")[i],
-                    voice_version=("Vivian","Ryan")[i], text_sha256=q.TEXT[i],
+                    voice_version=("Vivian","Ryan")[i], text_sha256=q.ITEMS[n]["text_sha256"],
                     prior_sha256=self.pin if n == 2 else None, contract_sha256=self.pin,
                     variant="v2" if n == 2 else "v1")
-        req = dict(schema="fanren.audio-request/v1", action=q.ACTIONS[n], operation=uid(),
+        req = dict(schema="fanren.audio-request/v1", action=q.ITEMS[n]["command"], operation=uid(),
                    turns=[turn], manifest_sha256=self.pin, script_sha256=q.SCRIPT, acceptance_sha256=q.PLAN)
-        return dict(scope=q.SCOPE, request=req, direction=q.DIRECTIONS[n],
+        return dict(scope=q.SCOPE, request=req, direction=q.ITEMS[n]["direction"],
                     action="recording.rework" if n == 2 else "recording.produce")
 
     def build(self):
@@ -77,7 +79,7 @@ class Case(unittest.TestCase):
 
     def test_installed_process(self):
         with self.assertRaises(FileExistsError):
-            stage(self.tree, CLIENT, INPUTS, BRIDGE)
+            stage(self.tree, CLIENT, BRIDGE)
         import subprocess
         for mode in ("preflight","dispatch","receipt"):
             with self.assertRaises(subprocess.CalledProcessError) as caught:
@@ -93,12 +95,14 @@ class Case(unittest.TestCase):
         # disposable release pins, host, Guard transport and synthetic IDs differ.
         job = self.build()
         tree = self.root/"simulation"
-        stage(tree, CLIENT, INPUTS, BRIDGE)
+        stage(tree, CLIENT, BRIDGE)
         raw = self.host.snapshot.return_value
         for key in ("manifest","contract"):
             raw[key] = str(raw[key])
         (tree/"snapshot").write_text(json.dumps(raw))
         (tree/"subject").write_text(json.dumps(job.subject(job.slot)))
+        from fixture_audio import fixture
+        fixture(tree.parent,INPUTS,self.binding["request"]["operation"])
         provider = tree/"host416.py"
         provider.write_text("""
 import json

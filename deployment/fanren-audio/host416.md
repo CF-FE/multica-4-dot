@@ -1,56 +1,43 @@
-# 416 宿主增量 · 禁用旁装与现场交接
+# 可复用配音受管端 · 禁用候选
 
-父提交 79c68678d03abc64f392a2d8af7af03efbbfe4e8。仅用于 QA-AUDIO-01，沿 qa416.md 的三项参数候选、期限、核退及禁止重发约束。本版用 install_host416.py。客户端、桥 RELEASE 与宿主 DEPLOYMENT 均未绑定。安装、通过测试或独审均不授予生产权。
+父版 8c950d2bf724ad7ae23cae9bf7adab33397cb866。配套 CF-FE/fanren-work@b1181a5794066ed9b68be98814c01bd35419b882 的 skills/fanren-audio 0.4.0。保留旧脚本名以便追溯。CLIENT 是其中 scripts/qa_client.py 的物理绝对路径。八件取包 pin 为 9b4c6ee50c36047b5075d3189743f332d90b8b53e1cfca6b1db667974c43c076。客户端 RELEASE、桥 RELEASE、DEPLOYMENT、BINDING 均禁用。首次获准发行时由维护人固定静态程序、桥和配置摘要，独审变更后的实际字节。不得现场执行临时测试绑定。
 
-## 离线复验
+## 禁网复验
 
-在同提交 deployment/fanren-audio 执行。CLIENT 是 fanren-work@75125f5970acbb6d43d34e1cb40a2be78a846088 的 skills/fanren-audio/scripts/qa_client.py 物理绝对路径。DATA 是私有物理目录，存原帖三份 JSON，只当数据读。416-inputs.json 取 01a2b2c2-7dc8-7529-8d44-2c396f2e197c，QA-AUDIO-01.json 和 QA-AUDIO-01-acceptance-v1.json 分别按 8c0244c3 与 da68406e 开头的完整 pin 核对。TMP 为新建私有物理临时目录。先从独立交件记录核 Git 和文件摘要。无需下载包或编译。
+使用同提交 deployment/fanren-audio 目录。SKILL 是上述 Skill 目录，DATA 仅存 416 三份原件，TMP 是本卡私有临时物理目录，均用绝对路径。内容供测试读取，不进入程序包。使用 Python 3.11.15，音频套件另需 FFmpeg、FFprobe。
 
 ```sh
 P=/Users/ghy/.venvs/fanren-skills/bin/python
-PIN=86383fad40d341b9a676f87ae6e13f2c1f4d515dc7d41b451cccf759095a68e6
-isolated416() {
-  sandbox-exec -p '(version 1)(allow default)(deny network*)' /usr/bin/env -i TMPDIR="$TMP" "$P" -B -I -S "$@"
+CLIENT="$SKILL/scripts/qa_client.py"
+PIN=c5b786afe21c30a96035a662bd7b6449596163a1d7edf1b5f6e6dfee0d0e8e58
+isolated_audio_check() {
+  sandbox-exec -p '(version 1)(allow default)(deny network*)' /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin TMPDIR="$TMP" "$P" -B -I "$@"
 }
-isolated416 install_host416.py list &&
-isolated416 install_host416.py stage "$TMP/program" "$CLIENT" "$DATA/416-inputs.json" "$PIN" &&
-isolated416 install_host416.py verify "$TMP/program" "$PIN" &&
-isolated416 test_route416.py "$CLIENT" "$DATA/416-inputs.json" &&
-isolated416 test_host416.py "$CLIENT" "$DATA/416-inputs.json"
+isolated_audio_check -S install_host416.py list &&
+isolated_audio_check -S install_host416.py stage "$TMP/program" "$CLIENT" "$PIN" &&
+isolated_audio_check -S install_host416.py verify "$TMP/program" "$PIN" &&
+isolated_audio_check -S test_switch_audio.py "$CLIENT" "$DATA/416-inputs.json" &&
+isolated_audio_check -S test_host416.py "$CLIENT" "$DATA/416-inputs.json" &&
+isolated_audio_check -S test_qa416.py "$CLIENT" "$DATA/416-inputs.json" &&
+isolated_audio_check -S test_route416.py "$CLIENT" "$DATA/416-inputs.json" &&
+(cd "$SKILL" && isolated_audio_check -m unittest discover -s tests)
 ```
 
-list 给出 15 件 SHA-256，聚合对按键排序、无多余空格的文件名到十六进制摘要 JSON 做 SHA-256。stage 仅建新目录。程序包括桥、合同解析库、固定输入、Guard、managed_voice、JobObserver、host416、owner416、route416、transport416、state416、ACL 检查脚本和 trusted_take 的三件依赖。只复用通用句柄与 Job 函数，不运行旧服务、旧登记或旧卡流程。
+list 输出 14 件 SHA-256，聚合按文件名到摘要的排序紧凑 JSON 计算。安装器只建新树，fixture_audio.py 与测试不安装。切换测试同树起独立进程，实际建私有 SQLite、重建材料、写入并封存原号、切另一契约再切回、复算安装摘要。边界回执为合成。Skill 测试仅在私有副本一次绑定测试桥。原桥正例用临时传输、模拟凭据和内核观察；传输正例使用匿名管道与临时 OpenSSH 签验。不得用测试自动延长过期契约。未访问 Guard、Win 内核、模型或服务器。
 
-test_host416 仅在私有临时根创建本地库，实际验证完整包拒绝、并发、落盘、封停、回退与材料重建；原生资格缺失应拒绝。test_qa416 正例在隔离副本使用合成宿主及传输，时间窗到期将拒绝。两者均不证明 Win 接线、模型加载或真实授权。
+## 固定发行与任务数据
 
-## 禁用安装与回退 · Win 维护人
+1. Win 维护人在授权后将 program 设为只读，固定根 C:\ProgramData\FanrenAudio。principals.json 定义独立 owner 和 writer 受管 SID。根、program、release.json、active.json、tasks、任务目录、contract.json、inputs、once、anchor 只许管理员或 SYSTEM 控制。owner 仅监督身份可写，work 仅受管写者和监督进程可写，不给普通交互进程。核 acl416.ps1 与实际有效权限。Mac 使用同构保护目录。不得迁移或重置已有原号；旧目录若有在途必须先核退，不能借新树重新消费。
+2. 从现有受管交接提供 active.json，字段 issue、contract（独立 SHA-256）、operation（已核原号）、slot（从零起）。位置固定，岗位无选择参数。一次一项，前项已核终态、独立 ACK、无活动会话再原子切换。程序按 tasks/规范卡 UUID 固定分区。任务契约置 contract.json，独立审批数据与原件置 inputs。Win 受权交接阶段调用 install_host416.py sync，只在首次为该卡初始化门控，已有 once 只验不重建，记录绑定卡号、契约摘要、固定路径与文件标识。使用 install_host416.py status 回读。原有调度方负责提供受保护选版和交接数据，不要求开发或运维逐句改程序；现场自动交接与 ACL 尚未验证。
+3. 每卡契约包括 scope、deadline、script、plan、inputs 三个原件摘要、episode、version、usage、lead、channel、generation 和有序 items。见独立受信配置 profiles/416.json，原件摘要 3a3a7a3ad780328d95f37df08cee2d32cea154157deb634ec3871720b35c4242，仅用于该卡。原稿、验收清单、逐项内容以 script.json、plan.json、content.json 固定数据名交付。416 对应 QA-AUDIO-01.json、QA-AUDIO-01-acceptance-v1.json、416-inputs.json。不得改原件标志，验收数据不授执行权。每项仅一次，修订 prior 引用同角色、同文本、同预置与同种子的已核前版，另核合同与实际 WAV。仅本地免费中文 CustomVoice，不能外推 Base、克隆或任意整集。
+4. 每项沿 inputs/原号/ 核受保护的 ticket.json、origin.json、review.json、claim.json、license.json、contract 和 manifest.json。ticket 含 slot、issue、agent、run、lead_run、job、grant、supervisor、expires、manifest_sha256 和 params_sha256。origin 取 Guard 同号登记；review 为独审记录，含 id、sha、revision、reviewer、issue、decision=passed、subject_sha256。license 含 issue、preset、model、local_only、fee、permitted、sha256、expires。host416.load 重建后对照原生 resolve、route_check、receipt 和 Job.parent；禁止自行回填。原生动作仅在该卡实际 Run 由写者本人按审批流程办理。申请领用不在本工具内。
+5. 工作站入口和调用示例见同版 references/interface.md。Win fanren-repo/read_fanren_skill 只更新指定岗的 fanren-audio 提交及聚合锁，其他映射保持；获准后本人新 Run 读回 commit、directory、python_executable、八件逐项摘要、聚合与 --help，未授权不试用生成入口。固定 qa_client.py 只连接发行绑定的绝对桥路径和摘要，不接受外部账根。receipt 按当前卡原号取证，失权或回执不明继续封停。
 
-- 仅在另获维护授权时，以固定受管 Python 3.11.15 运行 `-B -I -S install_host416.py` 加上述 list、stage、verify 参数。唯一根为 `C:\ProgramData\Multica416`，program 用新目录，inputs、owner、work 初始为空，不共享现有生产路径。拒绝重定向。程序目录、根、inputs、principals.json、once 和 anchor 限 SYSTEM/Administrators 控制。principals.json 的 owner 和 writer 是互异的专用非管理员 Windows SID；禁止为普通岗、交互账号、共用解释器开放数据目录。owner 子树仅监督账户可写，work 仅两受管进程身份可写，两端均需核相应读权。限制根删除、改权限和目录替换，按 Windows 实际有效权限复核，不只检查显式 ACE。
-- 先核程序文件与 acl416.ps1。管理员入口 `install_host416.py init` 运行 ACL 检查，将首次标记、门控表、客户端 attempts、不可重置触发器、文件标识及独占锁一次建齐。此动作只在独立授权的现场初装执行。失败留痕，绝不删除 once、换路径或重建库。读回用 `install_host416.py status`。实施前还须核 PowerShell 脚本执行策略、SQLite JSON、NTFS 文件标识、工作目录权限及专用账号间的进程查询/挂起接管权限。
-- 回退由监督身份用 `install_host416.py rollback`，先封停再按同一 gate 互斥落 STOP。核 status、原 Job 终态、Guard 及原件后撤回新入口，复核此前只读禁用树。禁止覆盖、删库、清锁或重建用量。UNKNOWN 和无独立 ACK 均继续保留。父版恢复用原提交取件，现有 Skill 0.3.0 不变。
+## 受管通道与撤销
 
-## 发行绑定与读端 · 须另审
+沿原程序 transport416.py mac|win start|stop|revoke，限定身份与授权版本。Mac 项目负责人本人同卡独立 Run 签发只读结果，Win 独立监督身份持柄、挑战和一次验签。route416 的四秒上限不变。发行 transport.json 由 BINDING 独立固定，含 side、channels、endpoints。按受信 channel 取两端共同协议和本机资源，禁止外部命令参数。
 
-1. Win 发行方固定 program 下 Guard cert.pem、endpoint.json 的获准原字节，核服务端版本、证书与 416 路由。固定 inputs/release.json 的 scope 为 qa_contract.SCOPE、supervisor 为独立 Win 监督主体 ID、launcher 为受管 venv 启动器、interpreter 与 bridge_python 为实际解释器映像绝对路径；pins 逐项见 host416.installation。分别核宿主 DEPLOYMENT、桥 RELEASE、客户端 RELEASE 的摘要链，客户端 journal 唯一指向 work/gate.sqlite3。不得把测试副本当发行。核 runtime-spec、CUDA、quant_factory、13 件权重、控件和 -I -S 下的运行环境可用性。
-2. 原件保管人与 Win 维护人在 inputs 保管同版原稿与验收清单。三项逐件冻结，末项必须等 QA102 原 WAV 与独立 ACK。仅现场条件齐后，由写者本人在 416 实际 Run 按 qa416.md 的 subject 经 guard_writer.operation 计算原号，按 native_qualification.py question、同卡明确授权、bind、独审办理。Guard 维护人只核现权与同 Run 已报 claim。宿主不问权、不 bind、不申请或消费 claim。
-3. 每项 inputs/原号/ 的只读原件由对应保管方交付，不能来自调用参数。ticket.json 含 slot（0/1/2）、issue、agent、run（写者）、lead_run（Mac 负责人）、job、grant、supervisor、expires（整秒 UTC 时间戳）、manifest_sha256 和 params_sha256（qa416.material 的 unit 规范摘要）。origin.json 为 Guard 同号原生登记，review.json 为独验记录，含 id、sha、revision、reviewer、issue、decision=passed 及 subject_sha256。claim.json 为原同卡 claim subject。contract 为合同原字节，license.json 含 issue、preset、model（修订号）、local_only、fee、permitted、sha256、expires。manifest.json 为选版原件。缺少可核的官方原件不得自填。
-4. host416.load 从上述输入重建，lookup 用 Guard resolve、route_check 核当前身份、scope、候选、动作、执行号及真实独审引用；补核 resolve 未投影的完整原生 subject 和期限。confirm_claim 与 Job.parent 分别核同 Run 原领用回执。首次启动前须确认维护端能交付这些只读记录，不能把静态记录当实时许可。
-
-## 独立监督与原号恢复
-
-- 仅隔离验证。CHANNEL 为空，未证明存在可信现场通道，禁止使用登录密钥、写者回执或转交令牌。Mac 负责人仅以 416 本人活动 Run 独立从受保护材料构造 Assignment，route416.answer 对一次请求核原生身份与实时 route_check。Win owner416 不读负责人凭据，保留独立持柄、停新及终态。三方身份分离。自动封停只留同 Job 原号 UNKNOWN，不自动再查询；显式审计也须同一有效来源。
-- test_route416 用私有临时根、合成 Guard 返回和临时 Ed25519 测试键实跑 OpenSSH -Y 签验。只交换随机挑战、时间、同卡绑定摘要、状态及签名，最多 4 秒，两端各一次，校验失败即废弃。摘要含两端 Run、Job、操作、授权与独审版本。未配置跨主机传输或签发服务。若需现场实现，维护方须提供隔离的一问一答回程，Mac 专用签名端仅由该负责人进程调用，Win 由独立监督端固定验签公钥及唯一收件权。仅凭 SSH 运维入口无法证明这些条件。
-- 写者沿定版 Skill 原入口，qa_client 先持久登记，qa416 复核并调用 host416.supervise。独立进程从启动前即监视原号、连接及资格，工厂失败或缺回执超时封停。
-- 写者用 CreateProcess 挂起启动，独立端核父子映像、创建时间、实际命令、会话和原线程挂起计数，PrivateJob 设置 kill-on-close 及资源上限，持有原进程和 Job 句柄，JobObserver 读成员后仅发一次许可。写者只恢复原线程；独立端再核唯一解释器成员和 worker PID。现场须验证 PowerShell CIM、NtQueryInformationThread、跨账户最小句柄权限、venv 两进程拓扑。非该拓扑拒绝。停新与消费共用 gate.sqlite3 BEGIN IMMEDIATE。暂停、撤权及登记失效还依赖 Guard 在消费时原子拒绝。
-- 终态按原句柄两进程退出、零余进程、实际请求及 WAV、单次生成记录、Guard writer_returned、客户端持久回执联合核验。生成次数依据 begin/return、原号消费和回件交叉核对，无独立 GPU 调用探针。写者可在现权内用原 qa_client --receipt 取证。监督人用 `owner416.py 原号 --audit` 只在 STOP 后核同 Job、原号和 Guard；留不可覆盖审计，不重发、不清锁、不自动返还额度。缺终态或原生读权时维持 UNKNOWN，交 Guard 维护人核原号。无本人可签请求时不提前启动任何进程。
-
-## 416 传输增量 · 仅禁用交件
-
-本版入口均在 15 件包内。BINDING、CHANNEL、DEPLOYMENT、RELEASE 未配；命令说明仅标识后续经授权、另定版的办理位置。两端按上文 stage 和 verify 旁装到独立保护目录，Mac 仅用签发侧，Win 固定 program。参数为原件物理路径，取包时外部独立核对清单摘要。禁止把测试目录或临时密钥用于现场。
-
-- 维护方只核现有受管 SSH 专用复用连接能否限定到 fanren-416 子系统。沿既有 SSH 批处理、固定来源、禁转发边界，Mac 只使用已认证且仅此用途的控制套接字。固定无效主机名与失败代理阻断直连回落，无登录认证配置。必须在受管端强制只执行下述 Win 命令，禁止通用主连接、任意命令、转发、登录密钥、环境透传和新增监听。现有能力未证，此版不开设该子系统。
-- Mac 负责人本人 416 活动 Run 的入口为受管 Python 3.11 `-I -B -S transport416.py mac start`。仅限指定任务、读取受保护材料和 Guard、使用专用签发键、读写本人一次性状态目录及复用上述专用会话。子进程空环境，令牌留本机。双向标准流只传挑战摘要和一次性签验回件。Mac 运维只维护保护目录、专用会话和键权限，不代签。
-- Win 维护方限定既有通道的固定子系统对应 `-I -B -S transport416.py win start`，由与写者及负责人分离的监督账户执行，仅授固定程序、验签源、owner 下专属会话目录及既定 gate、原 Job 句柄、停新和核退范围。进程内绑定 Receiver 后进入原 Owner.execute，保留独占锁、核验与终态逻辑。两端均只启动一次，拒绝覆盖或重新接续。写者不参与传输。
-- 两端各自固定 program/transport.json 的独立摘要 BINDING。仅维护端编制，字段为 side、state、expires（UTC 秒）、assignment（从受控材料独立取 key、lead_run、origin、review、binding、claim）、context（route416.context）、pins。Mac 另需 signing_key、mux、mux_inode 和 cert.pem、endpoint.json、guard_writer.py 摘要。Win 另需 verifier、allowed 绝对路径及同名 pins，allowed 只准负责人唯一专用公钥。Win 再同 host416.load 的本地绑定比对。期限取各端权限、同 Job 登记和北京时间 2027-01-02 22:10 最早者；每次挑战最长 4 秒。
-- 停用或撤销由有权维护人先在 Win 保护入口执行 `transport416.py win stop` 或 `win revoke`，核实 owner/STOP、gate 及原号 UNKNOWN，再在 Mac 执行 `transport416.py mac stop` 或 `mac revoke`，撤回专用连接与键使用权。两端命令均限定同一绑定。撤销标记阻止未用回件进入消费，失联按原号封停，不自动重发。单端断开不能证明远端即时撤销，须读回 Win 停令。缺绑定时由监督岗沿 install_host416.py rollback 停新。保留原件、意图、挑战、签验与回执，不清锁，不复用旧状态。核退完成后回退到父版 79c68678 禁用树，原 14 件 pin 为 e06f760e65a822ccde2e65b9c7c4b6a095a3d7c2ac04c5794a7f391751231f85。
-- 本轮只测 test_route416.py 与 test_host416.py。匿名管道、临时键、合成 Guard 结果，不触发 SSH 或真实身份。未验证现场复用连接、可执行子系统、密钥隔离、双端时钟、时延、真实启停撤销、Win 内核与 ACL。不得使用旧 179 或 review 服务。
+- channels 每项只许 verified=true、restricted=true、server_policy（服务端有效策略独立摘要）、mode。subsystem 模式另需唯一 subsystem 名，经 SSH -s 发送。forced 模式禁止 subsystem，发送固定非交互请求标记 fanren-audio-request-v1，服务端必须强制替换为获准唯一程序。两种形式只选其一；禁止通用 shell、回落或按客户端猜测。未取得实际服务端强制策略证据时不得标注已核。
+- endpoints 同名项绑定 policy（同版协议规范摘要）、side、expires 和本端 pins。Mac 另固定 signing_key、mux、mux_inode、Guard 证书与端点摘要；Win 固定 verifier 和 allowed 摘要。仅限既有专用受管复用连接，不复用登录密钥，不转交凭据。每项受保护 inputs/session.json 含 id、mode、server_policy、expires、assignment、context。两端核同一协议摘要和契约摘要、Job、操作、两端 Run、授权及独审。会话状态只在本卡 owner/会话 UUID。
+- 416 临时许可须独立核实生效。最晚北京时间 2027-01-02 22:10，取各权限更早截止。QA101 Vivian 原件、QA102 Ryan 原件及仅 QA102 同词停连修订各一次。仅内部，不克隆、不外发、不入库。未授权不得新建身份、试连、开通或登记。失联、超时、授权改变沿原 Job 和原号 STOP/UNKNOWN，禁止重发。
+- 用毕由维护方先 Win 后 Mac 撤销该任务绑定并核拒收、余进程与原号回执。Win 按需执行 install_host416.py rollback 封存本卡，保留所有任务账和程序；撤销不卸载工具。故障回退恢复此前禁用宿主 8c950d2b 和 Win 取包器原岗 0.3.0 映射，不能恢复过期权限。现场持柄、专用连接、实际权限、回退与撤销均待两端核验。

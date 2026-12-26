@@ -1,4 +1,4 @@
-"""Permanent 416 storage. No reset, alternate Windows location or schema repair."""
+"""Permanent managed audio storage. No reset, alternate Windows location or schema repair."""
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -9,8 +9,23 @@ import subprocess
 import time
 import uuid
 
-ISSUE = "01a2b2bc-36e1-7b75-bd2b-3f8e455458dd"
-HOME = Path("C:/ProgramData/Multica416")
+BASE = Path("C:/ProgramData/FanrenAudio")
+ISSUE = HOME = CONTRACT = LIMIT = None
+
+
+def bind(base):
+    global ISSUE,HOME,CONTRACT,LIMIT
+    if os.name=="nt":
+        need(base==BASE)
+    selection = read(base/"active.json")
+    issue = selection["issue"]
+    need(str(uuid.UUID(issue))==issue)
+    home = base/"tasks"/issue
+    contract = read(home/"contract.json",selection["contract"])
+    need(contract["scope"]["issue"]==issue)
+    ISSUE, HOME, CONTRACT, LIMIT = issue,home,selection["contract"],len(contract["items"])
+    need(0<LIMIT==contract["scope"]["max_total"])
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -49,7 +64,7 @@ def save(path, value):
 
 def acl(role):
     need(os.name == "nt")
-    script = plain(HOME/"program"/"acl416.ps1")
+    script = plain(BASE/"program"/"acl416.ps1")
     need(script.read_bytes()==(HERE/"acl416.ps1").read_bytes())
     subprocess.run([r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
                     "-NoProfile","-NonInteractive","-File",str(script),role],
@@ -59,10 +74,12 @@ def acl(role):
 def location(home):
     plain(home)
     if os.name == "nt":
-        need(home == HOME)
+        need(home == HOME and read(BASE/"active.json")["issue"]==ISSUE)
     else:
         # Unix is confined to a private sandbox and cannot activate.
-        need(home.parent == Path(os.environ["TMPDIR"]).resolve() and home.name == "Multica416")
+        private = Path(os.environ["TMPDIR"]).resolve()
+        need(home.name == ISSUE and (home.parent == private or
+             (home == HOME and home.parent.name=="tasks" and private in home.parents)))
         need(home.stat().st_uid == os.getuid() and home.stat().st_mode & 0o077 == 0)
 
 
@@ -74,7 +91,7 @@ def database(home, write=False):
     location(home)
     path = plain(dbpath(home))
     anchor = read(home/"anchor")
-    need(anchor == dict(issue=ISSUE, inode=path.stat().st_ino, root=str(home)))
+    need(anchor == dict(issue=ISSUE, contract=CONTRACT, inode=path.stat().st_ino, root=str(home)))
     return sqlite3.connect(path.as_uri()+("?mode=rw" if write else "?mode=ro"),uri=True,timeout=20)
 
 
@@ -88,16 +105,17 @@ def initialize(home):
         base = home/part
         if os.name != "nt":
             base.mkdir(mode=0o700)
-        need(not any(plain(base).iterdir()))
+        need(not any(plain(base).iterdir()) or part=="inputs")
     save(home/"owner"/"session.lock",dict(issue=ISSUE))
     path = dbpath(home)
     path.touch(mode=0o600,exist_ok=False)
     with closing(sqlite3.connect(path.as_uri()+"?mode=rw",uri=True)) as db:
-        db.executescript("""
+        need(type(LIMIT) is int and LIMIT>0)
+        db.executescript(f"""
         PRAGMA synchronous=FULL;
         BEGIN IMMEDIATE;
         CREATE TABLE gate(issue TEXT PRIMARY KEY);
-        CREATE TABLE attempts(slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 0 AND 2),
+        CREATE TABLE attempts(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<{LIMIT}),
           operation TEXT NOT NULL UNIQUE,binding TEXT NOT NULL,wav TEXT,receipt TEXT);
         CREATE TRIGGER retain BEFORE DELETE ON attempts BEGIN SELECT RAISE(ABORT,'retained'); END;
         CREATE TRIGGER immutable BEFORE UPDATE ON attempts
@@ -108,7 +126,7 @@ def initialize(home):
         """)
         db.execute("INSERT INTO gate VALUES(?)",(ISSUE,))
         db.commit()
-    save(home/"anchor",dict(issue=ISSUE,inode=path.stat().st_ino,root=str(home)))
+    save(home/"anchor",dict(issue=ISSUE,contract=CONTRACT,inode=path.stat().st_ino,root=str(home)))
     return verify(home)
 
 
@@ -119,7 +137,7 @@ def verify(home):
         need(db.execute("SELECT issue FROM gate").fetchall() == [(ISSUE,)])
         need(db.execute("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name IN ('retain','immutable')").fetchone() == (2,))
         rows = db.execute("SELECT slot,operation,wav FROM attempts ORDER BY slot").fetchall()
-        need([r[0] for r in rows] == list(range(len(rows))) and len(rows)<=3)
+        need([r[0] for r in rows] == list(range(len(rows))) and len(rows)<=LIMIT)
     return dict(issue=ISSUE, attempts=len(rows), used_confirmed=sum(bool(x[2]) for x in rows),
                 stopped=any((home/p).exists() for p in ("work/STOP","owner/STOP")),
                 unresolved=any(not wav or not (home/"owner"/f"{n}.ack").is_file()
@@ -148,6 +166,7 @@ def reserve(home,n,key):
     with closing(database(home, True)) as db,db:
         db.execute("BEGIN IMMEDIATE")
         need(not (home/"owner"/"STOP").exists() and not (home/"work"/"STOP").exists())
+        need(type(n) is int and 0<=n<LIMIT)
         rows = db.execute("SELECT slot,operation,wav FROM attempts ORDER BY slot").fetchall()
         need([x[0] for x in rows] == list(range(n+1)) and rows[-1][1:] == (key["execution"],None))
         for i,op,wav in rows[:-1]:

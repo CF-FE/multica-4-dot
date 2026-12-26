@@ -8,8 +8,8 @@ import time
 import qa416 as b
 import state416 as st
 
-LEAD = "24b84d8a-54b6-4a42-8bf1-221ee61930cd"
-DOMAIN = "fanren-416-route-v1"
+LEAD = b.qa.PROFILE.get("lead")
+DOMAIN = "fanren-audio-route-v2"
 TTL = 4
 # No verified maintenance transport or authorized signing identity at this release.
 CHANNEL = None
@@ -23,7 +23,7 @@ def context(s):
          and s.origin["executions"] == [s.key["execution"]]
          and s.review["reviewer"] == b.S["reviewer"] and s.review["decision"] == "passed"
          and s.review["subject_sha256"] == s.key["subject_sha256"])
-    return b.digest(dict(domain=DOMAIN, scope=b.S, lead=LEAD, lead_run=lead_run,
+    return b.digest(dict(domain=DOMAIN,policy=b.qa.POLICY,protocol=getattr(s,"protocol",None), scope=b.S, lead=LEAD, lead_run=lead_run,
                          identity=s.key, action=s.origin["action"], grant=s.origin,
                          review=s.review, binding=s.binding, claim=s.claim))
 

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import stat
 import subprocess
 import sys
@@ -98,13 +99,30 @@ class Receiver:
             return status
 
 
-def command(mux):
+def protocol(cfg,session):
+    policy = cfg["channels"][b.qa.PROFILE["channel"]]
+    need(set(policy)==({"verified","restricted","mode","server_policy","subsystem"}
+                       if policy["mode"]=="subsystem" else {"verified","restricted","mode","server_policy"}))
+    need(policy["verified"] is True and policy["mode"] in ("subsystem","forced")
+         and policy["mode"]==session["mode"] and policy["server_policy"]==session["server_policy"]
+         and b.qa.digest(policy["server_policy"]) and policy["restricted"] is True)
+    if policy["mode"]=="subsystem":
+        need(re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}",policy["subsystem"]))
+    else:
+        need("subsystem" not in policy)
+    return policy
+
+
+def command(mux,policy):
+    need(policy["mode"] in ("subsystem","forced") and policy["verified"] is True)
+    tail = (["-s","audio.invalid",policy["subsystem"]] if policy["mode"]=="subsystem"
+            else ["audio.invalid","fanren-audio-request-v1"])
     # Refuse fallback: no direct socket, user config, agent, key, password or forwarding.
     return ["/usr/bin/ssh","-F","/dev/null","-T","-S",str(mux),
             "-oBatchMode=yes","-oProxyCommand=/usr/bin/false","-oIdentityAgent=none",
             "-oIdentityFile=none","-oPubkeyAuthentication=no","-oForwardAgent=no",
             "-oClearAllForwardings=yes","-oStrictHostKeyChecking=yes",
-            "-s","qa416.invalid","fanren-416"]
+            *tail]
 
 
 def mac(cfg,s,root,until):
@@ -117,12 +135,13 @@ def mac(cfg,s,root,until):
     for name in ("cert.pem","endpoint.json","guard_writer.py"):
         b.checked(b.HERE/name,b.qa.digest(cfg["pins"][name]))
     need(b.guard.native_identity()[0]==s.lead_run)
-    with subprocess.Popen(command(mux),stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+    with subprocess.Popen(command(mux,cfg["protocol"]),stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL,env={},close_fds=True) as peer:
         link = Link(peer.stdout.fileno(),peer.stdin,root,until)
         def monitor():
             while peer.poll() is None:
                 try:
+                    b.qa.current()
                     link.authorized()
                 except Exception:
                     peer.kill()
@@ -149,6 +168,7 @@ def win(cfg,s,root,until):
     need(root.parent==host.OWNER)
     host_cfg = host.installation("owner")
     local = host.load(s.key["execution"],host_cfg)
+    local.protocol=s.protocol
     need(route.context(local)==route.context(s))
     allowed = st.plain(Path(cfg["allowed"]))
     verifier = st.plain(Path(cfg["verifier"]))
@@ -169,25 +189,36 @@ def run(side, action):
     need(side in ("mac","win") and action in ("start","stop","revoke") and BINDING is not None)
     cfg = st.read(b.HERE/"transport.json",BINDING)
     need(cfg["side"]==side and (sys.platform=="darwin" if side=="mac" else os.name=="nt"))
-    root = st.plain(Path(cfg["state"]))
+    session = st.read(b.qa.HOME/"inputs"/"session.json")
+    root = st.plain(b.qa.HOME/"owner"/b.qa.identifier(session["id"]))
     need(root.is_dir())
-    s = SimpleNamespace(**cfg["assignment"])
-    need(route.context(s)==cfg["context"])
-    until = min(cfg["expires"],s.key["expires"],b.qa.DEADLINE)
+    s = SimpleNamespace(**session["assignment"])
+    need(s.key["execution"]==b.SELECTION["operation"])
+    until = min(session["expires"],s.key["expires"],b.qa.DEADLINE)
     def close(reason):
         try:
-            st.once(root/reason,dict(context=cfg["context"]))
+            st.once(root/reason,dict(context=session["context"]))
         finally:
             if side=="win":
                 st.seal(st.HOME,s.key)
+            else:
+                st.once(root.parent/"STOP",dict(issue=b.S["issue"]))
     if action!="start":
         close("STOP" if action=="stop" else "REVOKED")
         return
     try:
+        b.qa.current()
+        policy = protocol(cfg,session)
+        endpoint = cfg["endpoints"][b.qa.PROFILE["channel"]]
+        need(endpoint["policy"]==b.digest(policy) and endpoint["side"]==side)
+        cfg = dict(endpoint,protocol=policy)
+        until = min(until,cfg["expires"])
+        s.protocol = b.digest(policy)
+        need(route.context(s)==session["context"])
         need(time.time()<until and not any(os.path.lexists(root/n) for n in ("STOP","REVOKED")))
-        st.save(root/"started",dict(context=cfg["context"]))
+        st.save(root/"started",dict(context=session["context"]))
         (mac if side=="mac" else win)(cfg,s,root,until)
-        st.save(root/"closed",dict(context=cfg["context"]))
+        st.save(root/"closed",dict(context=session["context"]))
     except BaseException:
         close("STOP")
         raise

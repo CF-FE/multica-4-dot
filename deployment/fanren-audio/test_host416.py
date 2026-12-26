@@ -18,7 +18,9 @@ import state416 as st
 
 if sys.argv[1]=="reserve":
     try:
-        st.reserve(Path(os.environ["TMPDIR"])/"Multica416",0,dict(execution=sys.argv[2]))
+        st.ISSUE,st.CONTRACT = sys.argv[3:5]
+        st.LIMIT = int(sys.argv[5])
+        st.reserve(Path(os.environ["TMPDIR"])/st.ISSUE,0,dict(execution=sys.argv[2]))
     except FileExistsError:
         sys.exit(3)
     sys.exit(0)
@@ -33,7 +35,9 @@ class TestHost(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.tree = Path(cls.tmp.name).resolve()/"program"
         cls.pin = install.aggregate(install.package())
-        install.stage(cls.tree,CLIENT,INPUT,cls.pin)
+        install.stage(cls.tree,CLIENT,cls.pin)
+        from fixture_audio import fixture
+        fixture(cls.tree.parent,INPUT)
         sys.path.insert(0,str(cls.tree))
         global h,o
         import host416 as h
@@ -46,7 +50,7 @@ class TestHost(unittest.TestCase):
         env = patch.dict(os.environ,TMPDIR=str(tmp))
         env.start()
         self.addCleanup(env.stop)
-        self.base = tmp/"Multica416"
+        self.base = tmp/st.ISSUE
         self.base.mkdir(mode=0o700)
         st.initialize(self.base)
         self.op = str(uuid4())
@@ -63,7 +67,7 @@ class TestHost(unittest.TestCase):
     def test_readback(self):
         self.assertEqual(install.verify(self.tree,self.pin),install.package())
         with self.assertRaises(FileExistsError):
-            install.stage(self.tree,CLIENT,INPUT,self.pin)
+            install.stage(self.tree,CLIENT,self.pin)
         with self.assertRaises(PermissionError):
             install.verify(self.tree,"0"*64)
         for fn in (h.connect,h.b.provider):
@@ -97,7 +101,7 @@ class TestHost(unittest.TestCase):
 
     def test_concurrent_intent(self):
         self.pending()
-        procs = [subprocess.Popen([sys.executable,"-I","-B","-S",__file__,"reserve",self.op]) for i in range(4)]
+        procs = [subprocess.Popen([sys.executable,"-I","-B","-S",__file__,"reserve",self.op,st.ISSUE,st.CONTRACT,str(st.LIMIT)]) for i in range(4)]
         self.assertEqual(sorted(p.wait(timeout=10) for p in procs),[0,3,3,3])
         self.assertEqual(st.read(self.base/"owner/0.intent"),self.key)
 
@@ -143,15 +147,16 @@ class TestHost(unittest.TestCase):
             st.reserve(self.base,0,self.key)
 
     def test_rebuild_from_files(self):
+        (self.base/"inputs/content.json").write_bytes(INPUT.read_bytes())
         b = h.b
         for name in ("QA-AUDIO-01.json","QA-AUDIO-01-acceptance-v1.json"):
-            (self.base/"inputs"/name).write_bytes((INPUT.parent/name).read_bytes())
+            (self.base/"inputs"/("plan.json" if "acceptance" in name else "script.json")).write_bytes((INPUT.parent/name).read_bytes())
         cfg = dict(supervisor=str(uuid4()))
         grant = str(uuid4())
         directory = self.base/"inputs"/self.op
         directory.mkdir()
         slot = dict(turn_id="QA101",voice_version="Vivian",character_id="QA-A",
-                    text_sha256=b.qa.TEXT[0],contract_sha256=b.digest("fixture"))
+                    text_sha256=b.qa.ITEMS[0]["text_sha256"],contract_sha256=b.digest("fixture"))
         (directory/"contract").write_bytes(b.guard.canonical("fixture"))
         m = dict(scope="qa-only",script_sha256=b.qa.SCRIPT,episode_id=b.S["purpose"],
                  script_version="v1",slots=[slot])

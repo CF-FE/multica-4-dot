@@ -1,6 +1,6 @@
 param([ValidateSet('init','owner','writer','verify')][string]$Role)
 $ErrorActionPreference = 'Stop'
-$root = 'C:\ProgramData\Multica416'
+$root = 'C:\ProgramData\FanrenAudio'
 $admin = @('S-1-5-18','S-1-5-32-544')
 function Test-Protection($path,$allowed) {
     $item = Get-Item -LiteralPath $path -Force
@@ -29,6 +29,13 @@ if ($Role -in 'owner','writer') {
 if ($Role -eq 'init' -and -not ([Security.Principal.WindowsPrincipal]::new($me)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'admin required' }
 Test-Protection $PSScriptRoot $admin
 foreach ($entry in Get-ChildItem -Force -LiteralPath $PSScriptRoot) { Test-Protection $entry.FullName $admin }
+Test-Protection (Join-Path $root 'active.json') $admin
+Test-Protection (Join-Path $root 'tasks') $admin
+$issue = (Get-Content -Raw -LiteralPath (Join-Path $root 'active.json') | ConvertFrom-Json).issue
+if ($issue -notmatch '^[0-9a-f-]{36}$') { throw 'invalid task' }
+$root = Join-Path (Join-Path $root 'tasks') $issue
+Test-Protection $root $admin
+Test-Protection (Join-Path $root 'contract.json') $admin
 foreach ($name in 'work','inputs','owner') {
     $allowed = switch ($name) { 'work' { $admin + $owner + $writer } 'owner' { $admin + $owner } default { $admin } }
     $p = Join-Path $root $name

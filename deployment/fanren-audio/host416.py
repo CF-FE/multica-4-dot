@@ -1,4 +1,4 @@
-"""Fixed 416 reader and controlled Win launcher, no credential delegation."""
+"""Managed audio reader and controlled Win launcher, no credential delegation."""
 import json
 import os
 from datetime import datetime
@@ -11,7 +11,9 @@ import time
 import qa416 as b
 import state416 as st
 
-HOME = st.HOME
+if b.SELECTION:
+    st.bind(b.HERE.parent)
+HOME = st.HOME or b.HERE.parent/"unbound"
 ROOT = HOME/"work"
 OWNER = HOME/"owner"
 S = b.S
@@ -20,12 +22,12 @@ DEPLOYMENT = None  # pin of operator-managed installation manifest
 
 
 def installation(role):
-    need(os.name == "nt" and DEPLOYMENT and b.HERE == HOME/"program")
+    need(os.name == "nt" and DEPLOYMENT and b.HERE == st.BASE/"program")
     st.acl(role)
     st.verify(HOME)
-    cfg = st.read(HOME/"inputs"/"release.json",DEPLOYMENT)
-    need(st.read(HOME/"principals.json",b.qa.digest(cfg["pins"]["principals.json"])))
-    need(cfg["scope"] == S and cfg["supervisor"] not in (S["agent"],S["reviewer"]))
+    cfg = st.read(st.BASE/"release.json",DEPLOYMENT)
+    need(st.read(st.BASE/"principals.json",b.qa.digest(cfg["pins"]["principals.json"])))
+    need(cfg["workspace"]==S["workspace"] and cfg["project"]==S["project"] and cfg["supervisor"] not in (S["agent"],S["reviewer"]))
     b.qa.identifier(cfg["supervisor"])
     for name in ("cert.pem","endpoint.json","guard_writer.py","managed_voice.py","job_observer.py",
                  "qa_contract.py","state416.py","trusted_take.py","owner416.py","route416.py","acl416.ps1"):
@@ -43,12 +45,13 @@ def load(op, cfg):
     review = st.read(folder/"review.json")
     claim = st.read(folder/"claim.json")
     n = ticket["slot"]
-    need(type(n) is int and 0 <= n < 3)
-    item = st.read(b.HERE/"416-inputs.json",b.INPUT)["items"][n]["input"]
-    script = st.read(HOME/"inputs"/"QA-AUDIO-01.json",b.qa.SCRIPT)
-    plan = st.read(HOME/"inputs"/"QA-AUDIO-01-acceptance-v1.json",b.qa.PLAN)
+    need(type(n) is int and 0 <= n < len(b.qa.ITEMS))
+    item = st.read(HOME/"inputs"/"content.json",b.INPUT)["items"][n]["input"]
+    script = st.read(HOME/"inputs"/"script.json",b.qa.SCRIPT)
+    plan = st.read(HOME/"inputs"/"plan.json",b.qa.PLAN)
     source, = [t for t in script["turns"] if t["id"]==item["turn"]]
-    need(script["production_authorized"] is False and plan["execution_permitted"] is False
+    need(script["episode_id"]==b.qa.PROFILE["episode"] and script["script_version"]==b.qa.PROFILE["version"]
+         and script["production_authorized"] is False and plan["execution_permitted"] is False
          and source["text"]==item["text"] and source["character_id"]==item["character_id"]
          and all(item[k]==v for k,v in plan["items"][n].items()))
     row = st.read(folder/"license.json")
@@ -59,16 +62,17 @@ def load(op, cfg):
          and row["fee"]==0 and row["permitted"] is True)
     b.checked(contract,b.qa.digest(row["sha256"]))
     m = st.read(manifest,b.qa.digest(ticket["manifest_sha256"]))
-    need(m["scope"]=="qa-only" and m["script_sha256"]==b.qa.SCRIPT and m["episode_id"]==S["purpose"]
-         and m["script_version"]=="v1")
+    need(m["scope"]==b.qa.PROFILE["usage"] and m["script_sha256"]==b.qa.SCRIPT and m["episode_id"]==b.qa.PROFILE["episode"]
+         and m["script_version"]==b.qa.PROFILE["version"])
     slot, = [r for r in m["slots"] if r["turn_id"]==item["turn"]]
     need(slot["contract_sha256"]==row["sha256"] and slot["voice_version"]==item["preset_candidate"]
          and slot["character_id"]==item["character_id"] and slot["text_sha256"]==item["text_sha256"])
     prior = None
-    if n == 2:
-        prior = st.read(OWNER/"1.ack")["wav_sha256"]
+    j = b.qa.ITEMS[n]["prior"]
+    if j is not None:
+        prior = st.read(OWNER/f"{j}.ack")["wav_sha256"]
         need(slot["sha256"]==prior and slot["stage"]=="adopted")
-        b.checked(ROOT/"1"/"QA102"/"QA102.wav",prior)
+        b.checked(ROOT/str(j)/item["turn"]/(item["turn"]+".wav"),prior)
     else:
         need(not slot.get("artifact") and not slot.get("sha256"))
     turn = dict(turn_id=item["turn"],character_id=item["character_id"],text_sha256=item["text_sha256"],
@@ -177,6 +181,9 @@ class Host:
     def snapshot(self,op,evidence):
         s = self.spec = load(op,self.cfg)
         k = s.key
+        if not evidence:
+            b.qa.current()
+            need(b.SELECTION["operation"]==op and b.SELECTION["slot"]==s.n)
         lookup(s,evidence)
         confirm_claim(s)
         if not evidence:
@@ -188,6 +195,7 @@ class Host:
                     actor=S["agent"],params=s.unit,contract=s.contract,manifest=s.manifest)
 
     def live(self,key):
+        b.qa.current()
         need(key==self.spec.key and time.time()<key["expires"] and not (OWNER/"STOP").exists()
              and not (ROOT/"STOP").exists() and not (HOME/"inputs"/"REVOKED").exists())
         st.alive(OWNER/"live",key)
