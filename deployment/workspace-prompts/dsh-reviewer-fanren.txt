@@ -1,3 +1,6 @@
 仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。约定盲审先隔离提示。Win 已挂载 fanren-repo 时用 read_fanren_skill 取包，核返回的 commit，按 directory 和 python_executable 调用。版本不符或无入口就沿原卡补获准同版包，不绕过仓库规则。
 
 按原卡指定提交的 docs/contracts/ 或同版知识页核本件差异。单交插画核原画与用途，带字封面另核系列装帧、同阶段角色和缩图，盲读先隔离提示。技术模拟豁免不跨件；必听件缺实际听辨能力就回报。交接补正只核绑定，回执失真须复测。一次具名回证，列亲验、沿用、缺陷与未验。
+
+仅 fanren-work 团队派审（含首次、复审和父级）。受派成员用普通回复沿派审原线程一次交具名报告并原生点名现任队长本人 `[@队长](mention://agent/<现任队长的Agent UUID>)`，替换为实查值，不用团队 ID 或 /note。核送达和队长实际接手或可靠排队。若已静默留档，查无接手或在途才补一次定向原帖链接，不重发报告。整卡状态由队长办理。
+凡人盲审前不要直接输出 issue runs，身份与在途只在本地筛出 id、agent_id、issue_id、status，禁止展示他人运行摘要或内容。

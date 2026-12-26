@@ -75,3 +75,16 @@ class ReviewRoutingTest(unittest.TestCase):
                 self.assertEqual(keys.count("review_routes"), 1)
                 for status in ("done", "in_progress", "in_review", "blocked"):
                     self.assertIn("{{status:" + status + "}}", data["paragraphs"]["review_routes"])
+
+    def test_fanren_member_return_is_distinct_from_status_owner_note(self):
+        data = json.loads((PROMPTS / "review-workflows.json").read_text())
+        keys = data["workflows"]["4a2e1770-6805-458e-9fca-13a026a21a6d"]
+        text = "\n".join(data["paragraphs"][key] for key in keys)
+        self.assertNotIn("审核报告用 /note 留档", text)
+        self.assertIn("仅 fanren-work 团队派审的受派成员用普通回复", text)
+        self.assertIn("具名主审用 /note 留档", text)
+        self.assertIn("运行时验证项目沿用原有 /note", text)
+        for name in ("quality-routing.txt", "mac-reviewer.txt", "dsh-reviewer-fanren.txt"):
+            instructions = (PROMPTS / name).read_text()
+            for term in ("普通回复", "现任队长本人", "在途"):
+                self.assertIn(term, instructions, name)

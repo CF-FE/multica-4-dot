@@ -8,18 +8,20 @@
 
 ## 凡人项目当前执行口径
 
-本节更新 [CLOU-283](http://10.207.56.3:3000/cloud-work/issues/CLOU-283) 演练后的新件做法。下文早期候选和各次演练记录仅说明当时状态。在途任务按原卡指定版本完成。专业操作以 [fanren-work 定版](https://github.com/CF-FE/fanren-work/tree/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/skills) 为准，Mac 与 Win 的入口见[宿主说明](../../deployment/dsh-ops/fanren-skill-read.md)。
+本节更新 [CLOU-283](http://10.207.56.3:3000/cloud-work/issues/CLOU-283) 演练后的新件做法。下文早期候选和各次演练记录仅说明当时状态。在途任务按原卡指定版本完成。专业操作以 [fanren-work 定版](https://github.com/CF-FE/fanren-work/tree/fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea/skills) 为准，Mac 与 Win 的入口见[宿主说明](../../deployment/dsh-ops/fanren-skill-read.md)。
 
 - **先定成果再派工。** 负责人在父卡说明接收人、适用契约、专业包版本、输入和范围。台本、音频、视觉、字幕和装配各保留可独立验收的边界。只做其中一项就只派该项。原岗具名交原件、摘要、范围和自检一次，约定通过后直接交父级。交付失败、返工和换版仍由原岗跟到收件。
 - **只有一个选版来源。** 编剧交话轮和纯口播原字节，音频不得另建平行话轮源。音频依原卡取得已核分轨和采用回执，字幕绑定纯口播与音轨回执。上游完成可先准备，写候选前再核独立采用依据。装配岗和独审岗各自从父级取得 selection.json 和独立摘要，核三件和三份回执，按需用包内 pack、restore 交验双包。支持原生附件集时按约交件。
 - **接手以实际动作判定。** 质量组长按原件格式、读权、工具和独立性选人。每次通过先核父卡实际接收及 child_done 在途，已接手免点名。需要采用决定且无人接手时，只在父卡定向交负责人一次。接回失败先核原号，确认缺口再补一次。退出同卡 done 事件唤醒、同件重复点名和无变化重贴。原有故障兜底与签认保留。接续不靠追加完整历史，交办和换手保留实际边界与例外。
-- **项目资料按用途选。** [新角色补库](https://github.com/CF-FE/fanren-work/blob/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/docs/voice-sample-archive.md#新角色补库)限已确认采用、来源与公开许可完整的精确样片，演练不写正式库。插画可单交，封面另核题字、缩图和装配。按[项目依据](https://github.com/CF-FE/fanren-work/blob/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/docs/production-reference-guide.md#单集封面)实看指定案例，核人物阶段及本镜差异。程序通过不代替实图独验。
+- **项目资料按用途选。** [新角色补库](https://github.com/CF-FE/fanren-work/blob/fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea/docs/voice-sample-archive.md#新角色补库)限已确认采用、来源与公开许可完整的精确样片，演练不写正式库。插画可单交，封面另核题字、缩图和装配。按[项目依据](https://github.com/CF-FE/fanren-work/blob/fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea/docs/production-reference-guide.md#单集封面)实看指定案例，核人物阶段及本镜差异。程序通过不代替实图独验。
 
 ### 《雾港》复验后的新件
 
-- 按[交付成果对照表](https://github.com/CF-FE/fanren-work/blob/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/README.md#单集制作与独立验收)选择六份专业契约和五个包。契约定输入、交付、接收和验收条件，包内提供操作与核验方法。父卡锁定版本，受影响的子卡与派审直接说明差异、替代验法及未验项。正式件不继承模拟例外。
+- 按[交付成果对照表](https://github.com/CF-FE/fanren-work/blob/fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea/README.md#单集制作与独立验收)选择六份专业契约和五个包。契约定输入、交付、接收和验收条件，包内提供操作与核验方法。父卡锁定版本，受影响的子卡与派审直接说明差异、替代验法及未验项。正式件不继承模拟例外。
 - 原岗送审前读回 review_submission，核身份、候选、原帖和每件摘要。组长按实际取件与听辨能力选人，核派审送达和目标运行，引用具名报告并完成必要判断、状态回写与接回。原卡指定个人且路由允许时由本人直审。
 - 只补字段核绑定。技术回执失真仍独立复测，重编码查时轴及受影响下游。父级核集成、接缝、选版与可取性。已审未回写沿原号补差额，原状态不明先查在途。按实际接手、错件检出、重复操作和外部催办评估，不按耗时或运行数设限。
+
+[盲审与回程复盘](fanren-blind-review.md)记录《驿雪》的隔离失败和《麦香》的零介入闭环。新台本按同集最近交件逐版递增，编剧和独审分别核前版摘要。受派审核员用普通回复点名组长，留档与需要唤起下一手的回件分开。
 
 ## 现有的哪些可以退役
 

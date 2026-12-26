@@ -10,10 +10,10 @@ import sys
 import tempfile
 
 
-REV = "44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369"
+REV = "fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea"
 REMOTE = "git@github.com:CF-FE/fanren-work.git"
 PINS = {
-    "fanren-script": "df3510d5450456bd2d2f9cdcc651f056de44e87004d4ee7db026d59f8e15fa2e",
+    "fanren-script": "c238b65c1628e8287f0b1fbd7a2f1af35c215414da27d9bac1ebdcf5c62f28c7",
     "fanren-assembly": "822c825ee9192a072b279a469e0e9879fe0771a72d57418c0a868f7581d0fcb1",
     "fanren-subtitle": "ac8818326952aea43e97c4fad6ea8e0425cc7b8dca4ca6466971220a2385ce67",
     "fanren-visual": "e993e3083aa3e276b31265e4c024a170c25f97bcf9d213a3a5ece84ff7fb4a11",

@@ -14,11 +14,11 @@
 
 ### 现行凡人项目页
 
-2026-12-23 按[仓库定版 44ee964](https://github.com/CF-FE/fanren-work/tree/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/docs/contracts)更新。通用契约保留原页。以下六页与[首页](http://10.207.56.3:3000/cloud-work/docs/b6c1968b-62be-460c-b044-6f6a4742eb8d)的七项契约导航已读回。首页另列同版五个 Skill，插画和封面共用视觉包。
+2026-12-26 [台本契约 v1.1](https://github.com/CF-FE/fanren-work/blob/fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea/docs/contracts/script.md)单页原位更新，首页修订 22。其余五份专业契约沿用 2026-12-23 的[仓库定版 44ee964](https://github.com/CF-FE/fanren-work/tree/44ee964a5cde2fbc8cddb0fbaefeb4d3ebfab369/docs/contracts)。通用契约保留原页。以下六页与[首页](http://10.207.56.3:3000/cloud-work/docs/b6c1968b-62be-460c-b044-6f6a4742eb8d)的七项契约导航已读回。首页另列同版五个 Skill，插画和封面共用视觉包。
 
 | 交付契约 | 版本 | 本轮知识页修订 |
 |---|---|---|
-| [台本](http://10.207.56.3:3000/cloud-work/docs/a24f706a-448d-4ad2-8c15-8c505b70b2e3) | v1 | 1 |
+| [台本](http://10.207.56.3:3000/cloud-work/docs/a24f706a-448d-4ad2-8c15-8c505b70b2e3) | v1.1 | 2 |
 | [音频](http://10.207.56.3:3000/cloud-work/docs/677bc072-c61a-40e4-a9f5-d8bfba4c9ae9) | v1.3 | 5 |
 | [字幕](http://10.207.56.3:3000/cloud-work/docs/6598d673-1b43-4375-b029-7cd38bff14e4) | v1.1 | 2 |
 | [插画与封面](http://10.207.56.3:3000/cloud-work/docs/6193c152-1ea4-471e-8900-8d76262d2e2d) | v3.1 | 2 |
