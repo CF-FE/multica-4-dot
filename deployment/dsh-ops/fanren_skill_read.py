@@ -11,8 +11,8 @@ import tempfile
 
 
 REV = "fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea"
-AUDIO_REV = "7d5f6673d634e8d82daa81ae99241e018f2d3805"
-AUDIO_PIN = "15355c9bbbea04d6ec6157cb53ab99f35c278f5ebc0fed97f3203a83f393e9eb"
+AUDIO_REV = "b1181a5794066ed9b68be98814c01bd35419b882"
+AUDIO_PIN = "9b4c6ee50c36047b5075d3189743f332d90b8b53e1cfca6b1db667974c43c076"
 AUDIO_AGENT = "956acca2-b8a6-4c52-92fa-3718de77abb7"
 REMOTE = "git@github.com:CF-FE/fanren-work.git"
 PINS = {
