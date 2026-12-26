@@ -39,6 +39,26 @@ class SkillRead(unittest.TestCase):
         return reader.answer({"method": "tools/call",
                               "params": {"name": "read_fanren_skill", "arguments": params}})
 
+    def test_only_audio_writer_receives_new_audio(self):
+        name = "fanren-audio"
+        latest = self.cache.parent / reader.AUDIO_REV / name
+        reader.materialize(self.cache / name, self.files)
+        pin = reader.PINS[self.name]
+        with patch.dict(reader.PINS, {name: pin}), patch.object(reader, "AUDIO_PIN", pin):
+            for agent in reader.AGENTS - {reader.AUDIO_AGENT}:
+                with patch.dict(os.environ, {"MULTICA_AGENT_ID":agent}):
+                    self.assertEqual(json.loads(self.call(skill=name)["content"][0]["text"])["commit"], reader.REV)
+            with patch.dict(os.environ, {"MULTICA_AGENT_ID":reader.AUDIO_AGENT}):
+                self.assertTrue(self.call(skill=name)["isError"])
+                latest.parent.mkdir()
+                reader.materialize(latest, self.files)
+                r = json.loads(self.call(skill=name)["content"][0]["text"])
+                self.assertEqual(r["commit"], reader.AUDIO_REV)
+                self.assertTrue(r["directory"].endswith(reader.AUDIO_REV[:12]))
+                self.assertEqual(json.loads(self.call(skill=self.name)["content"][0]["text"])["commit"], reader.REV)
+                (latest / "SKILL.md").write_bytes(b"changed")
+                self.assertTrue(self.call(skill=name)["isError"])
+
     def test_squad_workdir_and_out_of_scope_siblings(self):
         directory = self.run_dir.with_name("workdir")
         directory.mkdir()

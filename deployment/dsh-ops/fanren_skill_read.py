@@ -11,6 +11,9 @@ import tempfile
 
 
 REV = "fe2da1de9a5ab4b22db0bfa9ddd0cedd8d154eea"
+AUDIO_REV = "7d5f6673d634e8d82daa81ae99241e018f2d3805"
+AUDIO_PIN = "15355c9bbbea04d6ec6157cb53ab99f35c278f5ebc0fed97f3203a83f393e9eb"
+AUDIO_AGENT = "956acca2-b8a6-4c52-92fa-3718de77abb7"
 REMOTE = "git@github.com:CF-FE/fanren-work.git"
 PINS = {
     "fanren-script": "c238b65c1628e8287f0b1fbd7a2f1af35c215414da27d9bac1ebdcf5c62f28c7",
@@ -19,10 +22,10 @@ PINS = {
     "fanren-visual": "e993e3083aa3e276b31265e4c024a170c25f97bcf9d213a3a5ece84ff7fb4a11",
     "fanren-audio": "9c41410f25db9bc52d4a5ff1d937a7d4ed99542aeb82ac2cbb71592ba1b2261e",
 }
-AGENTS = {"956acca2-b8a6-4c52-92fa-3718de77abb7", "189a1c3e-0601-4926-94a9-43ddb51cbc15",
+AGENTS = {AUDIO_AGENT, "189a1c3e-0601-4926-94a9-43ddb51cbc15",
           "ebe008e0-c3bf-455a-856c-453dcd34d0bd", "57fee1c5-429c-4f28-86a6-1194def8b3bd"}
 TOOL = {"name": "read_fanren_skill",
-        "description": f"Read CF-FE/fanren-work GitHub Skill at {REV} via SSH. "
+        "description": "Read the role-pinned CF-FE/fanren-work Skill. Check the returned commit. "
                        "Read the local copy in directory. Use python_executable with -B for its scripts. "
                        "Returns SHA256 per file. No script execution or repository writes.",
         "inputSchema": {"type": "object", "properties": {"skill": {"type": "string", "enum": list(PINS)}},
@@ -30,7 +33,7 @@ TOOL = {"name": "read_fanren_skill",
 CACHE = Path(__file__).resolve().parent / REV
 
 
-def verified(root, name):
+def verified(root, name, pins=PINS):
     if root.resolve() != root or not root.is_dir():
         raise ValueError("missing or redirected package")
     data = {}
@@ -42,16 +45,21 @@ def verified(root, name):
     digest = hashlib.sha256()
     for key in sorted(data):
         digest.update(key.encode() + b"\0" + hashlib.sha256(data[key]).digest())
-    if digest.hexdigest() != PINS[name]:
+    if digest.hexdigest() != pins[name]:
         raise ValueError("package differs from pinned tree")
     return data
 
 
 def prepare():
     """Host-side provisioning only. Never pass the SSH identity to a Run."""
-    if CACHE.exists():
-        for name in PINS:
-            verified(CACHE / name, name)
+    _prepare(REV, PINS, CACHE)
+    _prepare(AUDIO_REV, {"fanren-audio": AUDIO_PIN}, CACHE.parent / AUDIO_REV)
+
+
+def _prepare(rev, pins, cache):
+    if cache.exists():
+        for name in pins:
+            verified(cache / name, name, pins)
         return
     git = r"C:\Program Files\Git\cmd\git.exe"
     env = {k: os.environ[k] for k in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP", "WINDIR",
@@ -62,25 +70,25 @@ def prepare():
                GIT_TERMINAL_PROMPT="0", GIT_SSH_VARIANT="ssh",
                GIT_SSH_COMMAND="C:/Windows/System32/OpenSSH/ssh.exe -F NUL -o BatchMode=yes "
                                "-o StrictHostKeyChecking=yes -o ForwardAgent=no -o ConnectTimeout=8")
-    with tempfile.TemporaryDirectory(dir=CACHE.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
         def run(*args):
             subprocess.run([git, "-c", "core.autocrlf=false", *args], cwd=tmp, check=True,
                            timeout=22, stdin=subprocess.DEVNULL, capture_output=True, env=env)
         run("init", "-q")
         run("remote", "add", "origin", REMOTE)
-        run("fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", REV)
-        run("sparse-checkout", "set", "--no-cone", *("/skills/"+k+"/" for k in PINS))
-        run("checkout", "--detach", REV)
+        run("fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", rev)
+        run("sparse-checkout", "set", "--no-cone", *("/skills/"+k+"/" for k in pins))
+        run("checkout", "--detach", rev)
         source = Path(tmp) / "skills"
-        for name in PINS:
-            verified(source / name, name)
+        for name in pins:
+            verified(source / name, name, pins)
         # A rename from a private Windows tempfile retains its restricted ACL.
         # Copy only verified bytes to a new directory inheriting the integration ACL.
-        stage = CACHE.parent / ("prepare-" + secrets.token_hex(8))
+        stage = cache.parent / ("prepare-" + secrets.token_hex(8))
         stage.mkdir()
-        for name in PINS:
-            materialize(stage / name, verified(source / name, name))
-        stage.rename(CACHE)
+        for name in pins:
+            materialize(stage / name, verified(source / name, name, pins))
+        stage.rename(cache)
 
 
 def resumed_leader(cwd, agent, task):
@@ -144,7 +152,10 @@ def read_skill(name):
     if name not in PINS:
         raise ValueError("unknown skill")
     cwd = run_directory()
-    data = verified(CACHE / name, name)
+    rev, cache, pins = REV, CACHE, PINS
+    if name == "fanren-audio" and os.getenv("MULTICA_AGENT_ID") == AUDIO_AGENT:
+        rev, cache, pins = AUDIO_REV, CACHE.parent / AUDIO_REV, {name: AUDIO_PIN}
+    data = verified(cache / name, name, pins)
     # The runtime can checkpoint a Run's worktree and check it out again with
     # different line endings. Keep these exact bytes out of those checkpoints.
     scratch = cwd / "fanren-skills"
@@ -155,11 +166,11 @@ def read_skill(name):
     ignore = scratch / ".gitignore"
     if ignore.resolve() != ignore or ignore.read_bytes() != b"*\n":
         raise ValueError("unexpected Run scratch directory")
-    target = scratch / (name+"-"+REV[:12])
+    target = scratch / (name+"-"+rev[:12])
     if not target.exists():
         materialize(target, data)
-    copy = verified(target, name)
-    return dict(repository="CF-FE/fanren-work", commit=REV, skill=name, directory=target.relative_to(cwd).as_posix(),
+    copy = verified(target, name, pins)
+    return dict(repository="CF-FE/fanren-work", commit=rev, skill=name, directory=target.relative_to(cwd).as_posix(),
                 python_executable=str(CACHE.parent / "venv/Scripts/python.exe"),
                 sha256={k:hashlib.sha256(v).hexdigest() for k,v in copy.items()})
 
@@ -191,7 +202,7 @@ def answer(message):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--prepare"]:
         prepare()
-        print(REV)
+        print(REV, AUDIO_REV)
         sys.exit(0)
     for line in sys.stdin.buffer:
         reply = {"jsonrpc":"2.0", "id":None}
