@@ -15,6 +15,7 @@ import trusted_take as win
 from state416 import need, read, save
 from host416 import HOME, ROOT, OWNER, b
 from route416 import route, TTL
+import route416
 
 
 def observe_attempt(spec):
@@ -24,6 +25,8 @@ def observe_attempt(spec):
 
 
 def check_live(s):
+    if route416.CHANNEL is not None:
+        route416.CHANNEL.link.live()
     need(time.time()<s.key["expires"] and not any(p.exists() for p in
          (OWNER/"STOP", ROOT/"STOP", HOME/"inputs"/"REVOKED",ROOT/(s.key["execution"]+".stop"))))
 

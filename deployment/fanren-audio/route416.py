@@ -99,4 +99,4 @@ def exchange(s, channel):
 
 def route(s):
     need(CHANNEL is not None)
-    return exchange(s,CHANNEL)
+    return CHANNEL(s)

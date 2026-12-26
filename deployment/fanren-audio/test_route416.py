@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
+import os
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,81 @@ class Split(unittest.TestCase):
 
     def accept(self,req,reply):
         return r.receive(self.s,self.dir,req,time.monotonic(),reply,*self.channel[1:])
+
+    def links(self):
+        import transport416 as tx
+        streams = []
+        for _ in range(2):
+            fd,out = os.pipe()
+            streams.append((fd,os.fdopen(out,"wb",buffering=0)))
+        def close():
+            for fd,out in streams:
+                out.close()
+            for link in (mac,win):
+                self.assertTrue(link.lost.wait(2))
+            for fd,out in streams:
+                os.close(fd)
+        mac = tx.Link(streams[0][0],streams[1][1],self.seen,time.time()+20)
+        win = tx.Link(streams[1][0],streams[0][1],self.dir,time.time()+20)
+        self.addCleanup(close)
+        return tx,mac,tx.Receiver(win,*self.channel[1:])
+
+    def test_transport(self):
+        tx,mac,win = self.links()
+        with patch.object(b.guard,"native_identity",return_value=(self.s.lead_run,"local-only")), \
+             patch.object(b.guard,"request",return_value=self.row), patch.object(r,"CHANNEL",win), \
+             ThreadPoolExecutor() as pool:
+            pending = pool.submit(tx.mac_one,mac,self.s,self.key)
+            self.assertEqual(r.route(self.s),"eligible")
+            pending.result(timeout=2)
+
+    def test_revoke_before_use(self):
+        tx,mac,win = self.links()
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(win,self.s)
+            req = mac.read(2)
+            reply = self.reply(req)
+            r.st.save(self.dir/"REVOKED",{})
+            tx.send(mac.out,reply)
+            with self.assertRaises(PermissionError):
+                pending.result(timeout=2)
+
+    def test_mac_revoke(self):
+        tx,mac,win = self.links()
+        r.st.save(self.seen/"REVOKED",{})
+        with self.assertRaises(PermissionError):
+            tx.mac_one(mac,self.s,self.key)
+
+    def test_eof(self):
+        tx,mac,win = self.links()
+        mac.out.close()
+        self.assertTrue(win.link.lost.wait(2))
+        with self.assertRaises(PermissionError):
+            win(self.s)
+
+    def test_stop_revoke(self):
+        import transport416 as tx
+        cfg = dict(side="mac",state=str(self.seen),assignment=vars(self.s),
+                   expires=self.s.key["expires"],context=r.context(self.s))
+        path = self.dir/"transport.json"
+        r.st.save(path,cfg)
+        with patch.object(tx,"BINDING",sha256(path.read_bytes()).hexdigest()), patch.object(
+                b,"HERE",self.dir), patch.object(tx,"mac") as start:
+            for action in ("stop","stop","revoke","revoke"):
+                tx.run("mac",action)
+            with self.assertRaises(PermissionError):
+                tx.run("mac","start")
+            start.assert_not_called()
+            self.assertTrue((self.seen/"REVOKED").is_file())
+
+    def test_disabled_transport(self):
+        import transport416 as tx
+        for side in ("mac","win"):
+            with self.assertRaises(PermissionError):
+                tx.run(side,"start")
+        args = tx.command(self.dir/"dummy")
+        for flag in ("-oIdentityAgent=none","-oPubkeyAuthentication=no","-oProxyCommand=/usr/bin/false"):
+            self.assertIn(flag,args)
 
     def test_transfer(self):
         with ThreadPoolExecutor() as pool:

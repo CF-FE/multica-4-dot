@@ -9,7 +9,7 @@ sys.path.insert(0,str(BASE))
 import install416
 import state416 as state
 
-EXTRA = ("route416.py","host416.py","state416.py","owner416.py","acl416.ps1",
+EXTRA = ("transport416.py","route416.py","host416.py","state416.py","owner416.py","acl416.ps1",
          "trusted_take.py","first_episode.py","role_source.py")
 BRIDGE = "b38ce730da9a6b7a90d70f1868485d8be4373ee31f9cbcbe86590fd2455fc5a5"
 

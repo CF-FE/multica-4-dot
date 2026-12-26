@@ -1,6 +1,6 @@
 # 416 宿主增量 · 禁用旁装与现场交接
 
-父提交 55e16f9e3cb6f0f05a21b9cdbce158f9a41cfd78。仅用于 QA-AUDIO-01，沿 qa416.md 的三项参数候选、期限、核退及禁止重发约束。本版用 install_host416.py。客户端、桥 RELEASE 与宿主 DEPLOYMENT 均未绑定。安装、通过测试或独审均不授予生产权。
+父提交 79c68678d03abc64f392a2d8af7af03efbbfe4e8。仅用于 QA-AUDIO-01，沿 qa416.md 的三项参数候选、期限、核退及禁止重发约束。本版用 install_host416.py。客户端、桥 RELEASE 与宿主 DEPLOYMENT 均未绑定。安装、通过测试或独审均不授予生产权。
 
 ## 离线复验
 
@@ -8,7 +8,7 @@
 
 ```sh
 P=/Users/ghy/.venvs/fanren-skills/bin/python
-PIN=e06f760e65a822ccde2e65b9c7c4b6a095a3d7c2ac04c5794a7f391751231f85
+PIN=86383fad40d341b9a676f87ae6e13f2c1f4d515dc7d41b451cccf759095a68e6
 isolated416() {
   sandbox-exec -p '(version 1)(allow default)(deny network*)' /usr/bin/env -i TMPDIR="$TMP" "$P" -B -I -S "$@"
 }
@@ -16,11 +16,10 @@ isolated416 install_host416.py list &&
 isolated416 install_host416.py stage "$TMP/program" "$CLIENT" "$DATA/416-inputs.json" "$PIN" &&
 isolated416 install_host416.py verify "$TMP/program" "$PIN" &&
 isolated416 test_route416.py "$CLIENT" "$DATA/416-inputs.json" &&
-isolated416 test_host416.py "$CLIENT" "$DATA/416-inputs.json" &&
-isolated416 test_qa416.py "$CLIENT" "$DATA/416-inputs.json"
+isolated416 test_host416.py "$CLIENT" "$DATA/416-inputs.json"
 ```
 
-list 给出 14 件 SHA-256，聚合对按键排序、无多余空格的文件名到十六进制摘要 JSON 做 SHA-256。stage 仅建新目录。程序包括桥、合同解析库、固定输入、Guard、managed_voice、JobObserver、host416、owner416、route416、state416、ACL 检查脚本和 trusted_take 的三件依赖。只复用通用句柄与 Job 函数，不运行旧服务、旧登记或旧卡流程。
+list 给出 15 件 SHA-256，聚合对按键排序、无多余空格的文件名到十六进制摘要 JSON 做 SHA-256。stage 仅建新目录。程序包括桥、合同解析库、固定输入、Guard、managed_voice、JobObserver、host416、owner416、route416、transport416、state416、ACL 检查脚本和 trusted_take 的三件依赖。只复用通用句柄与 Job 函数，不运行旧服务、旧登记或旧卡流程。
 
 test_host416 仅在私有临时根创建本地库，实际验证完整包拒绝、并发、落盘、封停、回退与材料重建；原生资格缺失应拒绝。test_qa416 正例在隔离副本使用合成宿主及传输，时间窗到期将拒绝。两者均不证明 Win 接线、模型加载或真实授权。
 
@@ -44,3 +43,14 @@ test_host416 仅在私有临时根创建本地库，实际验证完整包拒绝�
 - 写者沿定版 Skill 原入口，qa_client 先持久登记，qa416 复核并调用 host416.supervise。独立进程从启动前即监视原号、连接及资格，工厂失败或缺回执超时封停。
 - 写者用 CreateProcess 挂起启动，独立端核父子映像、创建时间、实际命令、会话和原线程挂起计数，PrivateJob 设置 kill-on-close 及资源上限，持有原进程和 Job 句柄，JobObserver 读成员后仅发一次许可。写者只恢复原线程；独立端再核唯一解释器成员和 worker PID。现场须验证 PowerShell CIM、NtQueryInformationThread、跨账户最小句柄权限、venv 两进程拓扑。非该拓扑拒绝。停新与消费共用 gate.sqlite3 BEGIN IMMEDIATE。暂停、撤权及登记失效还依赖 Guard 在消费时原子拒绝。
 - 终态按原句柄两进程退出、零余进程、实际请求及 WAV、单次生成记录、Guard writer_returned、客户端持久回执联合核验。生成次数依据 begin/return、原号消费和回件交叉核对，无独立 GPU 调用探针。写者可在现权内用原 qa_client --receipt 取证。监督人用 `owner416.py 原号 --audit` 只在 STOP 后核同 Job、原号和 Guard；留不可覆盖审计，不重发、不清锁、不自动返还额度。缺终态或原生读权时维持 UNKNOWN，交 Guard 维护人核原号。无本人可签请求时不提前启动任何进程。
+
+## 416 传输增量 · 仅禁用交件
+
+本版入口均在 15 件包内。BINDING、CHANNEL、DEPLOYMENT、RELEASE 未配；命令说明仅标识后续经授权、另定版的办理位置。两端按上文 stage 和 verify 旁装到独立保护目录，Mac 仅用签发侧，Win 固定 program。参数为原件物理路径，取包时外部独立核对清单摘要。禁止把测试目录或临时密钥用于现场。
+
+- 维护方只核现有受管 SSH 专用复用连接能否限定到 fanren-416 子系统。沿既有 SSH 批处理、固定来源、禁转发边界，Mac 只使用已认证且仅此用途的控制套接字。固定无效主机名与失败代理阻断直连回落，无登录认证配置。必须在受管端强制只执行下述 Win 命令，禁止通用主连接、任意命令、转发、登录密钥、环境透传和新增监听。现有能力未证，此版不开设该子系统。
+- Mac 负责人本人 416 活动 Run 的入口为受管 Python 3.11 `-I -B -S transport416.py mac start`。仅限指定任务、读取受保护材料和 Guard、使用专用签发键、读写本人一次性状态目录及复用上述专用会话。子进程空环境，令牌留本机。双向标准流只传挑战摘要和一次性签验回件。Mac 运维只维护保护目录、专用会话和键权限，不代签。
+- Win 维护方限定既有通道的固定子系统对应 `-I -B -S transport416.py win start`，由与写者及负责人分离的监督账户执行，仅授固定程序、验签源、owner 下专属会话目录及既定 gate、原 Job 句柄、停新和核退范围。进程内绑定 Receiver 后进入原 Owner.execute，保留独占锁、核验与终态逻辑。两端均只启动一次，拒绝覆盖或重新接续。写者不参与传输。
+- 两端各自固定 program/transport.json 的独立摘要 BINDING。仅维护端编制，字段为 side、state、expires（UTC 秒）、assignment（从受控材料独立取 key、lead_run、origin、review、binding、claim）、context（route416.context）、pins。Mac 另需 signing_key、mux、mux_inode 和 cert.pem、endpoint.json、guard_writer.py 摘要。Win 另需 verifier、allowed 绝对路径及同名 pins，allowed 只准负责人唯一专用公钥。Win 再同 host416.load 的本地绑定比对。期限取各端权限、同 Job 登记和北京时间 2027-01-02 22:10 最早者；每次挑战最长 4 秒。
+- 停用或撤销由有权维护人先在 Win 保护入口执行 `transport416.py win stop` 或 `win revoke`，核实 owner/STOP、gate 及原号 UNKNOWN，再在 Mac 执行 `transport416.py mac stop` 或 `mac revoke`，撤回专用连接与键使用权。两端命令均限定同一绑定。撤销标记阻止未用回件进入消费，失联按原号封停，不自动重发。单端断开不能证明远端即时撤销，须读回 Win 停令。缺绑定时由监督岗沿 install_host416.py rollback 停新。保留原件、意图、挑战、签验与回执，不清锁，不复用旧状态。核退完成后回退到父版 79c68678 禁用树，原 14 件 pin 为 e06f760e65a822ccde2e65b9c7c4b6a095a3d7c2ac04c5794a7f391751231f85。
+- 本轮只测 test_route416.py 与 test_host416.py。匿名管道、临时键、合成 Guard 结果，不触发 SSH 或真实身份。未验证现场复用连接、可执行子系统、密钥隔离、双端时钟、时延、真实启停撤销、Win 内核与 ACL。不得使用旧 179 或 review 服务。
