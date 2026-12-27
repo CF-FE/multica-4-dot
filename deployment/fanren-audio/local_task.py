@@ -25,7 +25,7 @@ def select(base,source,pin,*,prepare=False):
     op=index["operation"]
     need(index["issue"]==issue and str(UUID(op))==op and type(n) is int and
          0<=n<len(profile["items"]) and time.time()<profile["deadline"])
-    need(not any((home/name).exists() for name in ("work/STOP","work/monitor/STOP","inputs/REVOKED")))
+    need(not st.stopped(home))
     common={"script.json":profile["script"],"plan.json":profile["plan"],"content.json":profile["inputs"]}
     names={"origin.json","claim.json","ticket.json","review.json","license.json","contract","manifest.json"}
     need(set(index["files"])==names)
@@ -107,7 +107,7 @@ def accept(base,source,pin):
         temp=dest.with_name(uuid4().hex+".pending")
         save(temp,item)
         try:
-            need(not any((home/x).exists() for x in ("inputs/REVOKED","work/monitor/STOP","work/STOP")))
+            need(not st.stopped(home))
             try:
                 if os.name=="nt":
                     temp.rename(dest)  # Windows refuses an existing destination.

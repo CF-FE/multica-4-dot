@@ -148,6 +148,19 @@ class TestHost(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             st.initialize(self.base)
 
+    def test_stop_sources_are_independent(self):
+        for rel in ("owner/STOP","work/monitor/STOP","work/STOP","inputs/REVOKED"):
+            mark=self.base/rel
+            mark.touch()
+            self.assertTrue(st.verify(self.base)["stopped"])
+            with self.assertRaises(PermissionError):
+                st.reserve(self.base,0,self.key)
+            mark.unlink()
+        with patch.object(Path,"lstat",side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                st.stopped(self.base)
+        self.assertFalse(st.stopped(self.base))
+
     def test_concurrent_intent(self):
         self.pending()
         procs = [subprocess.Popen([sys.executable,"-I","-B","-S",__file__,"reserve",self.op,st.ISSUE,st.CONTRACT,str(st.LIMIT)]) for i in range(4)]

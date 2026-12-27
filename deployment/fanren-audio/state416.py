@@ -135,6 +135,17 @@ def initialize(home):
     return verify(home)
 
 
+def stopped(home):
+    # Retired monitor locations remain vetoes. A snapshot is never a release.
+    for name in ("owner/STOP","work/STOP","work/monitor/STOP","inputs/REVOKED"):
+        try:
+            (home/name).lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
 def verify(home):
     need(read(home/"once") == dict(issue=ISSUE))
     with closing(database(home)) as db:
@@ -145,7 +156,7 @@ def verify(home):
         need([r[0] for r in rows] == list(range(len(rows))) and len(rows)<=LIMIT)
     return dict(issue=ISSUE, attempts=len(rows), used_confirmed=sum(bool(x[2]) for x in rows),
                 business_accepted=False,
-                stopped=any((home/p).exists() for p in ("work/STOP","work/monitor/STOP")),
+                stopped=stopped(home),
                 unresolved=any(not wav or not (home/"work/monitor"/f"{n}.process").is_file()
                                or (home/"work/monitor"/(op+".unknown")).exists() for n,op,wav in rows))
 
@@ -171,7 +182,7 @@ def seal(home, key):
 def reserve(home,n,key):
     with closing(database(home, True)) as db,db:
         db.execute("BEGIN IMMEDIATE")
-        need(not (home/"work/monitor"/"STOP").exists() and not (home/"work"/"STOP").exists())
+        need(not stopped(home))
         need(type(n) is int and 0<=n<LIMIT)
         rows = db.execute("SELECT slot,operation,wav FROM attempts ORDER BY slot").fetchall()
         need([x[0] for x in rows] == list(range(n+1)) and rows[-1][1:] == (key["execution"],None))
@@ -196,7 +207,7 @@ def accepted(home,n,*,evidence=False):
     # A seal may preempt publication while waiting for the ledger lock.
     # Retain the record as evidence, but it cannot release another slot.
     if not evidence:
-        need(not any((home/x).exists() for x in ("inputs/REVOKED","work/STOP","work/monitor/STOP")))
+        need(not stopped(home))
     return record
 
 
