@@ -1,5 +1,7 @@
 # Multica Project Rules
 
+> **维护入口已于 2026-12-27 切换。** 新件的 V3 协作规范、项目分工、专业 Skill、角色库和交付契约统一在 [workflow-by-multica](https://github.com/CF-FE/workflow-by-multica) 维护，契约只从该仓发布。平台 MCP、授权服务、接续、备份和运维工具由 [multica-platform](https://github.com/CF-FE/multica-platform) 维护。Hindsight 显示名为 workflow-by-multica，bank ID 仍为 multica-4-dot。本仓未归档，以下旧入口仅供原卡和固定版本追溯，不用于新派工或发布。
+
 新旧项目和任务统一遵循[长期治理原则](docs/service-responsibilities.md#长期治理原则)。在有效授权内自主推进，缺证由经办人补，超出权限只问新增决定，结果不明先按原号对账。
 
 项目进度、负责人、复审和验收结论统一以所属 Multica 项目看板和原 Issue 为准。创建 Multica 任务时遵循后端 Skill 的[任务项目归属规范](skills/multica-backend/SKILL.md#任务项目归属)。

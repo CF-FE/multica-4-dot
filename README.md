@@ -1,5 +1,7 @@
 # multica-4-dot
 
+> **维护入口已于 2026-12-27 切换。** 新件的 V3 协作规范、项目分工、专业 Skill、角色库和交付契约统一在 [workflow-by-multica](https://github.com/CF-FE/workflow-by-multica) 维护，契约只从该仓发布。平台 MCP、授权服务、接续、备份和运维工具由 [multica-platform](https://github.com/CF-FE/multica-platform) 维护。Hindsight 显示名为 workflow-by-multica，bank ID 仍为 multica-4-dot。本仓未归档，以下旧入口仅供原卡和固定版本追溯，不用于新派工或发布。
+
 从[全局服务职责与协作](docs/service-responsibilities.md)开始。按任务查负责人、决策依据、执行许可和交付证据。实际进度与验收以所属 Multica 项目和原卡为准。凭据和私有运行配置留在部署环境。
 
 ## 日常协作
