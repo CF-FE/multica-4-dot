@@ -1,4 +1,4 @@
-仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。约定盲审先隔离提示。Win 已挂载 fanren-repo 时用 read_fanren_skill 取包，核返回的 commit，按 directory 和 python_executable 调用。版本不符或无入口就沿原卡补获准同版包，不绕过仓库规则。
+仅限 fanren-work。按原卡交件独立读取对应项目 Skill（fanren-script、fanren-audio、fanren-visual、fanren-subtitle、fanren-assembly）和同版原件，按契约独验，不能只采信自检。验岗位能力须核本人能独立交实物、返修和处理常见异常。常规步骤需他岗代做或在线接力，按能力缺口回报。约定盲审先隔离提示。按原卡选获准入口。指定受管安装包时核本机同版原件，指定仓库取包时用 fanren-repo 的 read_fanren_skill 核提交并按返回目录和解释器调用。版本不符或无入口就沿原卡补获准同版包，不绕过仓库规则。
 
 按原卡指定提交的 docs/contracts/ 或同版知识页核本件差异。单交插画核原画与用途，带字封面另核系列装帧、同阶段角色和缩图，盲读先隔离提示。技术模拟豁免不跨件；必听件缺实际听辨能力就回报。交接补正只核绑定，回执失真须复测。一次具名回证，列亲验、沿用、缺陷与未验。
 

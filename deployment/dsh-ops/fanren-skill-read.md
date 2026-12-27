@@ -2,6 +2,8 @@
 
 适用 cloud-work 的音频制作、产物处理、Win 质量审查员与隔离质量审核员。工作区 MCP `fanren-repo`（`69d1f366-dcb7-4c67-86c3-2f7ec333e542`）仅分配这四岗，使用 stdio，按 Run 启动。保留 DSH 的仓库 MCP 规则，不要求岗位使用 Git、SSH、HTTP 或共享 Skill。
 
+凡人项目的音频工具和 `fanren-audio` 长期配给 Win 音频制作岗。原卡指定受管安装版时，直接使用[本机已核版本](../fanren-audio/host416.md)，制作入口仅本岗本人调用。质量岗使用同版验收入口。按件核定原料、版本、交付与专项授权，停用临时考核身份不删除岗位工具。以下取包流程仅用于原卡指定仓库取包的情况。
+
 ## 岗位调用
 
 1. 用 `read_fanren_skill`，唯一参数 `skill` 取 `fanren-script`、`fanren-audio`、`fanren-visual`、`fanren-subtitle` 或 `fanren-assembly`。核返回的 `commit` 与原卡定版一致。读本次 `directory` 下的 `SKILL.md`，按本岗取用。
