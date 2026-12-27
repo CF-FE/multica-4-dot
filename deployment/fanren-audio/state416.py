@@ -9,7 +9,7 @@ import subprocess
 import time
 import uuid
 
-BASE = Path("C:/ProgramData/FanrenAudio")
+BASE = Path("C:/ProgramData/FanrenAudioLocal")
 ISSUE = HOME = CONTRACT = LIMIT = None
 
 
@@ -66,9 +66,14 @@ def acl(role):
     need(os.name == "nt")
     script = plain(BASE/"program"/"acl416.ps1")
     need(script.read_bytes()==(HERE/"acl416.ps1").read_bytes())
+    if role=="writer":
+        from effective416 import writer
+        writer(BASE,HOME)
     subprocess.run([r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
                     "-NoProfile","-NonInteractive","-File",str(script),role],
-                   check=True,timeout=12,stdout=subprocess.DEVNULL)
+                   check=True,timeout=12,stdout=subprocess.DEVNULL,
+                   env={"SystemRoot":r"C:\Windows","WINDIR":r"C:\Windows",
+                        "PSModulePath":r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules"})
 
 
 def location(home):
@@ -104,9 +109,9 @@ def initialize(home):
     for part in ("work","owner","inputs"):
         base = home/part
         if os.name != "nt":
-            base.mkdir(mode=0o700)
+            base.mkdir(mode=0o700,exist_ok=part=="inputs")
         need(not any(plain(base).iterdir()) or part=="inputs")
-    save(home/"owner"/"session.lock",dict(issue=ISSUE))
+    (home/"work/monitor").mkdir(mode=0o700)
     path = dbpath(home)
     path.touch(mode=0o600,exist_ok=False)
     with closing(sqlite3.connect(path.as_uri()+"?mode=rw",uri=True)) as db:
@@ -139,9 +144,10 @@ def verify(home):
         rows = db.execute("SELECT slot,operation,wav FROM attempts ORDER BY slot").fetchall()
         need([r[0] for r in rows] == list(range(len(rows))) and len(rows)<=LIMIT)
     return dict(issue=ISSUE, attempts=len(rows), used_confirmed=sum(bool(x[2]) for x in rows),
-                stopped=any((home/p).exists() for p in ("work/STOP","owner/STOP")),
-                unresolved=any(not wav or not (home/"owner"/f"{n}.ack").is_file()
-                               or (home/"owner"/(op+".unknown")).exists() for n,op,wav in rows))
+                business_accepted=False,
+                stopped=any((home/p).exists() for p in ("work/STOP","work/monitor/STOP")),
+                unresolved=any(not wav or not (home/"work/monitor"/f"{n}.process").is_file()
+                               or (home/"work/monitor"/(op+".unknown")).exists() for n,op,wav in rows))
 
 
 def once(path, value):
@@ -153,26 +159,26 @@ def once(path, value):
 
 def seal(home, key):
     # Immediate independent veto precedes waiting for any in-flight exchange.
-    once(home/"owner"/"STOP",dict(issue=ISSUE))
+    once(home/"work/monitor"/"STOP",dict(issue=ISSUE))
     with closing(database(home,True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         path = home/"work"/"STOP"
         if not path.exists():
             save(path,dict(operation=key["execution"],status="UNKNOWN"))
-        once(home/"owner"/(key["execution"]+".unknown"),dict(identity=key,status="UNKNOWN"))
+        once(home/"work/monitor"/(key["execution"]+".unknown"),dict(identity=key,status="UNKNOWN"))
 
 
 def reserve(home,n,key):
     with closing(database(home, True)) as db,db:
         db.execute("BEGIN IMMEDIATE")
-        need(not (home/"owner"/"STOP").exists() and not (home/"work"/"STOP").exists())
+        need(not (home/"work/monitor"/"STOP").exists() and not (home/"work"/"STOP").exists())
         need(type(n) is int and 0<=n<LIMIT)
         rows = db.execute("SELECT slot,operation,wav FROM attempts ORDER BY slot").fetchall()
         need([x[0] for x in rows] == list(range(n+1)) and rows[-1][1:] == (key["execution"],None))
         for i,op,wav in rows[:-1]:
-            ack = read(home/"owner"/f"{i}.ack")
+            ack = accepted(home,i)
             need(wav and ack["execution"]==op and ack["wav_sha256"]==wav)
-        save(home/"owner"/f"{n}.intent",key)
+        save(home/"work/monitor"/f"{n}.intent",key)
 
 
 def pulse(path,key,until):
@@ -184,3 +190,27 @@ def pulse(path,key,until):
 def alive(path,key):
     row = read(path)
     need(row["identity"]==key and 0 <= time.time()-row["at"] < 4 and 0 < row["until"]-time.monotonic() <= 4)
+
+def accepted(home,n,*,evidence=False):
+    record=validate_acceptance(home,n,read(home/"inputs"/f"{n}.accepted.json"))
+    # A seal may preempt publication while waiting for the ledger lock.
+    # Retain the record as evidence, but it cannot release another slot.
+    if not evidence:
+        need(not any((home/x).exists() for x in ("inputs/REVOKED","work/STOP","work/monitor/STOP")))
+    return record
+
+
+def validate_acceptance(home,n,record):
+    process = read(home/"work/monitor"/f"{n}.process")
+    final = read(home/"work"/str(n)/"final")
+    encoded = json.dumps(final,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
+    process["final"] = sha256(encoded).hexdigest()
+    need(record["identity"]==process["identity"] and record["wav_sha256"]==process["wav_sha256"]
+         and record["final"]==process["final"] and record["issue"]==ISSUE
+         and record["execution"]==process["execution"]==final["binding"]["request"]["operation"] and record["decision"]=="accepted"
+         and process["processes_after"]==0 and process["business_accepted"] is False)
+    need(record["receipt_verified"] is True and record["artifact_verified"] is True
+         and record["receipt_ref"]==final["receipt_ref"] and record["wav_sha256"]==final["wav_sha256"])
+    refs = [str(uuid.UUID(record[k])) for k in ("receipt_review","artifact_review","acceptance")]
+    need(len(set(refs))==3 and all(uuid.UUID(ref).int for ref in refs))
+    return process

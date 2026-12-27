@@ -9,9 +9,9 @@ sys.path.insert(0,str(BASE))
 import install416
 import state416 as state
 
-EXTRA = ("transport416.py","route416.py","host416.py","state416.py","owner416.py","acl416.ps1",
+EXTRA = ("effective416.py","host416.py","state416.py","acl416.ps1",
          "trusted_take.py","first_episode.py","role_source.py")
-BRIDGE = "0a9cd54cbe1419165e33aa3294fbba08b393d5a974e60724d936aea8b86ef226"
+BRIDGE = "742656b5abc83490af5408964cd1ebad59dc330cba722ecbbb80d77f949f96c2"
 
 
 def inventory(path):

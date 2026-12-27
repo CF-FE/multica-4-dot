@@ -194,3 +194,22 @@ test("assigned diagnostic still requires explicit delegation and never self-revi
   c.author_id=issue.assignee_id;
   assert.equal(f.select(),null);
 });
+
+test('416 temporary audio workspace is exact, role-bound and expires',()=>{
+  const {audioWorkspace}=require('./review-workspace.cjs');
+  const env={MULTICA_AGENT_ID:'956acca2-b8a6-4c52-92fa-3718de77abb7',MULTICA_TASK_ID:id(9),
+    MULTICA_WORKSPACE_ID:'e25be43b-82b6-419d-9085-bb5c5700b1af'};
+  const card={id:'01a2b2bc-36e1-7b75-bd2b-3f8e455458dd',project_id:'be3d81b3-9bbd-4b58-98f6-6180911cea96',
+    workspace_id:env.MULTICA_WORKSPACE_ID,status:'in_progress',assignee_type:'agent',assignee_id:env.MULTICA_AGENT_ID};
+  const root='C:/ProgramData/FanrenAudioLocal/tasks/'+card.id;
+  const row={id:id(9),agent_id:env.MULTICA_AGENT_ID,issue_id:card.id,workspace_id:card.workspace_id,status:'running'};
+  const read=(_,cmd,i)=>cmd==='get'?card:(i===card.id?[row]:[]);
+  const io={existsSync:()=>true,realpathSync:{native:x=>x},lstatSync:()=>({isDirectory:()=>true})};
+  const run=()=>audioWorkspace(env,read,io,Date.parse("2026-12-27T00:00:00Z"));
+  assert.equal(run(),require('node:path').win32.normalize(root+'/work'));
+  assert.equal(audioWorkspace(env,read,io,Date.parse("2027-01-02T14:10:00Z")),'');
+  for(const [obj,k] of [[env,'MULTICA_AGENT_ID'],[row,'status'],[card,'assignee_id'],[card,'project_id'],[row,'id']]){
+    const v=obj[k];obj[k]='other';assert.equal(run(),'');obj[k]=v;
+  }
+  io.realpathSync.native=()=>'';assert.equal(run(),'');
+});

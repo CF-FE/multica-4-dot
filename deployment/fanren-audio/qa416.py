@@ -61,7 +61,7 @@ def stop(host, operation):
 
 
 def observe(identity, handles, pid, read_evidence):
-    """Called by independent Win host before resume, then after Job drains."""
+    """Called by the in-process Win monitor before resume, then after Job drains."""
     return JobObserver(identity, *handles, pid, read_evidence)
 
 
@@ -99,6 +99,12 @@ def material(binding):
 
 
 class Job(voice.Job):
+    def parent(self,slot):
+        if RELEASE and qa.continuation(qa.parse(self.binding["request"]),self.identity["execution"]):
+            require(slot==self.slot and self.claim_subject==self.host.spec.claim)
+            return self.host.confirm_parent(self.identity)
+        return super().parent(slot)
+
     def current(self):
         require(not (self.root/"STOP").exists() and time.time() < self.identity["expires"] <= qa.DEADLINE)
         checked(self.contract, self.ctx.units[self.slot]["contract_sha256"])
@@ -201,9 +207,18 @@ def rebuild(host, binding, evidence=False):
     return result
 
 
+INT4 = Path("D:/fanren-work/_preparation/qwen-quant-1p7b-20261030-1/venv/Scripts/python.exe")
+
+
 def runtime(job, held):
+    require(sys.flags.isolated and not sys.flags.no_site and sys.dont_write_bytecode
+            and Path(sys.executable)==INT4 and Path(sys.prefix)==INT4.parent.parent)
+    checked(INT4,job.host.cfg["pins"]["launcher"])
+    import runtime_local
+    runtime_local.check()
     units = job.ctx.units
     job.ctx = voice.load_context(list(units.values()), sha256(job.entry.read_bytes()).hexdigest(), held)
+    require(Path(job.ctx.runtime.PYTHON)==INT4)
     job.ctx.units = units
     require(job.ctx.base is None and job.ctx.customvoice_files_verified == 13)
 
@@ -241,6 +256,18 @@ def launch(job):
         require(not err and info["run_id"] == job.identity["run"])
 
 
+def used(value):
+    # Native receipt.used is used_at (timestamptz); normalized readers may return True.
+    if value is True:
+        return True
+    if not isinstance(value,str):
+        return False
+    try:
+        return datetime.fromisoformat(value).tzinfo is not None
+    except ValueError:
+        return False
+
+
 def terminal(job):
     key = job.identity
     proof = job.host.terminal(key)
@@ -255,7 +282,7 @@ def terminal(job):
     rule, = [r for r in rules if r["executions"] == [key["execution"]]
              and (r["subjects"] if "subjects" in r else job.host.spec.origin["subjects"]) == [job.subject(job.slot)]]
     receipt = guard.request(token, dict(mode="receipt", scope=rule["id"], execution=key["execution"], task=key["run"]))
-    require(receipt["status"] == "writer_returned" and receipt["used"] is True
+    require(receipt["status"] == "writer_returned" and used(receipt["used"])
             and receipt["decision"] == rule["decision_id"] and receipt["scope"] == rule["id"]
             and receipt["execution"] == key["execution"] and receipt["task"] == key["run"]
             and receipt["action"] == job.operation)
