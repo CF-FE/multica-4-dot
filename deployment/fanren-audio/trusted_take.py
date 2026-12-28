@@ -106,14 +106,22 @@ class PrivateJob:
         self.job=checked(kernel("CreateJobObjectW",H,P,P)(None,None))
         self.handles=[self.job]
         self.launcher=None
-        expected=Limits(flags=0x2008|0x100|0x200,active=2,process_mem=memory,job_mem=memory)
+        self._limits(memory,2)
+
+    def allow_helpers(self):
+        # Only after the launcher and its worker have both been identified.
+        self._limits(self.limits["total_private"],0)
+
+    def _limits(self,memory,active):
+        flags=0x2000|0x100|0x200  # kill on close, per-process and aggregate memory
+        expected=Limits(flags=flags|(0x8 if active else 0),active=active,process_mem=memory,job_mem=memory)
         checked(kernel("SetInformationJobObject",B,H,D,P,D)(self.job,9,R(expected),c.sizeof(expected)))
         actual=Limits()
         size=D()
         checked(kernel("QueryInformationJobObject",B,H,D,P,D,P)(self.job,9,R(actual),c.sizeof(actual),R(size)))
-        require(size.value==c.sizeof(actual) and actual.flags==expected.flags and actual.active==2
+        require(size.value==c.sizeof(actual) and actual.flags==expected.flags and (not active or actual.active==active)
                 and actual.process_mem==actual.job_mem==memory,"Job limits not installed")
-        self.limits=dict(process_private=actual.process_mem,total_private=actual.job_mem,active=actual.active)
+        self.limits=dict(process_private=actual.process_mem,total_private=actual.job_mem,active=active)
 
     def open(self,pid,*,launcher=False):
         require(type(pid) is int and 0<pid<2**32,"invalid PID")

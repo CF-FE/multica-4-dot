@@ -2,7 +2,7 @@
 name: multica-backend
 description: Inspect and operate authorized Multica instances with the CLI or REST API. Use for Issue, Run, workflow, runtime and inbox operations, Daemon verification, authentication troubleshooting, authorized wakeups and administration, or finding, creating, migrating and maintaining workspace Docs（知识库）.
 metadata:
-  version: "0.17.1"
+  version: "0.17.2"
 ---
 
 # Multica 后端接入
@@ -53,6 +53,8 @@ Win DSH 只读脱敏结构化附件用[工作树附件隔离](references/access.
 ## 任务项目归属
 
 从本侧发起的 Multica 任务，创建时必须归入目标 workspace 内的一个项目。子任务、返工和验收沿用原项目。独立工作优先复用交付目标相符的现有项目，确认没有合适项目时先建一个，再以 `--project <project-id>` 建单。项目归属有歧义时先澄清。创建响应不明时先对账。创建后读回 Issue 的 `project_id`，与预期一致才确认归属。
+
+新项目默认按 `workspace-coordination` 由项目负责人带队，项目概览按交付物明确主责岗、工具与资源、独验岗和核收人。派工前读回岗位实际可见的项目指令，条件未齐只做父级筹备。通用工具和只读核验按权共用，无需专用工具的事项不强设专岗或 Skill。
 
 **全局可读、按需可写、执行受控。** 新建或移交项目核现任与委托。用 `project resource list <project-id>` 查关联，按实际身份核可读性。公共资源沿所属环境共享，项目资料按用途共享。挂载不授底层权限，写入限获准条目，管理权不代替执行许可。缺登记按协作规范先建隔离候选，原库补写与新源生效分开验。
 

@@ -387,7 +387,6 @@ class Job:
         context = self.preflight(slot)
         guard, actor, token, grant, subject, execution = context
         check_current()
-        prepared = self.exchange(slot,context)
         def produce():
             check_current()
             require(self.subject(slot) == subject and self.read_request(ctx,slot,self.output)[0] == request,
@@ -404,6 +403,9 @@ class Job:
             from transformers import BitsAndBytesConfig
             from transformers.generation.utils import GenerationMixin
 
+            # Cold imports can consume the ticket lifetime. Reserve before loading weights.
+            check_current()
+            prepared = self.exchange(slot,context)
             torch.set_num_threads(4)
             torch.set_num_interop_threads(4)
             torch.cuda.init()

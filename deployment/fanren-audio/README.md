@@ -1,5 +1,7 @@
 # 凡人音频版本接续
 
+> 配音岗现行入口见[本岗工具](host416.md)。以下仅保留共用引擎与历史接续说明，不用于启动旧首录或恢复独立看护。
+
 > 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。业务停新、核账和执行端约束继续有效。
 
 [工程与现场验收 CLOU-164](http://10.207.56.3:3000/cloud-work/issues/CLOU-164) 属于 fanren-work。录制、额度、角色和验收事实保留在各集原卡。负责人使用 qwen-tts-skill 的[接续说明](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)。

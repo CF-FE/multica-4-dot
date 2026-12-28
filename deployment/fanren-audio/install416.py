@@ -6,10 +6,10 @@ import sys
 
 BASE = Path(__file__).resolve().parent
 PINS = {
-    "managed_voice.py":"82f23b50bd441d6fb95d7fecb3753788c175c163d0aebbd8e9ae4b6b530fd25c",
+    "managed_voice.py":"74f35348b11df77da0b5ca7da1c3a0d9a6bce712fa1f8facf1bbeebf5011d895",
     "guard_writer.py":"5481113ae6f343baacbb023659a91c2644d3ee43485bb3cf0b8fa24e10d23b02",
     "job_observer.py":"57d1b180edb9ea7a263f1b478683947f0aca5290affbaa108d07b15a25236808",
-    "qa_contract.py":"39e791047d435ba2dd2bb58a6de36f02a957633c8a1cad79a9da8fdcaf9f0a45",
+    "qa_contract.py":"eacd5fe3a9d1aa522c9fce5d613879f226fc091925b2deec653a2b030cc86fb7",
 }
 
 

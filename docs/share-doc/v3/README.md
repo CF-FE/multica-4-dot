@@ -2,7 +2,7 @@
 
 **先确认谁能提供关键输入，再决定由谁接手。** 正常交接优先用 Multica 原生依赖、工作流和唤醒。只有原路无法可靠接回时，才补一次提醒或升级。跨端执行仍须核实际权限、原账和结果。
 
-[五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md) · [复盘与四张清单](../../v3/project-collaboration-retrospective.md)
+[五图合册 PDF](multica-v3.pdf) · [音轨换版示例](multica-scenario.png) · [协作方案](../../v3/project-collaboration-proposal.md) · [实施与验收](../../v3/project-collaboration-implementation-plan.md)
 
 [01 逻辑](multica-logical.png) · [02 开发](multica-development.png) · [03 进程](multica-process.png) · [04 物理](multica-deployment.png) · [+1 场景](multica-scenario.png)
 

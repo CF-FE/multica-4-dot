@@ -11,7 +11,7 @@ import state416 as state
 
 EXTRA = ("effective416.py","host416.py","state416.py","acl416.ps1",
          "trusted_take.py","first_episode.py","role_source.py")
-BRIDGE = "742656b5abc83490af5408964cd1ebad59dc330cba722ecbbb80d77f949f96c2"
+BRIDGE = "7e6d1ceba56a2970f57ff66ed5b5bed273d4460635328c920040fbb250ad2ba5"
 
 
 def inventory(path):

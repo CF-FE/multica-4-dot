@@ -37,8 +37,7 @@ def installation(role):
     for name in ("interpreter","launcher","bridge_python"):
         b.checked(Path(cfg[name]),b.qa.digest(cfg["pins"][name]))
     if role=="writer" and sys.argv[1:]==["_worker"] and Path(sys.argv[0]).resolve()==b.HERE/"qa416.py":
-        # The parent verifies the DACL before starting this two-process Job.
-        # A third process for PowerShell is not available inside the Job.
+        # The parent already verified the DACL. Check the actual worker token.
         import effective416
         effective416.writer(st.BASE, HOME)
     else:
@@ -138,7 +137,7 @@ def active_run(ticket,claim,op):
         need(item["claim"]==b.guard.operation("recording.claim",claim,S["project"]))
         if DEPLOYMENT and (record:=b.qa.continuation(ticket["slot"],op)):
             need(key["run"]==record["run"] and key["job"]==record["job"] and item["claim"]==record["claim"])
-            need(run and run!=key["run"] and os.environ.get("MULTICA_AGENT_ID")==S["agent"])
+            need(run and run not in (key["run"],record["prior_run"]) and os.environ.get("MULTICA_AGENT_ID")==S["agent"])
             if (ROOT/"resume.run").exists():
                 need(st.read(ROOT/"resume.run")==run)
             return run
@@ -231,7 +230,8 @@ def continue_pending(record):
     need(not any((ROOT/name).exists() for name in ("resume.run","resume.dispatch",record["operation"]+".stop")))
     need(not any(OWNER.iterdir()))
     with st.closing(st.database(HOME)) as db:
-        b.qa.pending(db,record,{k:spec.binding[k] for k in ("scope","request","direction","action")})
+        raw = b.qa.pending(db,record,{k:spec.binding[k] for k in ("scope","request","direction","action")})
+        need(spec.binding==dict(b.qa.original(raw,record),run=spec.key["run"]))
     need(lookup(spec)=="eligible")
     return spec
 

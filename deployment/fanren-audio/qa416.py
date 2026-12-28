@@ -343,8 +343,16 @@ def main():
             require(mode != "_worker")
         op = qa.identifier(binding["request"]["operation"])
         print(json.dumps(handle(host, mode, binding)), flush=True)
-    except BaseException:
-        stop(host, op)
+    except BaseException as error:
+        try:
+            if op and getattr(host,"spec",None) and host.spec.work.is_dir():
+                import traceback
+                frames = traceback.extract_tb(error.__traceback__)
+                voice.write_new(host.spec.work/(mode+".failure.json"),
+                                dict(error=type(error).__name__,winerror=getattr(error,"winerror",None),
+                                     frames=[[Path(f.filename).name,f.name,f.lineno] for f in frames[-8:]]))
+        finally:
+            stop(host, op)
         raise
 
 

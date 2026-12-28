@@ -436,6 +436,40 @@ class TestHost(unittest.TestCase):
             self.assertEqual(h.lookup(spec),"writer_returned")
             self.assertFalse((spec.work/"launch").exists())
 
+    def test_worker_exit_with_helpers(self):
+        from unittest.mock import Mock
+        observer = Mock()
+        observer.terminal.return_value = {"total_processes":4}
+        observer.kernel.sample.return_value = (7,0,0,4)
+        self.assertEqual(o.checked_exit(observer,1,2,7),{"total_processes":4})
+        for sample in [(7,0,1,4),(8,0,0,4),(7,1,0,4),(7,0,0,3),(7,0,0,1)]:
+            observer.kernel.sample.return_value = sample
+            with self.subTest(sample=sample),self.assertRaises(PermissionError):
+                o.checked_exit(observer,1,2,7)
+
+    def test_helper_limits(self):
+        win = o.win
+        writes = []
+        def kernel(name,*types):
+            if name=="CreateJobObjectW":
+                return lambda *_:1
+            if name=="SetInformationJobObject":
+                def write(handle,kind,data,size):
+                    writes.append(data._obj)
+                    return True
+                return write
+            self.assertEqual(name,"QueryInformationJobObject")
+            def read(handle,kind,data,size,length):
+                win.c.memmove(data,win.R(writes[-1]),size)
+                length._obj.value=size
+                return True
+            return read
+        with patch.object(win,"kernel",kernel):
+            job = win.PrivateJob(4096)
+            job.allow_helpers()
+        self.assertEqual([(i.flags,i.active,i.process_mem,i.job_mem) for i in writes],
+                         [(0x2308,2,4096,4096),(0x2300,0,4096,4096)])
+
     def test_observer_command_path(self):
         installed=(CLIENT.parent/"monitor.py").read_text()
         self.assertIn("need(same_command(handle,cmd))",installed)

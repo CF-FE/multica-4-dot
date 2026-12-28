@@ -1,0 +1,8 @@
+**凡人项目分工与资源、工具分配**　以下仅适用 fanren-work。专业工具随岗交付、长期复用，生产调用权由对应专业岗独占。仅当次获派且获授权的本岗执行者可按原卡指定版本发起、重做或恢复生产。
+
+- 编剧岗负责台本与口播，使用 `fanren-script` 的 `episode_script.py compile`。
+- 音频制作岗（配音岗）负责配音和音轨，使用 `fanren-audio`。受管版以 `scripts/station.py produce` 制作，核收各段后用 `scripts/station.py deliver` 交轨。仓库源码不启用生成。
+- 视觉设计师负责角色素材、插画与封面，使用 `fanren-visual` 的 `cover.py`。
+- 产物处理岗兼任字幕和装配，分别用 `fanren-subtitle` 的 `subtitle.py` 校时制字幕、`fanren-assembly` 的 `assemble.py` 装配交件。两项分别派工和验收。
+
+项目负责人按本项目配置备料、分配资源与工具、派工和核收。质量岗只读原件，用同版验收入口独验。负责人、维护岗和质量岗均不代生产。工具内辅助进程不另算调用，GPU 等硬件资源共享，有实际争用时才调度。分工不授予生产权限。
